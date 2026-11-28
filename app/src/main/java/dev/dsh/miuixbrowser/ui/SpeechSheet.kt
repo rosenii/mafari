@@ -554,6 +554,33 @@ private fun EngineForm(draft: EngineDraft, backdrop: top.yukonga.miuix.kmp.blur.
 /** 管理页里的一行引擎：名称，右侧编辑、删除；订阅文件夹里的引擎用 [indent] 右移一点。 */
 @Composable
 private fun EngineRow(e: SpeechEngine, indent: androidx.compose.ui.unit.Dp, onEdit: (SpeechEngine) -> Unit, onDelete: (SpeechEngine) -> Unit) {
+    if (e.system) {
+        // 系统语音：版式与订阅文件夹标题一致（左侧 36dp 圆形图标 + 17sp 半粗体名称），图标只是标识，不可点
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppSmallButton(onClick = {}, size = 36.dp, inPage = false) {
+                Icon(
+                    imageVector = AppIcons.SystemVoice,
+                    contentDescription = tr("系统"),
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = e.displayName,
+                fontSize = 17.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        return
+    }
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = indent, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -1166,7 +1166,8 @@ private fun PagerContent(
         ) { page -> pageContent(page) }
 
         READER_PAGE_TURN_SIMULATED -> {
-            // 手指（或最近一次点按）在页面里的纵向位置 0..1：决定卷页从哪个角起、折线斜多少
+            // 手指「按下那一刻」在页面里的纵向位置 0..1：决定卷页从哪个角起、折线斜多少。
+            // 只在按下时记录一次，拖动过程中不再更新，所以从左下滑到右上依旧是左下卷起
             var fingerFrac by remember { mutableFloatStateOf(0.85f) }
             HorizontalPager(
                 state = pagerState,
@@ -1175,7 +1176,7 @@ private fun PagerContent(
                         while (true) {
                             val ev = awaitPointerEvent(PointerEventPass.Initial) // 只看不吃，不影响翻页手势
                             val c = ev.changes.firstOrNull() ?: continue
-                            if (c.pressed && size.height > 0) fingerFrac = (c.position.y / size.height).coerceIn(0f, 1f)
+                            if (c.pressed && !c.previousPressed && size.height > 0) fingerFrac = (c.position.y / size.height).coerceIn(0f, 1f)
                         }
                     }
                 },

@@ -344,6 +344,18 @@ object AppIcons {
         )
     }
 
+    /** 系统语音：手机轮廓 + 右侧两道声波。 */
+    val SystemVoice: ImageVector by lazy {
+        stroked(
+            "SystemVoice",
+            "M8.5,3H13.5A2,2 0 0 1 15.5,5V19A2,2 0 0 1 13.5,21H8.5A2,2 0 0 1 6.5,19V5A2,2 0 0 1 8.5,3Z",
+            "M11,17.6H11.01",
+            "M18,9.2A4,4 0 0 1 18,14.8",
+            "M20.2,7A7,7 0 0 1 20.2,17",
+            width = 2.0f,
+        )
+    }
+
     /** 创建分组：文件夹轮廓 + 加号。 */
     val GroupAdd: ImageVector by lazy {
         stroked(

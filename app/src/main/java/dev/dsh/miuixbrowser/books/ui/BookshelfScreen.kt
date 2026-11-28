@@ -1940,7 +1940,7 @@ private fun BookItem(book: Book, selecting: Boolean, checked: Boolean, onClick: 
                     )
                 }
             }
-            // 阅读进度：右上角百分比角标 + 封面底边一条细进度条（没开始读的书不显示）
+            // 阅读进度：右下角百分比角标（悬在作者行上方，不挡作者）+ 封面底边一条细进度条（没开始读的书不显示）
             val label = progressLabel(book)
             if (label != null) {
                 Text(
@@ -1950,8 +1950,8 @@ private fun BookItem(book: Book, selecting: Boolean, checked: Boolean, onClick: 
                     color = Color.White,
                     maxLines = 1,
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 6.dp, bottom = 34.dp)
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.5f))
                         .padding(horizontal = 7.dp, vertical = 2.dp),
