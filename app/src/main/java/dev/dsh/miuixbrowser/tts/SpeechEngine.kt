@@ -53,7 +53,7 @@ object SpeechEngineStore {
     var selectedId by mutableStateOf(SYSTEM_ID)
         private set
 
-    /** 0.5 – 2.5 倍速 */
+    /** 0.5 – 4 倍速 */
     var speed by mutableStateOf(1f)
         private set
     var autoNext by mutableStateOf(true)
@@ -96,7 +96,7 @@ object SpeechEngineStore {
                 engines = list
                 val sel = o.optString("selected", SYSTEM_ID)
                 selectedId = if (list.any { it.id == sel }) sel else SYSTEM_ID
-                speed = o.optDouble("speed", 1.0).toFloat().coerceIn(0.5f, 2.5f)
+                speed = o.optDouble("speed", 1.0).toFloat().coerceIn(0.5f, 4f)
                 autoNext = o.optBoolean("autoNext", true)
             }
         }
@@ -114,7 +114,7 @@ object SpeechEngineStore {
 
     fun setSpeed(context: Context, value: Float) {
         synchronized(lock) {
-            speed = value.coerceIn(0.5f, 2.5f)
+            speed = value.coerceIn(0.5f, 4f)
             save(context)
         }
     }

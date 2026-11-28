@@ -19,6 +19,7 @@ import org.json.JSONTokener
  *   转换同时作用于地址、请求体和请求头。
  * - Legado 把请求选项写在地址后面：`https://x/tts?t={{speakText}},{"method":"POST","body":"…","headers":{…}}`，
  *   这里拆开，method / body / headers 填进对应字段。
+ * - `{{(speakSpeed + 5) / 10 + 4}}` 这类只含 speakSpeed 的四则运算会在播放时直接算出来（见 [SpeechExpr]）。
  * - Mafari 不能执行 JS：`@js:` / `<js>`、选项里的 `js` / `webView`、以及 `{{…}}` 里不认识的表达式，
  *   这类引擎导入了也播不出来，直接跳过并记入 [Result.unsupported]。
  */
@@ -26,12 +27,13 @@ object SpeechEngineImport {
     private const val ENC_FN = """(?:java\.encodeURIComponent|java\.encodeURI|encodeURIComponent|encodeURI)"""
     private const val SPEAK_ARG = """speakText(?:\s*,\s*["'][^"']*["'])?"""
 
+    // 允许最外层再包一对括号：`{{(java.encodeURI(speakText))}}`
     private val DOUBLE_ENCODE = Regex(
-        """\{\{\s*$ENC_FN\s*\(\s*$ENC_FN\s*\(\s*$SPEAK_ARG\s*\)\s*\)\s*\}\}""",
+        """\{\{\s*\(?\s*$ENC_FN\s*\(\s*$ENC_FN\s*\(\s*$SPEAK_ARG\s*\)\s*\)\s*\)?\s*\}\}""",
         RegexOption.IGNORE_CASE,
     )
     private val SINGLE_ENCODE = Regex(
-        """\{\{\s*$ENC_FN\s*\(\s*$SPEAK_ARG\s*\)\s*\}\}""",
+        """\{\{\s*\(?\s*$ENC_FN\s*\(\s*$SPEAK_ARG\s*\)\s*\)?\s*\}\}""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -240,7 +242,7 @@ object SpeechEngineImport {
     }
 
     private fun hasUnknownTemplate(vararg texts: String): Boolean =
-        texts.any { t -> TEMPLATE.findAll(t).any { it.groupValues[1] !in KNOWN_PLACEHOLDERS } }
+        texts.any { t -> TEMPLATE.findAll(t).any { it.groupValues[1] !in KNOWN_PLACEHOLDERS && SpeechExpr.eval(it.groupValues[1], 1f) == null } }
 
     private fun headerString(h: Any?): String = when (h) {
         is String -> h.trim()

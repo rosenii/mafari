@@ -53,7 +53,12 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.glass.Add
 import top.yukonga.miuix.kmp.icon.glass.ChevronBackward
+import top.yukonga.miuix.kmp.icon.glass.Download
+import top.yukonga.miuix.kmp.icon.glass.Refresh
+import dev.dsh.miuixbrowser.ui.icons.Settings
+import kotlinx.coroutines.Job
 import top.yukonga.miuix.kmp.layout.LocalBottomSheetInsets
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -90,8 +95,10 @@ private class EngineDraft(engine: SpeechEngine?) {
 }
 
 /**
- * 听书面板：滚动区只放内容，底部播放 / 停止、添加 / 返回、保存 / 取消固定在 footer，
+ * 听书面板：滚动区只放内容，底部播放 / 停止、返回、保存 / 取消固定在 footer，
  * 不会被上方内容顶下去；sheet 高度随内容自适应，最高 640dp。
+ * 标题栏两侧是圆形图标按钮（走 AppSmallButton 抽象层，跟随高级材质）：
+ * 听书页右上角 = 语音引擎设置；引擎设置页左上角 = 添加引擎、右上角 = 导入订阅。
  */
 @Composable
 internal fun SpeechSheet(
@@ -121,8 +128,8 @@ internal fun SpeechSheet(
     }
 
     /** [fileName] 不为空 = 来自本地文件；否则以 http(s) 开头按订阅地址取，其余当作粘贴的 JSON。 */
-    fun importEngines(raw: String, fileName: String? = null) {
-        scope.launch {
+    fun importEngines(raw: String, fileName: String? = null): Job {
+        return scope.launch {
             toast(tr("正在读取语音引擎订阅…"))
             val trimmed = raw.trim()
             val isUrl = fileName == null && (trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true))
@@ -164,6 +171,20 @@ internal fun SpeechSheet(
         }
     }
 
+    // 正在更新的订阅，防止连点重复请求
+    val updating = remember { mutableStateMapOf<String, Boolean>() }
+
+    /** 更新订阅：URL 订阅按原地址重新拉取（同一 groupKey，只更新 / 新增，不会新建文件夹）；本地文件 / 粘贴导入没有来源可拉。 */
+    fun updateGroup(key: String) {
+        if (!key.startsWith("url:")) {
+            toast(tr("本地文件 / 粘贴导入的订阅无法在线更新，请重新导入"))
+            return
+        }
+        if (updating[key] == true) return
+        updating[key] = true
+        importEngines(key.removePrefix("url:")).invokeOnCompletion { updating.remove(key) }
+    }
+
     val engineFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
@@ -195,6 +216,42 @@ internal fun SpeechSheet(
     AppBottomSheet(
         show = show,
         title = if (page == 0) tr("听书") else tr("语音引擎"),
+        // 听书页：右上角设置；管理页（非表单）：左上角添加、右上角导入
+        startAction = if (page == 1 && formDraft == null) {
+            {
+                AppSmallButton(onClick = { adding = true; editing = null }, size = 36.dp, inPage = false) {
+                    Icon(
+                        imageVector = MiuixIcons.Glass.Add,
+                        contentDescription = tr("添加引擎"),
+                        tint = MiuixTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        } else null,
+        endAction = if (page == 0) {
+            {
+                AppSmallButton(onClick = { page = 1; editing = null; adding = false }, size = 36.dp, inPage = false) {
+                    Icon(
+                        imageVector = MiuixIcons.Glass.Settings,
+                        contentDescription = tr("语音引擎设置"),
+                        tint = MiuixTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        } else if (formDraft == null) {
+            {
+                AppSmallButton(onClick = { importShow = true }, size = 36.dp, inPage = false) {
+                    Icon(
+                        imageVector = MiuixIcons.Glass.Download,
+                        contentDescription = tr("导入订阅"),
+                        tint = MiuixTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        } else null,
         backdrop = backdrop,
         onDismissRequest = onDismiss,
         enableWindowDim = false,
@@ -248,12 +305,11 @@ internal fun SpeechSheet(
                         checked = SpeechEngineStore.autoNext,
                         onCheckedChange = { SpeechEngineStore.setAutoNext(context, it) },
                         title = tr("自动下一章"),
-                        summary = tr("本章读完后继续读下一章"),
                     )
                     ReaderSliderRow(
                         name = tr("语速"),
                         value = SpeechEngineStore.speed,
-                        range = 0.5f..2.5f,
+                        range = 0.5f..4f,
                         step = 0.1f,
                         show = { tr("{0}×", String.format(java.util.Locale.US, "%.1f", it)) },
                         onCommit = {
@@ -264,12 +320,6 @@ internal fun SpeechSheet(
                 } else if (formDraft != null) {
                     EngineForm(formDraft, backdrop)
                 } else {
-                    Text(
-                        text = tr("系统语音直接使用手机自带的 TTS；自定义引擎按 HTTP 请求取音频。"),
-                        fontSize = 12.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                    Spacer(Modifier.height(8.dp))
                     val all = SpeechEngineStore.engines
                     val loose = all.filter { it.groupKey.isEmpty() }
                     val groups = all.filter { it.groupKey.isNotEmpty() }.groupBy { it.groupKey }
@@ -279,14 +329,6 @@ internal fun SpeechSheet(
                             indent = 0.dp,
                             onEdit = { editing = it },
                             onDelete = { SpeechEngineStore.remove(context, it.id) },
-                        )
-                    }
-                    if (groups.isNotEmpty()) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = tr("长按订阅文件夹可整组删除。"),
-                            fontSize = 11.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
                     // 每份订阅导入的引擎放进各自的文件夹：点一下展开 / 收起（同书签页分组行）
@@ -299,6 +341,8 @@ internal fun SpeechSheet(
                             open = open,
                             onClick = { groupOpen[key] = !open },
                             onLongClick = { deleteGroup = key to gName },
+                            onUpdate = { updateGroup(key) },
+                            updating = updating[key] == true,
                         )
                         if (open) {
                             for (e in list) {
@@ -342,16 +386,6 @@ internal fun SpeechSheet(
                             Text(text = tr("停止"), style = MiuixTheme.textStyles.button)
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
-                    AppTextButton(
-                        text = tr("管理语音引擎"),
-                        onClick = {
-                            page = 1
-                            editing = null
-                            adding = false
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
                 } else if (formDraft != null) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         AppDialogButton(
@@ -370,21 +404,8 @@ internal fun SpeechSheet(
                         ) { Text(text = tr("保存"), style = MiuixTheme.textStyles.button) }
                     }
                 } else {
-                    AppTextButton(
-                        text = tr("导入语音引擎订阅"),
-                        onClick = { importShow = true },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        AppDialogButton(
-                            onClick = { adding = true; editing = null },
-                            modifier = Modifier.weight(1f),
-                            role = GlassDialogButtonRole.Primary,
-                        ) { Text(text = tr("添加引擎"), style = MiuixTheme.textStyles.button) }
-                        AppDialogButton(onClick = { page = 0 }, modifier = Modifier.weight(1f)) {
-                            Text(text = tr("返回"), style = MiuixTheme.textStyles.button)
-                        }
+                    AppDialogButton(onClick = { page = 0 }, modifier = Modifier.fillMaxWidth()) {
+                        Text(text = tr("返回"), style = MiuixTheme.textStyles.button)
                     }
                 }
             }
@@ -465,7 +486,7 @@ private fun EngineForm(draft: EngineDraft, backdrop: top.yukonga.miuix.kmp.blur.
     }
 }
 
-/** 管理页里的一行引擎：名称 + 请求方式 / 地址，右侧编辑、删除；订阅文件夹里的引擎用 [indent] 右移一点。 */
+/** 管理页里的一行引擎：名称，右侧编辑、删除；订阅文件夹里的引擎用 [indent] 右移一点。 */
 @Composable
 private fun EngineRow(e: SpeechEngine, indent: androidx.compose.ui.unit.Dp, onEdit: (SpeechEngine) -> Unit, onDelete: (SpeechEngine) -> Unit) {
     Row(
@@ -481,13 +502,6 @@ private fun EngineRow(e: SpeechEngine, indent: androidx.compose.ui.unit.Dp, onEd
                 text = e.displayName,
                 fontSize = 15.sp,
                 color = MiuixTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = if (e.system) tr("手机系统语音") else listOf(e.method, e.url).joinToString(" · "),
-                fontSize = 11.sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -512,7 +526,7 @@ private fun EngineRow(e: SpeechEngine, indent: androidx.compose.ui.unit.Dp, onEd
 }
 
 /**
- * 订阅文件夹标题：与书签页的分组标题同款（名称 + 数量，右侧 36dp 圆形按钮 + 旋转的箭头，整行点击展开 / 收起，长按管理）。
+ * 订阅文件夹标题：与书签页的分组标题同款（左侧更新按钮 + 名称 + 数量，右侧 36dp 圆形按钮 + 旋转的箭头，整行点击展开 / 收起，长按管理）。
  * 左右不再额外留白：sheet 本身已有边距，要和上面其它行对齐。
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -523,6 +537,8 @@ private fun EngineGroupHeader(
     open: Boolean,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
+    onUpdate: () -> Unit,
+    updating: Boolean = false,
 ) {
     // ChevronBackward 默认朝左：收起时转 180° 朝右（›），展开时转 270° 朝下
     val angle by androidx.compose.animation.core.animateFloatAsState(if (open) 270f else 180f, label = "engineGroupArrow")
@@ -533,6 +549,16 @@ private fun EngineGroupHeader(
             .padding(top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // 左侧：更新订阅（圆形按钮，走抽象层跟随高级材质）
+        AppSmallButton(onClick = onUpdate, size = 36.dp, enabled = !updating, inPage = false) {
+            Icon(
+                imageVector = MiuixIcons.Glass.Refresh,
+                contentDescription = tr("更新订阅"),
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Spacer(Modifier.width(10.dp))
         Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = name,

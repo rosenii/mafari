@@ -113,7 +113,7 @@ class SpeechPlayer(private val context: Context, private val scope: CoroutineSco
      * - HTTP 引擎且服务端不处理：直接改 MediaPlayer 的播放速度。
      */
     fun setSpeed(value: Float) {
-        val v = value.coerceIn(0.5f, 2.5f)
+        val v = value.coerceIn(0.5f, 4f)
         if (v == speed) return
         speed = v
         val eng = engine ?: return
@@ -138,7 +138,7 @@ class SpeechPlayer(private val context: Context, private val scope: CoroutineSco
     fun start(engine: SpeechEngine, text: String, speed: Float, onFinished: () -> Unit) {
         stopInternal()
         this.engine = engine
-        this.speed = speed.coerceIn(0.5f, 2.5f)
+        this.speed = speed.coerceIn(0.5f, 4f)
         this.onFinished = onFinished
         session++
         chunks = splitText(text)
@@ -332,7 +332,7 @@ class SpeechPlayer(private val context: Context, private val scope: CoroutineSco
     private fun serverAppliesSpeed(engine: SpeechEngine?): Boolean {
         if (engine == null) return false
         // 占位符写法要与 SpeechHttp.replace 一致（精确匹配 {{speakSpeed}} / {{speed}}）
-        fun has(t: String) = t.contains("{{speakSpeed}}") || t.contains("{{speed}}")
+        fun has(t: String) = t.contains("{{speed}}") || SpeechExpr.hasSpeed(t)
         if (has(engine.url) || has(engine.body) || has(engine.headers)) return true
         return Regex("[?&](?:speed|rate)=", RegexOption.IGNORE_CASE).containsMatchIn(engine.url)
     }
@@ -396,6 +396,20 @@ private object SpeechHttp {
         return bytes
     }
 
+    /** 地址里的空格 / 中文 / 花括号等不合法字符转成 %XX（订阅里常有 `}} &speed=1` 这种带空格的写法，原样发出去服务器会回 400）。 */
+    private fun sanitizeUrl(raw: String): String {
+        val sb = StringBuilder(raw.length + 16)
+        for (b in raw.trim().toByteArray(Charsets.UTF_8)) {
+            val c = b.toInt() and 0xFF
+            if (c <= 0x20 || c >= 0x7F || "\"<>\\^`{|}".indexOf(c.toChar()) >= 0) {
+                sb.append('%').append(String.format("%02X", c))
+            } else {
+                sb.append(c.toChar())
+            }
+        }
+        return sb.toString()
+    }
+
     private fun looksJson(bytes: ByteArray): Boolean {
         val head = String(bytes, 0, minOf(bytes.size, 64), Charsets.UTF_8).trimStart()
         return head.startsWith("{")
@@ -403,7 +417,8 @@ private object SpeechHttp {
 
     private fun request(url: String, method: String, headers: Map<String, String>, body: String, jsonBody: Boolean): ByteArray {
         val post = method.equals("POST", true)
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+        val target = sanitizeUrl(url)
+        val conn = (URL(target).openConnection() as HttpURLConnection).apply {
             requestMethod = if (post) "POST" else "GET"
             connectTimeout = 20_000
             readTimeout = 60_000
@@ -425,7 +440,8 @@ private object SpeechHttp {
             val code = conn.responseCode
             if (code !in 200..299) {
                 val err = conn.errorStream?.use { String(it.readBytes(), Charsets.UTF_8).take(300) }.orEmpty()
-                throw IllegalStateException(tr("语音引擎返回 HTTP {0}{1}", code, if (err.isBlank()) "" else "：$err"))
+                val detail = (if (err.isBlank()) "" else "：$err") + "\n" + target.take(240)
+                throw IllegalStateException(tr("语音引擎返回 HTTP {0}{1}", code, detail))
             }
             val input = conn.inputStream
             val out = java.io.ByteArrayOutputStream()
@@ -453,6 +469,13 @@ private object SpeechHttp {
         val jsonText = JSONObject.quote(text).removeSurrounding("\"")
         val sp = String.format(Locale.US, "%.2f", speed)
         var out = template
+            // 先算 {{(speakSpeed + 5) / 10 + 4}} 这类表达式（单独的 {{speakSpeed}} 仍是倍速小数，下面处理）
+            .let { tpl ->
+                Regex("""\{\{\s*([^{}]*?\bspeakSpeed\b[^{}]*?)\s*\}\}""").replace(tpl) { m ->
+                    val expr = m.groupValues[1]
+                    if (expr == "speakSpeed") m.value else SpeechExpr.eval(expr, speed) ?: m.value
+                }
+            }
             .replace("{{speakTextUrl2}}", urlText2)
             .replace("{{speakTextUrl}}", urlText)
             .replace("{{speakTextJson}}", jsonText)
@@ -463,7 +486,7 @@ private object SpeechHttp {
             .replace("{{voice}}", voice)
             .replace("{{model}}", model)
         // Legado 朗读引擎常把 speed=0.9 写死；没有占位符时按用户倍速覆盖，否则滑块无效
-        if (forUrl && !template.contains("{{speakSpeed}}") && !template.contains("{{speed}}")) {
+        if (forUrl && !SpeechExpr.hasSpeed(template) && !template.contains("{{speed}}")) {
             out = Regex("([?&](?:speed|rate)=)[^&]*", RegexOption.IGNORE_CASE).replace(out) { m ->
                 m.groupValues[1] + sp
             }
