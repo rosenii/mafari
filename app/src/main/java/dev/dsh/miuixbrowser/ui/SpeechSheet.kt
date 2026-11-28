@@ -110,9 +110,11 @@ internal fun SpeechSheet(
     onPlay: () -> Unit,
     onPause: () -> Unit,
     onStop: () -> Unit,
+    /** 打开时停在哪一页：0 = 听书，1 = 语音引擎设置（阅读器「更多 → 听书引擎」直达） */
+    startPage: Int = 0,
 ) {
     val context = LocalContext.current
-    var page by remember { mutableStateOf(0) }
+    var page by remember { mutableStateOf(startPage) }
     var editing by remember { mutableStateOf<SpeechEngine?>(null) }
     var adding by remember { mutableStateOf(false) }
     var importShow by remember { mutableStateOf(false) }
@@ -204,7 +206,7 @@ internal fun SpeechSheet(
     }
     LaunchedEffect(show) {
         if (show) {
-            page = 0
+            page = startPage
             editing = null
             adding = false
         }

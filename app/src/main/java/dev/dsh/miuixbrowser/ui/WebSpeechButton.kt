@@ -28,6 +28,7 @@ import dev.dsh.miuixbrowser.tts.SpeechState
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.glass.Earphones
+import top.yukonga.miuix.kmp.icon.glass.Pause
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -65,8 +66,10 @@ internal fun WebSpeechButton(
         modifier = modifier,
         size = 46.dp,
     ) {
+        // 朗读中显示「||」，其余时候是耳机
+        val speaking = speech.state == SpeechState.SPEAKING || speech.state == SpeechState.PREPARING
         Icon(
-            imageVector = MiuixIcons.Glass.Earphones,
+            imageVector = if (speaking) MiuixIcons.Glass.Pause else MiuixIcons.Glass.Earphones,
             contentDescription = tr("朗读网页"),
             modifier = Modifier.size(24.dp),
             tint = MiuixTheme.colorScheme.onSurface,

@@ -67,7 +67,59 @@ object BookContent {
         val file = BookShelf.bookFile(context, book)
         if (!file.isFile) return emptyList()
         val chapters = if (file.extension.equals("epub", ignoreCase = true)) parseEpub(file) else parseTxt(decodeText(file.readBytes()))
-        return chapters.flatMap { splitLong(it) }
+        val list = chapters.flatMap { splitLong(it) }
+        val marks = enhancedMarks(context, book.id)
+        return if (marks.isEmpty()) list else list.mapIndexed { i, c -> if (i in marks) enhanceChapter(c).first else c }
+    }
+
+    // ---- 增强净化（用户在阅读界面「更多 → 增强净化」手动触发，只处理当前章）
+    private fun enhancedFile(context: Context, bookId: String) = File(BookShelf.bookDir(context, bookId), "enhanced.txt")
+
+    /** 本地书里做过增强净化的章节下标（章节列表里的位置）；打开书时会自动重新应用。 */
+    private fun enhancedMarks(context: Context, bookId: String): Set<Int> = runCatching {
+        val f = enhancedFile(context, bookId)
+        if (f.isFile) f.readLines().mapNotNull { it.trim().toIntOrNull() }.toSet() else emptySet()
+    }.getOrDefault(emptySet())
+
+    /** 清掉本地书的增强净化记录（重新读取原文件前调用）。 */
+    fun clearEnhanced(context: Context, bookId: String) {
+        runCatching { enhancedFile(context, bookId).delete() }
+    }
+
+    class Enhanced(val chapter: Chapter, val removed: Int, val merged: Int)
+
+    private fun enhanceChapter(c: Chapter): Pair<Chapter, TextCleaner.EnhanceResult> {
+        var removed = 0
+        var merged = 0
+        fun run(text: String): String {
+            val paras = text.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+            val r = TextCleaner.enhance(paras)
+            removed += r.removed
+            merged += r.merged
+            return r.lines.joinToString("\n") { INDENT + it }
+        }
+        val blocks = c.blocks.map { if (it is Block.Text) Block.Text(run(it.text).ifBlank { tr("（本章没有内容）") }) else it }
+        val text = blocks.filterIsInstance<Block.Text>().joinToString("\n") { it.text }
+        val result = TextCleaner.EnhanceResult(emptyList(), removed, merged)
+        return Chapter(c.title, text, blocks, c.index, c.pending) to result
+    }
+
+    /**
+     * 增强净化当前章：识别广告文字 / 残留 HTML 标签 / 多余换行后重排。在 IO 线程调用。
+     * 远端书把结果写回章节缓存；本地书记下章节下标，下次打开自动重新应用（原文件不改）。
+     * [position] 是章节在阅读器章节列表里的位置。
+     */
+    fun enhance(context: Context, book: Book, position: Int, source: Chapter): Enhanced {
+        val (c, r) = enhanceChapter(source)
+        if (book.remote) {
+            if (source.index >= 0) RemoteBooks.save(context, book.id, source.index, c.text)
+        } else {
+            runCatching {
+                val marks = enhancedMarks(context, book.id) + position
+                enhancedFile(context, book.id).writeText(marks.sorted().joinToString("\n"))
+            }
+        }
+        return Enhanced(c, r.removed, r.merged)
     }
 
     /** 远端书打开时预读的章节范围：当前章前后各这么多章（再远就翻到时再下）。 */

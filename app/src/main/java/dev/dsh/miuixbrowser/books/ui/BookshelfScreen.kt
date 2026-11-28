@@ -1740,7 +1740,7 @@ private fun BookRow(book: Book, selecting: Boolean, checked: Boolean, onClick: (
             Spacer(Modifier.weight(1f))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = if (book.remote) tr("书源") else book.fileName.substringAfterLast('.', "").uppercase(),
+                    text = bookFormatLabel(book),
                     fontSize = 11.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier
@@ -1789,10 +1789,27 @@ private fun BookItem(book: Book, selecting: Boolean, checked: Boolean, onClick: 
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            // 选择模式：选中的封面压暗，左上角显示勾选圆点
+            // 选择模式：选中的封面压暗，左上角显示勾选圆点；平时左上角是文件类型角标（txt / epub / pdf）
             if (selecting) {
                 if (checked) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.25f)))
                 SelectMark(checked = checked, modifier = Modifier.align(Alignment.TopStart).padding(6.dp))
+            } else {
+                val format = bookFormatLabel(book)
+                if (format.isNotEmpty()) {
+                    Text(
+                        text = format,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(6.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.5f))
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    )
+                }
             }
             // 阅读进度：右上角百分比角标 + 封面底边一条细进度条（没开始读的书不显示）
             val label = progressLabel(book)
@@ -1837,6 +1854,10 @@ private fun BookItem(book: Book, selecting: Boolean, checked: Boolean, onClick: 
         )
     }
 }
+
+/** 封面左上角的文件类型：TXT / EPUB / PDF；远端书（书源）没有本地文件，显示「书源」。 */
+private fun bookFormatLabel(book: Book): String =
+    if (book.remote) tr("书源") else book.fileName.substringAfterLast('.', "").uppercase()
 
 /** 封面角标文字：没开始读返回 null；读完「已读完」；否则向下取整的百分比（至少 1%，99% 以内）。 */
 private fun progressLabel(book: Book): String? = when {

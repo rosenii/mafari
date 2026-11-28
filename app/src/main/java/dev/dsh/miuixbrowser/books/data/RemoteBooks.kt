@@ -111,6 +111,11 @@ object RemoteBooks {
         }
     }
 
+    /** 清空这本书已下载的全部章节正文（目录元数据保留），之后按需重新下载。 */
+    fun clearCache(context: Context, bookId: String) {
+        runCatching { File(dir(context, bookId), CACHE_DIR).deleteRecursively() }
+    }
+
     /** 已缓存的章数（书架上显示「已缓存 n / total」用）。 */
     fun cachedCount(context: Context, bookId: String): Int =
         runCatching { File(dir(context, bookId), CACHE_DIR).listFiles()?.count { it.extension == "txt" } ?: 0 }.getOrDefault(0)

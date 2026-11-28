@@ -2587,3 +2587,12 @@ AI 语音	AI voice
 语音引擎设置	Speech engine settings
 导入订阅	Import subscription
 本地文件 / 粘贴导入的订阅无法在线更新，请重新导入	Subscriptions imported from a file or pasted text can't be updated online; please import again
+重新拉取	Re-fetch
+增强净化	Deep clean
+听书引擎	Speech engine
+净化失败	Cleaning failed
+已清空本书缓存，正在重新拉取本章…	Book cache cleared, re-fetching this chapter…
+已从原文件重新读取	Reloaded from the original file
+本章还在下载，稍后再净化	This chapter is still downloading, try again later
+已净化：清除 {0} 处广告 / 标记，合并 {1} 个断行	Cleaned: removed {0} ads / tags, merged {1} broken lines
+本章没有发现更多可清理的内容	Nothing more to clean in this chapter

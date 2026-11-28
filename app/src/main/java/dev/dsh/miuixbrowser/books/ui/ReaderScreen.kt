@@ -114,6 +114,16 @@ import dev.dsh.miuixbrowser.tts.SpeechPlayer
 import dev.dsh.miuixbrowser.tts.SpeechState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.glass.Earphones
+import top.yukonga.miuix.kmp.icon.glass.More
+import top.yukonga.miuix.kmp.icon.glass.Pause
+import top.yukonga.miuix.kmp.icon.glass.Refresh
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
+import dev.dsh.miuixbrowser.ui.AppGlassPopup
+import dev.dsh.miuixbrowser.ui.icons.Settings
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import dev.dsh.miuixbrowser.tts.SpeechState
 import dev.dsh.miuixbrowser.data.READER_THEME_DARK
 import dev.dsh.miuixbrowser.data.READER_THEME_EYE
 import dev.dsh.miuixbrowser.data.READER_THEME_LIGHT
@@ -123,6 +133,8 @@ import dev.dsh.miuixbrowser.books.data.Book
 import dev.dsh.miuixbrowser.books.data.BookContent
 import dev.dsh.miuixbrowser.books.data.BookShelf
 import dev.dsh.miuixbrowser.books.data.Chapter
+import dev.dsh.miuixbrowser.books.data.RemoteBooks
+import top.yukonga.miuix.kmp.icon.glass.Blocklist
 import dev.dsh.miuixbrowser.data.READER_FONT_MAX
 import dev.dsh.miuixbrowser.data.READER_FONT_MIN
 import dev.dsh.miuixbrowser.data.READER_LINE_MAX
@@ -287,6 +299,60 @@ fun ReaderScreen(bookId: String, onBack: () -> Unit, settings: AppSettings, blur
         }
     }
 
+    /**
+     * 重新拉取：远端书清空这本书的全部章节缓存并重新下载当前章（其余章翻到时再下）；
+     * 本地书没有远端内容，改为丢掉增强净化记录、从原文件重新读取。
+     */
+    fun refetch(currentChapter: Int) {
+        val b = book ?: return
+        val now = chapters ?: return
+        scope.launch {
+            if (b.remote) {
+                withContext(Dispatchers.IO) { RemoteBooks.clearCache(context, b.id) }
+                loading.clear()
+                chapters = now.map { Chapter(it.title, tr("正在下载本章…"), index = it.index, pending = true) }
+                revision++ // 阅读器随后会把当前章（和前后各一章）排进下载
+                Toast.makeText(context, tr("已清空本书缓存，正在重新拉取本章…"), Toast.LENGTH_SHORT).show()
+            } else {
+                val r = withContext(Dispatchers.IO) {
+                    BookContent.clearEnhanced(context, b.id)
+                    runCatching { BookContent.load(context, b) }.getOrNull()
+                }
+                if (r.isNullOrEmpty()) {
+                    Toast.makeText(context, tr("无法读取这本书"), Toast.LENGTH_SHORT).show()
+                } else {
+                    chapters = r
+                    revision++
+                    Toast.makeText(context, tr("已从原文件重新读取"), Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    /** 增强净化当前章：去广告文字 / 残留标签 / 多余换行；结果持久化（远端写回缓存，本地记下章节）。 */
+    fun enhance(position: Int) {
+        val b = book ?: return
+        val now = chapters ?: return
+        val ch = now.getOrNull(position) ?: return
+        if (ch.pending) {
+            Toast.makeText(context, tr("本章还在下载，稍后再净化"), Toast.LENGTH_SHORT).show()
+            return
+        }
+        scope.launch {
+            val res = withContext(Dispatchers.IO) { runCatching { BookContent.enhance(context, b, position, ch) }.getOrNull() }
+            val cur = chapters
+            if (res == null || cur == null || position !in cur.indices) {
+                Toast.makeText(context, tr("净化失败"), Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            chapters = cur.toMutableList().also { it[position] = res.chapter }
+            revision++
+            val msg = if (res.removed == 0 && res.merged == 0) tr("本章没有发现更多可清理的内容")
+            else tr("已净化：清除 {0} 处广告 / 标记，合并 {1} 个断行", res.removed, res.merged)
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     LaunchedEffect(bookId) {
         if (book == null) {
             failed = true
@@ -318,6 +384,8 @@ fun ReaderScreen(bookId: String, onBack: () -> Unit, settings: AppSettings, blur
                 blurEnabled = blurEnabled,
                 ink = ink,
                 theme = theme,
+                onRefetch = { refetch(it) },
+                onEnhance = { enhance(it) },
             )
         } else {
             Text(
@@ -344,6 +412,9 @@ private fun ReaderBody(
     blurEnabled: Boolean,
     ink: Color,
     theme: ReaderTheme,
+    /** 更多菜单：重新拉取（传当前章下标） / 增强净化当前章 */
+    onRefetch: (Int) -> Unit,
+    onEnhance: (Int) -> Unit,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -361,6 +432,10 @@ private fun ReaderBody(
     val scope = rememberCoroutineScope()
     val speech = remember { SpeechPlayer(context, scope) }
     var showSpeech by remember { mutableStateOf(false) }
+    /** 听书弹窗打开时停在哪页：右下角按钮 = 听书页，更多菜单「听书引擎」= 引擎设置页 */
+    var speechPage by remember { mutableIntStateOf(0) }
+    var showMenu by remember { mutableStateOf(false) }
+    var menuAnchor by remember { mutableStateOf(Rect.Zero) }
     /** 自动下一章：本章读完先标记，等新章正文到齐再接着读 */
     var speechNext by remember { mutableStateOf(false) }
     DisposableEffect(Unit) { onDispose { speech.release() } }
@@ -471,9 +546,30 @@ private fun ReaderBody(
                                 color = MiuixTheme.colorScheme.onSurface,
                             )
                         }
-                        LiquidGlassButton(onClick = { showSpeech = true }, backdrop = liquid) {
+                        LiquidGlassButton(
+                            onClick = { showMenu = true },
+                            backdrop = liquid,
+                            modifier = Modifier.onGloballyPositioned { menuAnchor = it.boundsInRoot() },
+                        ) {
                             Icon(
-                                imageVector = MiuixIcons.Glass.Earphones,
+                                imageVector = MiuixIcons.Glass.More,
+                                contentDescription = tr("更多"),
+                                modifier = Modifier.size(22.dp),
+                                tint = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                    // 听书按钮：右下角、在「下一章」正上方；朗读中变成「||」
+                    val speaking = speech.state == SpeechState.SPEAKING || speech.state == SpeechState.PREPARING
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .navigationBarsPadding()
+                            .padding(end = 20.dp, bottom = 16.dp + 48.dp + 12.dp),
+                    ) {
+                        LiquidGlassButton(onClick = { speechPage = 0; showSpeech = true }, backdrop = liquid) {
+                            Icon(
+                                imageVector = if (speaking) MiuixIcons.Glass.Pause else MiuixIcons.Glass.Earphones,
                                 contentDescription = tr("听书"),
                                 modifier = Modifier.size(22.dp),
                                 tint = MiuixTheme.colorScheme.onSurface,
@@ -523,9 +619,34 @@ private fun ReaderBody(
                 ReaderSettingsPanel(settings, bd)
             }
 
+            // 更多菜单：重新拉取 / 增强净化 / 听书引擎（与 Scaffold 内容同级、放在较上层）
+            AppGlassPopup(
+                show = showMenu,
+                onDismissRequest = { showMenu = false },
+                anchorBounds = Rect(menuAnchor.left, menuAnchor.bottom, menuAnchor.right, menuAnchor.bottom),
+                backdrop = bd,
+            ) {
+                GlassPopupItem(
+                    text = tr("重新拉取"),
+                    onClick = { showMenu = false; onRefetch(ctl.chapter) },
+                    icon = MiuixIcons.Glass.Refresh,
+                )
+                GlassPopupItem(
+                    text = tr("增强净化"),
+                    onClick = { showMenu = false; onEnhance(ctl.chapter) },
+                    icon = MiuixIcons.Glass.Blocklist,
+                )
+                GlassPopupItem(
+                    text = tr("听书引擎"),
+                    onClick = { showMenu = false; speechPage = 1; showSpeech = true },
+                    icon = MiuixIcons.Glass.Settings,
+                )
+            }
+
             // 听书：播放 / 暂停 / 语速 / 语音引擎
             SpeechSheet(
                 show = showSpeech,
+                startPage = speechPage,
                 backdrop = bd,
                 onDismiss = { showSpeech = false },
                 player = speech,

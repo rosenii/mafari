@@ -140,6 +140,89 @@ object TextCleaner {
 
     private fun maybeMarkup(s: String): Boolean = s.indexOf('<') >= 0 || s.indexOf('&') >= 0 || s.indexOf('\\') >= 0
 
+    // ---- 增强净化：只在用户手动触发时对「当前章」使用，比 [paragraphs] 更激进
+    class EnhanceResult(val lines: List<String>, val removed: Int, val merged: Int)
+
+    private val GENERIC_TAG = Regex("</?[a-zA-Z][^<>]{0,200}>|<!--[\\s\\S]*?-->")
+    private val BBCODE = Regex("\\[/?(?:b|i|u|s|url|img|color|size|font|quote|center)(?:=[^\\]]*)?]", RegexOption.IGNORE_CASE)
+    private val EXTRA_AD = listOf(
+        Regex("[求投给].{0,6}(?:月票|推荐票|打赏|收藏|订阅|催更|礼物|评价票)"),
+        Regex("(?:关注|扫描|扫码|添加|加).{0,8}(?:公众号|微信|二维码|书友群|读者群|QQ)", RegexOption.IGNORE_CASE),
+        Regex("(?:下载|安装).{0,6}(?:app|客户端)", RegexOption.IGNORE_CASE),
+        Regex("(?:txt|电子书|小说)(?:全集)?下载", RegexOption.IGNORE_CASE),
+        Regex("本书(?:来自|由).{0,24}(?:整理|上传|制作|收集)"),
+        Regex("更多(?:精彩|章节|小说|好书).{0,12}(?:请|欢迎|访问|关注|推荐)"),
+        Regex("(?:手机|移动)(?:用户)?请?(?:访问|浏览|阅读|登录)"),
+        Regex("^[（(【\\[]?\\s*(?:本章完|本章结束|未完待续|待续)\\s*[）)】\\]]?$"),
+        Regex("^(?:上一[章页篇]|下一[章页篇]|返回目录|目录|返回书页|加入书[架签]|章节报错|返回)(?:[\\s|｜/、]*(?:上一[章页篇]|下一[章页篇]|返回目录|目录|返回书页|加入书[架签]|章节报错|返回))*$"),
+    )
+    private const val TERMINALS = "。！？!?”」』）)…~.\"'’；;:："
+
+    /** 全角字母 / 数字 / 点 / 斜杠 / 冒号 → 半角，只用于判断「是不是网址 / 广告」，不改正文。 */
+    private fun halfWidth(s: String): String {
+        val sb = StringBuilder(s.length)
+        for (c in s) {
+            sb.append(
+                when (c.code) {
+                    in 0xFF10..0xFF19, in 0xFF21..0xFF3A, in 0xFF41..0xFF5A -> (c.code - 0xFEE0).toChar()
+                    0xFF0E, 0x3002 -> if (c.code == 0xFF0E) '.' else c
+                    0xFF0F -> '/'
+                    0xFF1A -> ':'
+                    else -> c
+                },
+            )
+        }
+        return sb.toString()
+    }
+
+    /**
+     * 增强净化：在 [paragraphs] 的基础上进一步处理——
+     * ① 残留的 HTML 标签（含未知标签、HTML 注释）/ BBCode 全部去掉，`<br>` 与块级标签变成换行；
+     * ② 全角写法的网址（ｗｗｗ．ｘｘｘ．ｃｏｍ）、求票 / 求收藏 / 关注公众号 / 下载 APP / 上一章下一章导航等短行直接删除；
+     * ③ 连续重复的行只留一行；
+     * ④ 整章被硬换行切成很多短行（每行不到一句话）时，按句末标点合并回完整段落。
+     */
+    fun enhance(input: List<String>): EnhanceResult {
+        var removed = 0
+        val kept = ArrayList<String>()
+        for (raw in input) {
+            for (piece in splitMarkup(raw)) {
+                if (piece.isBlank()) continue
+                val stripped = BBCODE.replace(GENERIC_TAG.replace(piece, ""), "")
+                val t = line(stripped)
+                if (t == null) { removed++; continue }
+                val probe = halfWidth(t)
+                val ad = line(probe) == null ||
+                    (t.length <= 80 && EXTRA_AD.any { it.containsMatchIn(probe) })
+                if (ad) { removed++; continue }
+                if (kept.lastOrNull() == t) { removed++; continue }
+                kept.add(t)
+            }
+        }
+        // 硬换行合并
+        val n = kept.size
+        if (n < 6) return EnhanceResult(kept, removed, 0)
+        val notEnded = kept.count { it.last() !in TERMINALS }
+        val sorted = kept.map { it.length }.sorted()
+        val median = sorted[n / 2]
+        if (notEnded * 2 < n || median !in 12..100) return EnhanceResult(kept, removed, 0)
+        val merged = ArrayList<String>()
+        val cur = StringBuilder()
+        for (l in kept) {
+            if (cur.isNotEmpty()) {
+                val prev = cur.last()
+                val glue = if (prev.code < 128 && prev.isLetterOrDigit() && l.first().code < 128 && l.first().isLetterOrDigit()) " " else ""
+                cur.append(glue).append(l)
+            } else cur.append(l)
+            if (cur.last() in TERMINALS || cur.length > 600) {
+                merged.add(cur.toString())
+                cur.setLength(0)
+            }
+        }
+        if (cur.isNotEmpty()) merged.add(cur.toString())
+        return EnhanceResult(merged, removed, kept.size - merged.size)
+    }
+
     /** 一批段落：先把残留的（含转义的）`<br>` 等标记拆成独立行，再逐段净化并丢掉空段。 */
     fun paragraphs(list: List<String>): List<String> =
         list.flatMap { if (maybeMarkup(it)) splitMarkup(it) else listOf(it) }.mapNotNull { line(it) }
