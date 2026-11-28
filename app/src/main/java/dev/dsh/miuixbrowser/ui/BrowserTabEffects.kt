@@ -170,6 +170,7 @@ internal fun BrowserUiState.BindTabCallbacks(
             tab.refresh()
         }
         tab.onUserScriptLink = { url -> pendingScript = url }
+        tab.onBookImportLink = { src -> dev.dsh.miuixbrowser.books.data.BookImportInbox.pending = src }
         tab.onExtensionLink = { link ->
             // 拓展只属于 Gecko：WebView 标签不识别、不安装拓展链接（无内核版里连 GeckoExtensionStore 都不碰）
             val store = if (EngineSupport.GECKO_BUNDLED && tab.isGecko) GeckoExtensionStore else null

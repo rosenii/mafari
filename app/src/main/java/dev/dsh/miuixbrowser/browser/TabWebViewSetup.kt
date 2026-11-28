@@ -28,6 +28,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
+import dev.dsh.miuixbrowser.books.data.BookImportLink
 import dev.dsh.miuixbrowser.adblock.AdBlock
 import dev.dsh.miuixbrowser.appContainer
 import dev.dsh.miuixbrowser.adblock.AdBlockBridge
@@ -493,6 +494,14 @@ internal fun BrowserTab.setupWebView() {
                 return true
             }
             val scheme = request.url.scheme ?: return false
+            // 「一键导入到开源阅读」：用户点击才截（页面自己无手势地拉起，仍走下面「打开其他应用」权限）
+            if (scheme == "legado" || scheme == "yuedu") {
+                val src = if (request.isForMainFrame && request.hasGesture()) BookImportLink.parse(target) else null
+                if (src != null) {
+                    onBookImportLink?.invoke(src)
+                    return true
+                }
+            }
             if (scheme == "http" || scheme == "https") {
                 val proceed = { openRedirectInNewTab(target) }
                 if (interceptRedirect(request, external = false, onAllowed = proceed)) return true

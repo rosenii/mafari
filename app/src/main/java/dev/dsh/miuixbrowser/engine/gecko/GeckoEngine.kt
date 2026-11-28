@@ -5,6 +5,7 @@
 
 package dev.dsh.miuixbrowser.engine.gecko
 
+import dev.dsh.miuixbrowser.books.data.BookImportLink
 import dev.dsh.miuixbrowser.i18n.tr
 
 import dev.dsh.miuixbrowser.browser.BrowserTab
@@ -792,6 +793,13 @@ class GeckoTabEngine(
                         return GeckoResult.fromValue(AllowOrDeny.DENY)
                     }
                     return GeckoResult.fromValue(AllowOrDeny.ALLOW)
+                }
+                // 「一键导入到开源阅读」（legado:// / yuedu://）：用户点击或地址栏直接输入才截，交给书架导入
+                if (request.hasUserGesture || request.isDirectNavigation) {
+                    BookImportLink.parse(target)?.let { src ->
+                        tab.geckoBookImportLink(src)
+                        return GeckoResult.fromValue(AllowOrDeny.DENY)
+                    }
                 }
                 // weixin:// alipays:// intent:// 等：交给系统。只有「用户亲手触发」才直接唤起：
                 // 有用户手势的点击、或地址栏 / 程序直接输入的地址（isDirectNavigation）；

@@ -300,6 +300,9 @@ class BrowserTab(
     /** 遇到 .user.js 链接 */
     var onUserScriptLink: ((String) -> Unit)? = null
 
+    /** 遇到网页的「一键导入到开源阅读」链接（legado:// / yuedu://）：截下，交给书架导入；参数是其中的 http(s) 订阅地址 */
+    var onBookImportLink: ((String) -> Unit)? = null
+
     /** 遇到拓展安装包链接（.xpi）：Gecko 内核下由界面弹出安装确认 */
     var onExtensionLink: ((String) -> Unit)? = null
 
@@ -307,6 +310,12 @@ class BrowserTab(
     internal fun geckoUserScriptLink(link: String) {
         if (!isGecko) return
         onUserScriptLink?.invoke(link)
+    }
+
+    /** Gecko 内核遇到「一键导入到开源阅读」链接：与 WebView 一致 */
+    internal fun geckoBookImportLink(src: String) {
+        if (!isGecko) return
+        onBookImportLink?.invoke(src)
     }
 
     internal fun geckoExtensionLink(link: String) {

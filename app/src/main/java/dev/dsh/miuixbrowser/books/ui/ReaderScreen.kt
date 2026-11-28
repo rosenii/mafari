@@ -257,7 +257,7 @@ private fun Modifier.readerBackground(theme: ReaderTheme): Modifier =
 /**
  * 小说阅读器：极简翻页阅读。
  *
- * 点屏幕左 / 右侧翻页（也可左右滑动，章节之间无缝衔接），点中间呼出控件：返回、右上角「Aa」阅读设置
+ * 点屏幕左 / 右侧翻页（也可左右滑动，章节之间无缝衔接），点中间呼出控件：返回、左下角「Aa」阅读设置
  * （字号 / 行距 / 页边距）、上一章 / 目录 / 下一章，目录是底部 sheet，点章节直接跳转。
  * 阅读位置按「章节 + 章内偏移」自动保存，下次打开回到原处。EPUB 里的图片整页显示。
  * 控件全部用抽象层材质（液态玻璃 / miuix 玻璃 / 关闭模糊三种随「高级材质」设置切换）。
@@ -537,14 +537,6 @@ private fun ReaderBody(
                         modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 12.dp, top = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        LiquidGlassButton(onClick = { showSettings = true }, backdrop = liquid) {
-                            Text(
-                                text = "Aa",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = MiuixTheme.colorScheme.onSurface,
-                            )
-                        }
                         LiquidGlassButton(
                             onClick = { showMenu = true },
                             backdrop = liquid,
@@ -558,13 +550,29 @@ private fun ReaderBody(
                             )
                         }
                     }
+                    // 阅读设置「Aa」：左下角、在「上一章」正上方；与右侧听书按钮同高、距屏幕边缘同距
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .navigationBarsPadding()
+                            .padding(start = 20.dp, bottom = 28.dp + 48.dp + 12.dp),
+                    ) {
+                        LiquidGlassButton(onClick = { showSettings = true }, backdrop = liquid) {
+                            Text(
+                                text = "Aa",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
                     // 听书按钮：右下角、在「下一章」正上方；朗读中变成「||」
                     val speaking = speech.state == SpeechState.SPEAKING || speech.state == SpeechState.PREPARING
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .navigationBarsPadding()
-                            .padding(end = 20.dp, bottom = 16.dp + 48.dp + 12.dp),
+                            .padding(end = 20.dp, bottom = 28.dp + 48.dp + 12.dp),
                     ) {
                         LiquidGlassButton(onClick = { speechPage = 0; showSpeech = true }, backdrop = liquid) {
                             Icon(
@@ -580,7 +588,7 @@ private fun ReaderBody(
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
                             .navigationBarsPadding()
-                            .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+                            .padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         LiquidGlassPillButton(

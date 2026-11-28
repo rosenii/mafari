@@ -339,6 +339,12 @@ fun BrowserScreen(
 
     ui.AppUpdateEffects(settings, context)
 
+    // 网页上的「一键导入到开源阅读」链接被截下后：切到书架页，由书架自己取走并导入
+    val bookImportPending = dev.dsh.miuixbrowser.books.data.BookImportInbox.pending
+    LaunchedEffect(bookImportPending) {
+        if (bookImportPending != null) pushPage(AppRoute.Bookshelf)
+    }
+
     LaunchedEffect(openDownloads) {
         if (openDownloads) {
             pushPage(AppRoute.Downloads)

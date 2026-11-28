@@ -94,6 +94,7 @@ import dev.dsh.miuixbrowser.data.AppSettings
 import dev.dsh.miuixbrowser.books.data.BookCategory
 import dev.dsh.miuixbrowser.books.data.BookFeed
 import dev.dsh.miuixbrowser.books.data.BookFeedImport
+import dev.dsh.miuixbrowser.books.data.BookImportInbox
 import dev.dsh.miuixbrowser.books.data.FeedBook
 import dev.dsh.miuixbrowser.books.data.FeedStore
 import dev.dsh.miuixbrowser.books.data.LoadedFeed
@@ -424,6 +425,15 @@ fun BookshelfScreen(
                 feedPickShow = true
                 toast(tr("已刷新，共 {0} 本", f.books.size))
             }.onFailure { toast(it.message ?: tr("刷新失败，检查链接")) }
+        }
+    }
+
+    // 网页上截下的「一键导入到开源阅读」链接：书架加载好后取走，按订阅地址导入（书源 / 订阅源 / 书目通用）
+    val inboxUrl = BookImportInbox.pending
+    LaunchedEffect(inboxUrl, loaded, feedLoading) {
+        if (inboxUrl != null && loaded && !feedLoading) {
+            BookImportInbox.pending = null
+            loadFeed(remoteUrl = inboxUrl) { BookFeedImport.loadFromUrl(inboxUrl) }
         }
     }
 
