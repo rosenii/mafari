@@ -123,7 +123,6 @@ import dev.dsh.miuixbrowser.ui.icons.Settings
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import dev.dsh.miuixbrowser.tts.SpeechState
 import dev.dsh.miuixbrowser.data.READER_THEME_DARK
 import dev.dsh.miuixbrowser.data.READER_THEME_EYE
 import dev.dsh.miuixbrowser.data.READER_THEME_LIGHT
