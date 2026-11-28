@@ -5,6 +5,8 @@
 
 package dev.dsh.miuixbrowser.backup
 
+import dev.dsh.miuixbrowser.adblock.AdBlock
+import dev.dsh.miuixbrowser.adblock.AdSubLink
 import dev.dsh.miuixbrowser.i18n.tr
 
 import dev.dsh.miuixbrowser.BuildConfig
@@ -332,6 +334,9 @@ object BackupManager {
 
     private val FILES = listOf("adblock/custom.txt")
 
+    /** 去广告订阅链接在备份里的单元名（明文 JSON 数组：name / url / enabled；规则文本不进备份，恢复后重新下载）。 */
+    private const val ADBLOCK_SUBS_UNIT = "adblock/subs"
+
     /**
      * Cookie 在备份里的单元名（明文 JSON 数组，由备份信封加密）。
      * 名字沿用 "gecko/cookies" 以兼容旧备份；两种内核的字段一致（Gecko WebExtensions 的 cookies.Cookie 子集）。
@@ -535,6 +540,10 @@ object BackupManager {
                     included.add(BackupCategory.ADBLOCK)
                 }
             }
+            AdBlock.subsBackupJson(app)?.let {
+                units[ADBLOCK_SUBS_UNIT] = it.toByteArray(Charsets.UTF_8)
+                included.add(BackupCategory.ADBLOCK)
+            }
         }
 
         // 4) Cookie：按当前默认内核读取；失败直接中止，不生成缺 Cookie 的备份
@@ -663,6 +672,8 @@ object BackupManager {
         internal val passwords: List<PasswordEntry>? = null,
         /** 备份里的 Firefox 帐户同步身份：偏好文件名 → 键值；没有为空 */
         internal val fxaPrefs: Map<String, Map<String, Any>> = emptyMap(),
+        /** 备份里的去广告订阅链接；没有为 null。恢复时只暂存，重启后自动下载 */
+        internal val adSubs: List<AdSubLink>? = null,
     ) {
         /** 默认要恢复的类别：备份里有且本机能恢复的全部 */
         val defaultSelection: Set<BackupCategory> get() = categories.filter { it !in unavailable }.toSet()
@@ -706,6 +717,7 @@ object BackupManager {
         var cookies: ByteArray? = null
         var tabs: List<TabBackupRow>? = null
         var passwords: List<PasswordEntry>? = null
+        var adSubs: List<AdSubLink>? = null
         val fxaPrefs = LinkedHashMap<String, Map<String, Any>>()
         for ((name, bytes) in contents.units) {
             when {
@@ -746,6 +758,10 @@ object BackupManager {
                     }
                     if (rows.isNotEmpty()) passwords = rows
                 }
+                name == ADBLOCK_SUBS_UNIT -> {
+                    val list = AdBlock.parseSubsBackup(String(bytes, Charsets.UTF_8))
+                    if (list.isNotEmpty()) adSubs = list
+                }
                 name == COOKIES_UNIT -> {
                     val ok = runCatching { JSONArray(String(bytes, Charsets.UTF_8)).length() > 0 }.getOrDefault(false)
                     if (ok) cookies = bytes
@@ -757,7 +773,7 @@ object BackupManager {
         if (prefs[BackupCategory.HISTORY]?.get("mafari_history")?.containsKey("entries") != true) prefs.remove(BackupCategory.HISTORY)
 
         val present = LinkedHashSet<BackupCategory>(prefs.keys)
-        if (files.isNotEmpty()) present.add(BackupCategory.ADBLOCK)
+        if (files.isNotEmpty() || adSubs != null) present.add(BackupCategory.ADBLOCK)
         if (cookies != null) present.add(BackupCategory.COOKIES)
         if (tabs != null) present.add(BackupCategory.TABS)
         if (passwords != null) present.add(BackupCategory.PASSWORDS)
@@ -786,6 +802,7 @@ object BackupManager {
             tabs = tabs,
             passwords = passwords,
             fxaPrefs = fxaPrefs,
+            adSubs = adSubs,
         )
     }
 
@@ -887,6 +904,8 @@ object BackupManager {
                         if (!tmp.renameTo(target)) throw IOException(tr("写入 {0} 失败", rel))
                     }
                 }
+                // 订阅链接：暂存，重启后自动下载规则（见 AdBlock.importPendingSubs）
+                plan.adSubs?.let { AdBlock.stagePendingSubs(app, it) }
             }
             if (cat == BackupCategory.COOKIES) {
                 val bytes = plan.cookies ?: continue

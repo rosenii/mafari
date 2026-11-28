@@ -1,5 +1,7 @@
 package dev.dsh.miuixbrowser.ui
 
+import top.yukonga.miuix.kmp.window.WindowCascadingListPopup
+import top.yukonga.miuix.kmp.basic.DropdownEntry
 import dev.dsh.miuixbrowser.i18n.tr
 
 import dev.dsh.miuixbrowser.data.BLUR_LIQUID
@@ -334,6 +336,27 @@ object LiquidGlassMaterial : AppMaterial {
     }
 
     @Composable
+    override fun CascadingMenuHost(
+        show: Boolean, entries: List<DropdownEntry>, onDismissRequest: () -> Unit, backdrop: Backdrop?,
+        modifier: Modifier, onDismissFinished: (() -> Unit)?, maxHeight: Dp?, minWidth: Dp,
+        collapseOnSelection: Boolean, preBlurred: Boolean,
+    ) {
+        val liquid = activeLiquidBackdrop(backdrop)
+        WindowCascadingListPopup(
+            show = show,
+            entries = entries,
+            onDismissRequest = onDismissRequest,
+            // 取不到液态取样层时 surface = null，退回 miuix 默认的实色面板
+            surface = liquid?.let { liquidCascadeSurface(it) },
+            popupModifier = modifier,
+            onDismissFinished = onDismissFinished,
+            maxHeight = maxHeight,
+            minWidth = minWidth,
+            collapseOnSelection = collapseOnSelection,
+        )
+    }
+
+    @Composable
     override fun SwitchRow(
         checked: Boolean, onCheckedChange: (Boolean) -> Unit, title: String, modifier: Modifier,
         summary: String?, enabled: Boolean,
@@ -559,6 +582,11 @@ object LiquidGlassMaterial : AppMaterial {
             Text(text = text, color = textColor, style = MiuixTheme.textStyles.button)
         }
     }
+}
+
+/** 级联菜单的液态玻璃面板：与下拉 / 弹出菜单同一个 [liquidPanel]，按弹层给的轮廓（含子菜单的圆角）绘制。 */
+private fun liquidCascadeSurface(liquid: LiquidBackdrop): @Composable (Shape) -> Modifier = { shape ->
+    Modifier.liquidPanel(backdrop = liquid, shape = shape)
 }
 
 private fun liquidPopupSurface(liquid: LiquidBackdrop): @Composable BoxScope.(GlassShape) -> Unit = { _ ->

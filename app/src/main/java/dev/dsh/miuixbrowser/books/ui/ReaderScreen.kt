@@ -555,7 +555,7 @@ private fun ReaderBody(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .navigationBarsPadding()
-                            .padding(start = 20.dp, bottom = 28.dp + 48.dp + 12.dp),
+                            .padding(start = 20.dp, bottom = 28.dp + 48.dp + 28.dp),
                     ) {
                         LiquidGlassButton(onClick = { showSettings = true }, backdrop = liquid) {
                             Text(
@@ -572,7 +572,7 @@ private fun ReaderBody(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .navigationBarsPadding()
-                            .padding(end = 20.dp, bottom = 28.dp + 48.dp + 12.dp),
+                            .padding(end = 20.dp, bottom = 28.dp + 48.dp + 28.dp),
                     ) {
                         LiquidGlassButton(onClick = { speechPage = 0; showSpeech = true }, backdrop = liquid) {
                             Icon(

@@ -58,6 +58,9 @@ data class AdSub(
     val error: String = "",
 )
 
+/** 备份里的一条去广告订阅：只有链接、名称和开关（规则文本恢复后重新下载，不进备份）。 */
+data class AdSubLink(val name: String, val url: String, val enabled: Boolean)
+
 /** 旧版本存放在脚本列表里的去广告订阅，由 [ExtensionStore] 读出后交给 [AdBlock.migrateLegacy]。 */
 data class LegacyAdSub(val name: String, val url: String, val enabled: Boolean)
 
@@ -418,6 +421,96 @@ object AdBlock {
         parsedCache.remove(id)
         runCatching { fileOf(id).delete() }
         requestRebuild()
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* 备份：订阅链接                                                       */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * 备份用：当前所有「URL 订阅」的链接 / 名称 / 开关（JSON 数组）。本地文件导入的没有来源，不进；没有可备份的返回 null。
+     * 直接读偏好文件，不依赖 [init] 是否已跑（后台自动备份时可能还没初始化）。
+     */
+    fun subsBackupJson(context: Context): String? {
+        val raw = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("subs", null) ?: return null
+        val out = JSONArray()
+        runCatching {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val url = o.optString("url").trim()
+                if (!url.startsWith("http://", true) && !url.startsWith("https://", true)) continue
+                out.put(JSONObject().put("name", o.optString("name")).put("url", url).put("enabled", o.optBoolean("enabled", true)))
+            }
+        }
+        return if (out.length() == 0) null else out.toString()
+    }
+
+    /** 解析备份里的订阅链接；格式不对的条目直接跳过，同一链接只留一条。 */
+    fun parseSubsBackup(text: String): List<AdSubLink> {
+        val arr = runCatching { JSONArray(text) }.getOrNull() ?: return emptyList()
+        val seen = HashSet<String>()
+        val list = ArrayList<AdSubLink>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val url = o.optString("url").trim()
+            if (!url.startsWith("http://", true) && !url.startsWith("https://", true)) continue
+            if (!seen.add(url.lowercase())) continue
+            list.add(AdSubLink(o.optString("name"), url, o.optBoolean("enabled", true)))
+        }
+        return list
+    }
+
+    /**
+     * 恢复备份时只暂存订阅链接（恢复当下要重启进程，也不一定有网）；重启后由 [importPendingSubs] 在后台逐个下载。
+     * 用 commit 同步落盘，防止紧接着的重启把它丢掉。
+     */
+    fun stagePendingSubs(context: Context, items: List<AdSubLink>) {
+        if (items.isEmpty()) return
+        val sp = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val merged = LinkedHashMap<String, JSONObject>()
+        runCatching {
+            val old = JSONArray(sp.getString("pending_subs", null) ?: "[]")
+            for (i in 0 until old.length()) old.getJSONObject(i).let { merged[it.optString("url").lowercase()] = it }
+        }
+        for (it in items) {
+            merged[it.url.lowercase()] = JSONObject().put("name", it.name).put("url", it.url).put("enabled", it.enabled).put("tries", 0)
+        }
+        sp.edit().putString("pending_subs", JSONArray(merged.values.toList()).toString()).commit()
+    }
+
+    /**
+     * 下载备份恢复出来的订阅：已订阅过的直接跳过，失败的下次启动再试（最多 3 次，避免失效链接永远重试）。
+     * 返回这次成功订阅的个数。
+     */
+    suspend fun importPendingSubs(): Int {
+        val raw = prefs.getString("pending_subs", null) ?: return 0
+        val pending = runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { arr.getJSONObject(it) }
+        }.getOrNull()
+        if (pending == null) {
+            prefs.edit().remove("pending_subs").apply()
+            return 0
+        }
+        val remain = JSONArray()
+        var ok = 0
+        for (o in pending) {
+            val url = o.optString("url")
+            if (subsShadow.any { it.url.equals(url, ignoreCase = true) }) continue
+            val r = subscribe(url, o.optString("name"))
+            val sub = r.getOrNull()
+            if (sub != null) {
+                ok++
+                if (!o.optBoolean("enabled", true)) setSubEnabled(sub.id, false)
+            } else {
+                val tries = o.optInt("tries") + 1
+                if (tries < 3) remain.put(o.put("tries", tries))
+            }
+        }
+        if (remain.length() == 0) prefs.edit().remove("pending_subs").apply()
+        else prefs.edit().putString("pending_subs", remain.toString()).apply()
+        return ok
     }
 
     /** 按设置的间隔在后台自动更新订阅，启动时调用一次。 */

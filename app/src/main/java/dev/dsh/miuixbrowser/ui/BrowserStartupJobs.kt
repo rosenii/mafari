@@ -8,6 +8,7 @@ package dev.dsh.miuixbrowser.ui
 import dev.dsh.miuixbrowser.browser.UpdateDownload
 import dev.dsh.miuixbrowser.browser.UpdatePhase
 import dev.dsh.miuixbrowser.adblock.AdBlock
+import dev.dsh.miuixbrowser.i18n.tr
 import dev.dsh.miuixbrowser.backup.BackupAuto
 import dev.dsh.miuixbrowser.browser.UpdateChecker
 import dev.dsh.miuixbrowser.data.AppSettings
@@ -47,7 +48,15 @@ internal fun BrowserStartupJobs(
         true
     }
     // Gecko 模式下去广告用不上：不下载订阅（省流量 / CPU / 内存）；切回 WebView 时 settings.geckoMode 变化会重新触发
-    LaunchedEffect(settings.geckoMode, settings.pageEnhancements) { if (!settings.geckoMode && settings.pageEnhancements) AdBlock.autoUpdateIfDue() }
+    LaunchedEffect(settings.geckoMode, settings.pageEnhancements) {
+        if (settings.geckoMode || !settings.pageEnhancements) return@LaunchedEffect
+        // 刚从备份恢复出来的订阅链接：自动下载规则
+        val restored = runCatching { AdBlock.importPendingSubs() }.getOrDefault(0)
+        if (restored > 0) {
+            android.widget.Toast.makeText(context, tr("已从备份恢复 {0} 个去广告订阅", restored), android.widget.Toast.LENGTH_SHORT).show()
+        }
+        AdBlock.autoUpdateIfDue()
+    }
 
     // 按设置的间隔后台自动更新脚本（不再自动安装推荐脚本）
     // 网页增强关着（WebView）：脚本不运行，也不检查脚本更新；Gecko 的脚本不受网页增强管，照旧

@@ -5,6 +5,9 @@
 
 package dev.dsh.miuixbrowser.ui
 
+import top.yukonga.miuix.kmp.window.WindowCascadingListPopup
+import top.yukonga.miuix.kmp.glass.glassSurface
+import top.yukonga.miuix.kmp.basic.DropdownEntry
 import dev.dsh.miuixbrowser.data.BLUR_LIQUID
 import dev.dsh.miuixbrowser.data.BLUR_OFF
 import androidx.compose.foundation.background
@@ -175,6 +178,25 @@ interface AppMaterial {
         insideMargin: PaddingValues,
         visuals: GlassPopupVisuals,
         marqueeItems: Boolean,
+    )
+
+    /**
+     * 级联菜单弹层（miuix-preference「WindowIconCascadingDropdownMenu」同款，窗口级渲染，不依赖 Scaffold）：
+     * 一级项带 children 时变成子菜单触发行，点开后在原地级联展开（深度 2）。
+     * 弹层位置跟「调用处所在的布局」走，要放进锚点按钮所在的同一个 Box 里；带按钮的完整用法见 [AppIconCascadingMenu]。
+     */
+    @Composable
+    fun CascadingMenuHost(
+        show: Boolean,
+        entries: List<DropdownEntry>,
+        onDismissRequest: () -> Unit,
+        backdrop: Backdrop?,
+        modifier: Modifier,
+        onDismissFinished: (() -> Unit)?,
+        maxHeight: Dp?,
+        minWidth: Dp,
+        collapseOnSelection: Boolean,
+        preBlurred: Boolean,
     )
 
     @Composable
@@ -777,6 +799,30 @@ open class MiuixGlassMaterialBase(private val sampling: Boolean) : AppMaterial {
     }
 
     @Composable
+    override fun CascadingMenuHost(
+        show: Boolean, entries: List<DropdownEntry>, onDismissRequest: () -> Unit, backdrop: Backdrop?,
+        modifier: Modifier, onDismissFinished: (() -> Unit)?, maxHeight: Dp?, minWidth: Dp,
+        collapseOnSelection: Boolean, preBlurred: Boolean,
+    ) {
+        // 同 PopupHost：预模糊取样源上不再叠加实时模糊
+        val base = appPopupVisuals(sampling)
+        val visuals = if (sampling && preBlurred && backdrop != null && !(sampling && GlassLook.custom())) {
+            base.copy(material = base.material?.copy(blurRadius = 0.dp))
+        } else base
+        WindowCascadingListPopup(
+            show = show,
+            entries = entries,
+            onDismissRequest = onDismissRequest,
+            surface = glassSurface(bd(backdrop), visuals),
+            popupModifier = modifier,
+            onDismissFinished = onDismissFinished,
+            maxHeight = maxHeight,
+            minWidth = minWidth,
+            collapseOnSelection = collapseOnSelection,
+        )
+    }
+
+    @Composable
     override fun SwitchRow(
         checked: Boolean, onCheckedChange: (Boolean) -> Unit, title: String, modifier: Modifier,
         summary: String?, enabled: Boolean,
@@ -1129,6 +1175,82 @@ fun AppDropdownPreference(
     onSelectedIndexChange, items, selectedIndex, title, backdrop, modifier, enabled, showValue,
     summary, startAction, insideMargin, visuals, marqueeItems,
 )
+
+/**
+ * 级联菜单弹层（见 [AppMaterial.CascadingMenuHost]）。弹层锚在「调用处所在的布局」上，所以要和锚点按钮放进同一个 Box；
+ * 需要整套「按钮 + 弹层」时直接用 [AppIconCascadingMenu]。
+ */
+@Composable
+fun AppCascadingPopup(
+    show: Boolean,
+    entries: List<DropdownEntry>,
+    onDismissRequest: () -> Unit,
+    backdrop: Backdrop?,
+    modifier: Modifier = Modifier,
+    onDismissFinished: (() -> Unit)? = null,
+    maxHeight: Dp? = null,
+    minWidth: Dp = 200.dp,
+    /** true：点中任意叶子项后收起（默认）。 */
+    collapseOnSelection: Boolean = true,
+    /** backdrop 是预模糊的壁纸层时传 true（miuix 材质据此跳过实时模糊；液态材质不受影响）。 */
+    preBlurred: Boolean = false,
+) = currentMaterial().CascadingMenuHost(
+    show, entries, onDismissRequest, backdrop, modifier, onDismissFinished, maxHeight, minWidth,
+    collapseOnSelection, preBlurred,
+)
+
+/**
+ * 级联菜单：一个圆形图标按钮（随「高级材质」变化），点开后弹出 miuix 的级联弹层
+ * （对应 miuix-preference 的 WindowIconCascadingDropdownMenu）。[entries] 里带 children 的项是子菜单触发行。
+ *
+ * @param liquid 圆钮液态材质用的取样层（同 [LiquidGlassButton] 的 backdrop）
+ * @param backdrop 弹层玻璃材质用的取样层（同 [AppGlassPopup] 的 backdrop）
+ */
+@Composable
+fun AppIconCascadingMenu(
+    entries: List<DropdownEntry>,
+    liquid: LiquidBackdrop?,
+    backdrop: Backdrop?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    surfaceVisible: Boolean = true,
+    maxHeight: Dp? = null,
+    collapseOnSelection: Boolean = true,
+    onExpandedChange: ((Boolean) -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val latestExpandedChange by rememberUpdatedState(onExpandedChange)
+    val nonEmpty = remember(entries) { entries.filter { it.items.isNotEmpty() } }
+    fun setExpanded(value: Boolean) {
+        if (expanded == value) return
+        expanded = value
+        latestExpandedChange?.invoke(value)
+    }
+    Box(modifier = modifier) {
+        LiquidGlassButton(
+            onClick = {
+                setExpanded(!expanded)
+                if (expanded) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+            },
+            backdrop = liquid,
+            enabled = enabled && nonEmpty.isNotEmpty(),
+            surfaceVisible = surfaceVisible,
+            content = content,
+        )
+        if (nonEmpty.isNotEmpty()) {
+            AppCascadingPopup(
+                show = expanded,
+                entries = nonEmpty,
+                onDismissRequest = { setExpanded(false) },
+                backdrop = backdrop,
+                maxHeight = maxHeight,
+                collapseOnSelection = collapseOnSelection,
+            )
+        }
+    }
+}
 
 /** 带标题的开关行 */
 @Composable

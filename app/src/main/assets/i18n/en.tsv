@@ -2607,3 +2607,5 @@ AI 语音	AI voice
 已更新 {0} 个书源（新增 {1} 个）	Updated {0} book sources ({1} new)
 更新失败，检查链接	Update failed, check the link
 将删除这个订阅导入的全部书源，已下载到书架的书不受影响。	All book sources imported by this subscription will be deleted; books already on the shelf are not affected.
+已从备份恢复 {0} 个去广告订阅	Restored {0} ad-block subscriptions from backup
+按{0}排序	Sort by {0}

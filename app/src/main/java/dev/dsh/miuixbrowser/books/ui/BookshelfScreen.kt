@@ -5,6 +5,8 @@
 
 package dev.dsh.miuixbrowser.books.ui
 
+import top.yukonga.miuix.kmp.basic.DropdownItem
+import top.yukonga.miuix.kmp.basic.DropdownEntry
 import dev.dsh.miuixbrowser.ui.*
 import top.yukonga.miuix.kmp.layout.LocalBottomSheetInsets
 
@@ -241,8 +243,31 @@ fun BookshelfScreen(
 
     var showMore by remember { mutableStateOf(false) }
     var moreAnchor by remember { mutableStateOf(Rect.Zero) }
-    var showSort by remember { mutableStateOf(false) }
-    var sortAnchor by remember { mutableStateOf(Rect.Zero) }
+    // 排序菜单（级联）：网格 / 列表；「按 xxx 排序」→ 排序依据；升序 / 降序。选中项带 ✓，点叶子项后菜单自动收起
+    val sortEntries = listOf(
+        DropdownEntry(
+            listOf(
+                DropdownItem(text = tr("网格"), selected = grid, onClick = { settings.updateBookshelfGrid(true) }),
+                DropdownItem(text = tr("列表"), selected = !grid, onClick = { settings.updateBookshelfGrid(false) }),
+            ),
+        ),
+        DropdownEntry(
+            listOf(
+                DropdownItem(
+                    text = tr("按{0}排序", sortLabel(sort)),
+                    children = BookSort.entries.map { opt ->
+                        DropdownItem(text = sortLabel(opt), selected = opt == sort, onClick = { settings.updateBookshelfSort(opt, desc) })
+                    },
+                ),
+            ),
+        ),
+        DropdownEntry(
+            listOf(
+                DropdownItem(text = tr("升序"), selected = !desc, onClick = { settings.updateBookshelfSort(sort, false) }),
+                DropdownItem(text = tr("降序"), selected = desc, onClick = { settings.updateBookshelfSort(sort, true) }),
+            ),
+        ),
+    )
     var importing by remember { mutableStateOf(false) }
 
     // 从订阅源导入：输入弹窗 → 解析出的书目（勾选）→ 逐本下载（带进度、可取消）
@@ -631,13 +656,13 @@ fun BookshelfScreen(
                                         tint = MiuixTheme.colorScheme.onSurface,
                                     )
                                 }
-                                LiquidGlassButton(
-                                    onClick = { showSort = true },
-                                    backdrop = liquid,
+                                // 排序：级联菜单（抽象层的 AppIconCascadingMenu）——「按 xxx 排序」是子菜单触发行，点开后在原地展开排序依据
+                                AppIconCascadingMenu(
+                                    entries = sortEntries,
+                                    liquid = liquid,
+                                    backdrop = bd,
                                     surfaceVisible = topScrolled,
-                                    modifier = Modifier
-                                        .padding(end = 8.dp)
-                                        .onGloballyPositioned { sortAnchor = it.boundsInRoot() },
+                                    modifier = Modifier.padding(end = 8.dp),
                                 ) {
                                     Icon(
                                         imageVector = SortIcon,
@@ -1507,54 +1532,6 @@ fun BookshelfScreen(
                 }
             }
 
-            // 排序菜单：与 Scaffold 同级、放在最后 → 位于最上层（盖住顶栏）。顶部是 网格 / 列表 左右分割的一行，细线下是排序依据（当前项后面带 ✓），再一条细线下是 升序 | 降序 左右分割的一行
-            AppGlassPopup(
-                show = showSort,
-                onDismissRequest = { showSort = false },
-                anchorBounds = Rect(sortAnchor.left, sortAnchor.bottom, sortAnchor.right, sortAnchor.bottom),
-                backdrop = bd,
-            ) {
-                // 网格 / 列表：一行左右分割，点任意一侧选定
-                PopupSplitRow(
-                    leftText = tr("网格"),
-                    rightText = tr("列表"),
-                    leftSelected = grid,
-                    onLeft = {
-                        showSort = false
-                        settings.updateBookshelfGrid(true)
-                    },
-                    onRight = {
-                        showSort = false
-                        settings.updateBookshelfGrid(false)
-                    },
-                )
-                PopupDivider()
-                BookSort.entries.forEach { opt ->
-                    GlassPopupItem(
-                        text = sortLabel(opt) + if (opt == sort) "  ✓" else "",
-                        onClick = {
-                            showSort = false
-                            settings.updateBookshelfSort(opt, desc)
-                        },
-                    )
-                }
-                PopupDivider()
-                // 升序 / 降序：一行左右分割，点任意一侧切换
-                PopupSplitRow(
-                    leftText = tr("升序"),
-                    rightText = tr("降序"),
-                    leftSelected = !desc,
-                    onLeft = {
-                        showSort = false
-                        settings.updateBookshelfSort(sort, false)
-                    },
-                    onRight = {
-                        showSort = false
-                        settings.updateBookshelfSort(sort, true)
-                    },
-                )
-            }
-
             // 右上角菜单：与 Scaffold 同级、放在最后 → 位于最上层（盖住顶栏）
             AppGlassPopup(
                 show = showMore,
@@ -1649,41 +1626,7 @@ fun BookshelfScreen(
     }
 }
 
-/** 弹出菜单里的细分隔线。 */
-@Composable
-private fun PopupDivider() {
-    Box(
-        modifier = Modifier
-            .padding(vertical = 4.dp)
-            .fillMaxWidth()
-            .height(0.5.dp)
-            .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
-    )
-}
 
-/** 弹出菜单里左右分割的一行：两侧各占一半、中间一条竖细线，点任意一侧选定；选中的一侧带 ✓ 并用主题色。 */
-@Composable
-private fun PopupSplitRow(
-    leftText: String,
-    rightText: String,
-    leftSelected: Boolean,
-    onLeft: () -> Unit,
-    onRight: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PopupSplitCell(leftText, leftSelected, onLeft, Modifier.weight(1f))
-        Box(
-            modifier = Modifier
-                .width(0.5.dp)
-                .height(22.dp)
-                .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
-        )
-        PopupSplitCell(rightText, !leftSelected, onRight, Modifier.weight(1f))
-    }
-}
 
 @Composable
 private fun PopupSplitCell(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -1910,23 +1853,40 @@ private fun BookItem(book: Book, selecting: Boolean, checked: Boolean, onClick: 
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         ) {
             BookCover(book = book, override = null, modifier = Modifier.fillMaxSize())
-            // 作者嵌在封面下部：底部一层渐变暗幕托住白字，亮封面 / 浅色封面上也看得清
-            Box(
+            // 作者嵌在封面下部：底部一层渐变暗幕托住白字，亮封面 / 浅色封面上也看得清；
+            // 阅读进度百分比与作者同一行、靠右（没开始读的书不显示）
+            val label = progressLabel(book)
+            Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f))))
-                    .padding(start = 10.dp, end = 10.dp, top = 22.dp, bottom = 8.dp),
+                    .padding(start = 10.dp, end = 8.dp, top = 22.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = book.author.ifBlank { tr("佚名") },
                     fontSize = 12.sp,
                     color = Color.White,
-                    textAlign = TextAlign.Center,
+                    textAlign = TextAlign.Start,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.weight(1f),
                 )
+                if (label != null) {
+                    Text(
+                        text = label,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.5f))
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    )
+                }
             }
             // 选择模式：选中的封面压暗，左上角显示勾选圆点；平时左上角是文件类型角标（txt / epub / pdf）
             if (selecting) {
@@ -1950,22 +1910,8 @@ private fun BookItem(book: Book, selecting: Boolean, checked: Boolean, onClick: 
                     )
                 }
             }
-            // 阅读进度：右下角百分比角标（悬在作者行上方，不挡作者）+ 封面底边一条细进度条（没开始读的书不显示）
-            val label = progressLabel(book)
+            // 封面底边一条细进度条（没开始读的书不显示）
             if (label != null) {
-                Text(
-                    text = label,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color.White,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 6.dp, bottom = 34.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.5f))
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                )
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
