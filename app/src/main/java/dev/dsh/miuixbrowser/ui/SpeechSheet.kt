@@ -121,6 +121,10 @@ internal fun SpeechSheet(
     // 订阅文件夹的展开状态（同书签页：默认收起，只有一个时默认展开）与整组删除确认
     val groupOpen = remember { mutableStateMapOf<String, Boolean>() }
     var deleteGroup by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // 长按订阅行：编辑弹窗（名称 / 订阅地址）
+    var editGroupKey by remember { mutableStateOf<String?>(null) }
+    var editGroupName by remember { mutableStateOf("") }
+    var editGroupUrl by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
     fun toast(msg: String, long: Boolean = false) {
@@ -221,35 +225,35 @@ internal fun SpeechSheet(
         // 听书页：右上角设置；管理页（非表单）：左上角添加、右上角导入
         startAction = if (page == 1 && formDraft == null) {
             {
-                AppSmallButton(onClick = { adding = true; editing = null }, size = 36.dp, inPage = false) {
+                AppSmallButton(onClick = { adding = true; editing = null }, size = SheetHeaderButtonSize, inPage = false) {
                     Icon(
                         imageVector = MiuixIcons.Glass.Add,
                         contentDescription = tr("添加引擎"),
                         tint = MiuixTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(SheetHeaderIconSize),
                     )
                 }
             }
         } else null,
         endAction = if (page == 0) {
             {
-                AppSmallButton(onClick = { page = 1; editing = null; adding = false }, size = 36.dp, inPage = false) {
+                AppSmallButton(onClick = { page = 1; editing = null; adding = false }, size = SheetHeaderButtonSize, inPage = false) {
                     Icon(
                         imageVector = MiuixIcons.Glass.Settings,
                         contentDescription = tr("语音引擎设置"),
                         tint = MiuixTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(SheetHeaderIconSize),
                     )
                 }
             }
         } else if (formDraft == null) {
             {
-                AppSmallButton(onClick = { importShow = true }, size = 36.dp, inPage = false) {
+                AppSmallButton(onClick = { importShow = true }, size = SheetHeaderButtonSize, inPage = false) {
                     Icon(
                         imageVector = MiuixIcons.Glass.Download,
                         contentDescription = tr("导入订阅"),
                         tint = MiuixTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(SheetHeaderIconSize),
                     )
                 }
             }
@@ -342,7 +346,11 @@ internal fun SpeechSheet(
                             count = list.size,
                             open = open,
                             onClick = { groupOpen[key] = !open },
-                            onLongClick = { deleteGroup = key to gName },
+                            onLongClick = {
+                                editGroupKey = key
+                                editGroupName = gName
+                                editGroupUrl = if (key.startsWith("url:")) key.removePrefix("url:") else ""
+                            },
                             onUpdate = { updateGroup(key) },
                             updating = updating[key] == true,
                         )
@@ -405,11 +413,66 @@ internal fun SpeechSheet(
                             role = GlassDialogButtonRole.Primary,
                         ) { Text(text = tr("保存"), style = MiuixTheme.textStyles.button) }
                     }
-                } else {
-                    AppDialogButton(onClick = { page = 0 }, modifier = Modifier.fillMaxWidth()) {
-                        Text(text = tr("返回"), style = MiuixTheme.textStyles.button)
-                    }
                 }
+            }
+        }
+    }
+
+    val editKey = editGroupKey
+    AppGlassDialog(
+        show = editKey != null,
+        title = tr("编辑订阅"),
+        backdrop = backdrop,
+        onDismissRequest = { editGroupKey = null },
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            TextField(
+                value = editGroupName,
+                onValueChange = { editGroupName = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = tr("订阅源名称"),
+                singleLine = true,
+            )
+            Spacer(Modifier.height(6.dp))
+            TextField(
+                value = editGroupUrl,
+                onValueChange = { editGroupUrl = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = tr("订阅地址"),
+                singleLine = true,
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppDialogButton(
+                    onClick = {
+                        val k = editKey
+                        val n = editGroupName
+                        editGroupKey = null
+                        if (k != null) deleteGroup = k to n
+                    },
+                    modifier = Modifier.weight(1f),
+                    role = GlassDialogButtonRole.Destructive,
+                ) { Text(text = tr("删除"), style = MiuixTheme.textStyles.button) }
+                AppDialogButton(
+                    onClick = {
+                        val k = editKey ?: return@AppDialogButton
+                        val u = editGroupUrl.trim()
+                        if (u.isNotEmpty() && !u.startsWith("http://", true) && !u.startsWith("https://", true)) {
+                            toast(tr("订阅地址需以 http:// 或 https:// 开头"))
+                        } else if (u.isEmpty() && k.startsWith("url:")) {
+                            toast(tr("订阅地址不能为空"))
+                        } else {
+                            val newKey = SpeechEngineStore.editGroup(context, k, editGroupName, u)
+                            if (newKey != k) {
+                                groupOpen[k]?.let { groupOpen[newKey] = it }
+                                groupOpen.remove(k)
+                            }
+                            editGroupKey = null
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    role = GlassDialogButtonRole.Primary,
+                ) { Text(text = tr("保存"), style = MiuixTheme.textStyles.button) }
             }
         }
     }
@@ -533,7 +596,7 @@ private fun EngineRow(e: SpeechEngine, indent: androidx.compose.ui.unit.Dp, onEd
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun EngineGroupHeader(
+internal fun EngineGroupHeader(
     name: String,
     count: Int,
     open: Boolean,
@@ -561,23 +624,22 @@ private fun EngineGroupHeader(
             )
         }
         Spacer(Modifier.width(10.dp))
-        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = name,
-                fontSize = 17.sp,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                color = MiuixTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = "$count",
-                fontSize = 14.sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-        }
+        Text(
+            text = name,
+            fontSize = 17.sp,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            color = MiuixTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        // 数量紧挨着右侧的展开按钮
+        Text(
+            text = "$count",
+            fontSize = 14.sp,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        )
+        Spacer(Modifier.width(2.dp))
         // 在 sheet 里（不在页面采样层内）：inPage = false
         AppSmallButton(onClick = onClick, size = 36.dp, inPage = false) {
             Icon(

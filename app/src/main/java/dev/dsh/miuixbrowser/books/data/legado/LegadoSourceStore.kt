@@ -20,13 +20,21 @@ import java.io.File
  * 同一 [LegadoSource.url] 只保留一条（重新导入会更新规则，但保留用户的启用 / 停用状态）。
  * 只在主线程改状态；写盘很小（几百 KB 以内），和设置页的写法一致。
  */
+/** 书源属于哪份订阅：[key] 为 `url:<订阅地址>` / `file:<文件名>`，[name] 是订阅文件夹显示名。 */
+class SourceSub(val key: String, val name: String)
+
 object LegadoSourceStore {
     private const val DIR = "bookshelf"
     private const val FILE = "legado_sources.json"
+    private const val SUBS_FILE = "legado_source_subs.json"
     private val lock = Any()
 
     /** 当前书源（按导入顺序）。界面直接读这个状态。 */
     var sources by mutableStateOf<List<LegadoSource>>(emptyList())
+        private set
+
+    /** 书源地址 → 所属订阅（没有记录 = 手动 / 旧版本导入，不属于任何订阅文件夹）。 */
+    var subs by mutableStateOf<Map<String, SourceSub>>(emptyMap())
         private set
 
     private var loaded = false
@@ -38,6 +46,7 @@ object LegadoSourceStore {
         synchronized(lock) {
             if (loaded) return
             sources = read(context)
+            subs = readSubs(context)
             loaded = true
         }
     }
@@ -54,7 +63,7 @@ object LegadoSourceStore {
      * 导入一批书源：同一个地址的覆盖规则并重新启用；返回新增（之前没有）的条数。
      * 在 IO 线程解析，回主线程调用。
      */
-    fun add(context: Context, list: List<LegadoSource>): Int {
+    fun add(context: Context, list: List<LegadoSource>, subKey: String = "", subName: String = ""): Int {
         if (list.isEmpty()) return 0
         synchronized(lock) {
             ensureLoadedLocked(context)
@@ -78,7 +87,9 @@ object LegadoSourceStore {
                 added++
             }
             sources = merged
+            if (subKey.isNotEmpty()) subs = subs + list.associate { it.url to SourceSub(subKey, subName) }
             write(context)
+            writeSubs(context)
             return added
         }
     }
@@ -89,7 +100,9 @@ object LegadoSourceStore {
             ensureLoadedLocked(context)
             if (sources.none { it.url == url }) return
             sources = sources.filterNot { it.url == url }
+            subs = subs - url
             write(context)
+            writeSubs(context)
         }
     }
 
@@ -98,7 +111,41 @@ object LegadoSourceStore {
         synchronized(lock) {
             ensureLoadedLocked(context)
             sources = emptyList()
+            subs = emptyMap()
             write(context)
+            writeSubs(context)
+        }
+    }
+
+    /** 删除整份订阅导入的全部书源。 */
+    fun removeSub(context: Context, subKey: String) {
+        if (subKey.isEmpty()) return
+        synchronized(lock) {
+            ensureLoadedLocked(context)
+            val gone = subs.filterValues { it.key == subKey }.keys
+            if (gone.isEmpty()) return
+            sources = sources.filterNot { it.url in gone }
+            subs = subs - gone
+            write(context)
+            writeSubs(context)
+        }
+    }
+
+    /**
+     * 编辑订阅：改显示名；[newUrl] 非空则把订阅地址改成它（key 变为 `url:<地址>`，之后「更新」按新地址拉取）。返回新的 key。
+     */
+    fun editSub(context: Context, oldKey: String, newName: String, newUrl: String): String {
+        if (oldKey.isEmpty()) return oldKey
+        synchronized(lock) {
+            ensureLoadedLocked(context)
+            val members = subs.filterValues { it.key == oldKey }.keys
+            if (members.isEmpty()) return oldKey
+            val url = newUrl.trim()
+            val newKey = if (url.isNotEmpty()) "url:$url" else oldKey
+            val name = newName.trim().ifBlank { subs[members.first()]?.name.orEmpty() }
+            subs = subs.mapValues { (u, s) -> if (u in members) SourceSub(newKey, name) else s }
+            writeSubs(context)
+            return newKey
         }
     }
 
@@ -126,6 +173,7 @@ object LegadoSourceStore {
     private fun ensureLoadedLocked(context: Context) {
         if (loaded) return
         sources = read(context)
+        subs = readSubs(context)
         loaded = true
     }
 
@@ -145,6 +193,36 @@ object LegadoSourceStore {
             }
             out
         }.getOrDefault(emptyList())
+    }
+
+    private fun subsFile(context: Context) = File(File(context.filesDir, DIR).also { it.mkdirs() }, SUBS_FILE)
+
+    private fun readSubs(context: Context): Map<String, SourceSub> = runCatching {
+        val f = subsFile(context)
+        if (!f.isFile) return emptyMap()
+        val o = JSONObject(f.readText())
+        val out = HashMap<String, SourceSub>()
+        for (k in o.keys()) {
+            val e = o.optJSONObject(k) ?: continue
+            val key = e.optString("k")
+            if (key.isNotEmpty()) out[k] = SourceSub(key, e.optString("n"))
+        }
+        out
+    }.getOrDefault(emptyMap())
+
+    private fun writeSubs(context: Context) {
+        runCatching {
+            val o = JSONObject()
+            for ((u, s) in subs) o.put(u, JSONObject().put("k", s.key).put("n", s.name))
+            val f = subsFile(context)
+            val tmp = File(f.parentFile, "$SUBS_FILE.tmp")
+            tmp.writeText(o.toString())
+            if (f.exists()) f.delete()
+            if (!tmp.renameTo(f)) {
+                f.writeText(o.toString())
+                tmp.delete()
+            }
+        }
     }
 
     private fun write(context: Context) {

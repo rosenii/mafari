@@ -218,6 +218,38 @@ object SpeechEngineStore {
         return "sub_" + Integer.toHexString(seed.hashCode())
     }
 
+    /**
+     * 编辑订阅：改显示名；[newUrl] 非空则把订阅地址改成它（组 key 变为 `url:<地址>`，之后「更新」按新地址拉取）。
+     * 订阅导入的引擎 id 由组 key 派生，换地址时同步换 id，避免之后更新时重复出现一份。返回新的组 key。
+     */
+    fun editGroup(context: Context, oldKey: String, newName: String, newUrl: String): String {
+        if (oldKey.isEmpty()) return oldKey
+        synchronized(lock) {
+            val members = engines.filter { it.groupKey == oldKey }
+            if (members.isEmpty()) return oldKey
+            val url = newUrl.trim()
+            val newKey = if (url.isNotEmpty()) "url:$url" else oldKey
+            val name = newName.trim().ifBlank { members.first().groupName }
+            val idMap = HashMap<String, String>()
+            engines = engines.map { e ->
+                if (e.groupKey != oldKey) return@map e
+                var id = e.id
+                if (newKey != oldKey && e.id == importedId(oldKey, e)) {
+                    val nid = importedId(newKey, e)
+                    if (engines.none { it.id == nid }) id = nid
+                }
+                idMap[e.id] = id
+                SpeechEngine(
+                    id = id, name = e.name, url = e.url, method = e.method, headers = e.headers,
+                    body = e.body, voice = e.voice, model = e.model, groupKey = newKey, groupName = name,
+                )
+            }
+            selectedId = idMap[selectedId] ?: selectedId
+            save(context)
+            return newKey
+        }
+    }
+
     /** 删除整个订阅文件夹里的引擎；正在用的在里面就回到系统语音。 */
     fun removeGroup(context: Context, groupKey: String) {
         if (groupKey.isEmpty()) return

@@ -59,6 +59,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -265,6 +266,13 @@ fun BookshelfScreen(
     var refreshingFeedId by remember { mutableStateOf<String?>(null) }
     var deleteFeed by remember { mutableStateOf<SavedFeed?>(null) }
     var deleteSource by remember { mutableStateOf<LegadoSource?>(null) }
+    // 书源订阅分组（同语音引擎订阅）：展开状态 / 正在更新 / 长按编辑 / 删除确认
+    val srcGroupOpen = remember { mutableStateMapOf<String, Boolean>() }
+    val updatingSubs = remember { mutableStateMapOf<String, Boolean>() }
+    var editSubKey by remember { mutableStateOf<String?>(null) }
+    var editSubName by remember { mutableStateOf("") }
+    var editSubUrl by remember { mutableStateOf("") }
+    var deleteSub by remember { mutableStateOf<Pair<String, String>?>(null) }
     var deleteRss by remember { mutableStateOf<LegadoRssSource?>(null) }
     val savedFeeds = FeedStore.feeds
     val legadoSources = LegadoSourceStore.sources
@@ -335,7 +343,7 @@ fun BookshelfScreen(
     }
 
     /** 取订阅源并解析（[load] 在 IO 线程跑）；成功后保存订阅并弹出书目勾选窗，已在书架的书默认不勾。 */
-    fun loadFeed(remoteUrl: String?, load: () -> LoadedFeed) {
+    fun loadFeed(remoteUrl: String?, fileName: String? = null, load: () -> LoadedFeed) {
         if (feedLoading) return
         feedLoading = true
         if (remoteUrl != null) toast(tr("正在下载…"))
@@ -346,7 +354,17 @@ fun BookshelfScreen(
                 val f = lf.feed
                 if (f.sources.isNotEmpty()) {
                     // Legado 书源文件没有现成的书目：保存书源，直接打开搜索 / 发现
-                    val added = runCatching { withContext(Dispatchers.IO) { LegadoSourceStore.add(context, f.sources) } }
+                    // 记下来自哪份订阅（链接 / 文件），书源管理里按订阅分组、可更新
+                    val subKey = when {
+                        remoteUrl != null -> "url:" + remoteUrl.trim()
+                        fileName != null -> "file:$fileName"
+                        else -> ""
+                    }
+                    val subName = when {
+                        remoteUrl != null -> remoteUrl.trim().substringAfter("://").trimEnd('/').take(60)
+                        else -> fileName.orEmpty()
+                    }
+                    val added = runCatching { withContext(Dispatchers.IO) { LegadoSourceStore.add(context, f.sources, subKey, subName) } }
                         .onFailure { toast(tr("保存书源失败：{0}", it.message.orEmpty())) }
                         .getOrDefault(0)
                     toast(tr("已导入 {0} 个书源（新增 {1} 个）", f.sources.size, added))
@@ -411,7 +429,37 @@ fun BookshelfScreen(
 
     val feedFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        loadFeed(remoteUrl = null) { BookFeedImport.loadFromUri(context, uri) }
+        val name = runCatching {
+            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment ?: "file"
+        loadFeed(remoteUrl = null, fileName = name) { BookFeedImport.loadFromUri(context, uri) }
+    }
+
+    /** 更新书源订阅：URL 订阅按原地址重新拉取（同订阅只更新 / 新增书源）；本地文件导入的没有来源可拉。 */
+    fun updateSourceSub(key: String) {
+        if (!key.startsWith("url:")) {
+            toast(tr("本地文件导入的书源订阅无法在线更新，请重新导入"))
+            return
+        }
+        if (updatingSubs[key] == true) return
+        updatingSubs[key] = true
+        val url = key.removePrefix("url:")
+        val name = LegadoSourceStore.subs.values.firstOrNull { it.key == key }?.name.orEmpty()
+        toast(tr("正在更新书源订阅…"))
+        scope.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching {
+                    val lf = BookFeedImport.loadFromUrl(url)
+                    require(lf.feed.sources.isNotEmpty()) { tr("这个地址里没有书源") }
+                    lf.feed.sources.size to LegadoSourceStore.add(context, lf.feed.sources, key, name)
+                }
+            }
+            updatingSubs.remove(key)
+            r.onSuccess { (n, added) -> toast(tr("已更新 {0} 个书源（新增 {1} 个）", n, added)) }
+                .onFailure { toast(it.message ?: tr("更新失败，检查链接")) }
+        }
     }
 
     /** 逐本下载入架；可取消，取消后已入架的保留。 */
@@ -1075,52 +1123,45 @@ fun BookshelfScreen(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
                                 )
                             } else {
-                                LazyColumn(modifier = Modifier.fillMaxWidth().height(64.dp * minOf(legadoSources.size, 5))) {
-                                    items(legadoSources, key = { it.url }) { src ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().height(64.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            MiuixSwitch(
-                                                checked = src.enabled,
-                                                onCheckedChange = { on ->
-                                                    scope.launch { withContext(Dispatchers.IO) { LegadoSourceStore.setEnabled(context, src.url, on) } }
+                                val subsMap = LegadoSourceStore.subs
+                                val loose = legadoSources.filter { subsMap[it.url] == null }
+                                val grouped = legadoSources.filter { subsMap[it.url] != null }.groupBy { subsMap.getValue(it.url).key }
+                                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 64.dp * 5)) {
+                                    items(loose, key = { "s:" + it.url }) { src ->
+                                        LegadoSourceRow(
+                                            src, indent = 0.dp,
+                                            onToggle = { on -> scope.launch { withContext(Dispatchers.IO) { LegadoSourceStore.setEnabled(context, src.url, on) } } },
+                                            onOpen = { legadoFocus = src.url; feedMgrShow = false; legadoShow = true },
+                                            onDelete = { deleteSource = src },
+                                        )
+                                    }
+                                    grouped.forEach { (key, list) ->
+                                        val gName = subsMap[list.first().url]?.name.orEmpty().ifBlank { tr("书源订阅") }
+                                        val open = srcGroupOpen[key] ?: (grouped.size == 1 && loose.isEmpty())
+                                        item(key = "g:$key") {
+                                            EngineGroupHeader(
+                                                name = gName,
+                                                count = list.size,
+                                                open = open,
+                                                onClick = { srcGroupOpen[key] = !open },
+                                                onLongClick = {
+                                                    editSubKey = key
+                                                    editSubName = gName
+                                                    editSubUrl = if (key.startsWith("url:")) key.removePrefix("url:") else ""
                                                 },
+                                                onUpdate = { updateSourceSub(key) },
+                                                updating = updatingSubs[key] == true,
                                             )
-                                            Column(
-                                                modifier = Modifier.weight(1f).padding(start = 8.dp)
-                                                    .clickable {
-                                                        legadoFocus = src.url
-                                                        feedMgrShow = false
-                                                        legadoShow = true
-                                                    },
-                                            ) {
-                                                Text(
-                                                    text = src.name,
-                                                    fontSize = 16.sp,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    color = if (src.enabled) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                                )
-                                                Text(
-                                                    text = listOfNotNull(
-                                                        src.group.ifBlank { null },
-                                                        if (src.canSearch) tr("可搜索") else null,
-                                                        if (src.canExplore) tr("可发现") else null,
-                                                        if (!src.enabled) tr("已停用") else null,
-                                                    ).joinToString(" · ").ifBlank { src.url },
-                                                    fontSize = 12.sp,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        }
+                                        if (open) {
+                                            items(list, key = { "s:" + it.url }) { src ->
+                                                LegadoSourceRow(
+                                                    src, indent = 16.dp,
+                                                    onToggle = { on -> scope.launch { withContext(Dispatchers.IO) { LegadoSourceStore.setEnabled(context, src.url, on) } } },
+                                                    onOpen = { legadoFocus = src.url; feedMgrShow = false; legadoShow = true },
+                                                    onDelete = { deleteSource = src },
                                                 )
                                             }
-                                            Text(
-                                                text = tr("删除"),
-                                                fontSize = 13.sp,
-                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                                modifier = Modifier.clickable { deleteSource = src }.padding(horizontal = 6.dp, vertical = 8.dp),
-                                            )
                                         }
                                     }
                                 }
@@ -1214,6 +1255,94 @@ fun BookshelfScreen(
                                 val f = deleteFeed
                                 deleteFeed = null
                                 if (f != null) scope.launch { withContext(Dispatchers.IO) { FeedStore.remove(context, f.id) } }
+                            },
+                            modifier = Modifier.weight(1f),
+                            role = GlassDialogButtonRole.Destructive,
+                        ) { Text(text = tr("删除"), style = MiuixTheme.textStyles.button) }
+                    }
+                }
+
+                // ---- 编辑书源订阅（长按订阅行）：名称 / 订阅地址，只有 删除 和 保存
+                val editKey = editSubKey
+                AppGlassDialog(
+                    show = editKey != null,
+                    title = tr("编辑订阅"),
+                    backdrop = bd,
+                    onDismissRequest = { editSubKey = null },
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        TextField(
+                            value = editSubName,
+                            onValueChange = { editSubName = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = tr("订阅源名称"),
+                            singleLine = true,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        TextField(
+                            value = editSubUrl,
+                            onValueChange = { editSubUrl = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = tr("订阅地址"),
+                            singleLine = true,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            AppDialogButton(
+                                onClick = {
+                                    val k = editKey
+                                    val n = editSubName
+                                    editSubKey = null
+                                    if (k != null) deleteSub = k to n
+                                },
+                                modifier = Modifier.weight(1f),
+                                role = GlassDialogButtonRole.Destructive,
+                            ) { Text(text = tr("删除"), style = MiuixTheme.textStyles.button) }
+                            AppDialogButton(
+                                onClick = {
+                                    val k = editKey ?: return@AppDialogButton
+                                    val u = editSubUrl.trim()
+                                    if (u.isNotEmpty() && !u.startsWith("http://", true) && !u.startsWith("https://", true)) {
+                                        toast(tr("订阅地址需以 http:// 或 https:// 开头"))
+                                    } else if (u.isEmpty() && k.startsWith("url:")) {
+                                        toast(tr("订阅地址不能为空"))
+                                    } else {
+                                        val newName = editSubName
+                                        editSubKey = null
+                                        scope.launch {
+                                            val newKey = withContext(Dispatchers.IO) { LegadoSourceStore.editSub(context, k, newName, u) }
+                                            if (newKey != k) {
+                                                srcGroupOpen[k]?.let { srcGroupOpen[newKey] = it }
+                                                srcGroupOpen.remove(k)
+                                            }
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                role = GlassDialogButtonRole.Primary,
+                            ) { Text(text = tr("保存"), style = MiuixTheme.textStyles.button) }
+                        }
+                    }
+                }
+
+                // ---- 删除书源订阅确认
+                val pendingSubDelete = deleteSub
+                AppGlassDialog(
+                    show = pendingSubDelete != null,
+                    title = tr("删除订阅「{0}」？", pendingSubDelete?.second.orEmpty()),
+                    summary = tr("将删除这个订阅导入的全部书源，已下载到书架的书不受影响。"),
+                    backdrop = bd,
+                    onDismissRequest = { deleteSub = null },
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        AppDialogButton(onClick = { deleteSub = null }, modifier = Modifier.weight(1f)) {
+                            Text(text = tr("取消"), style = MiuixTheme.textStyles.button)
+                        }
+                        AppDialogButton(
+                            onClick = {
+                                val d = deleteSub
+                                deleteSub = null
+                                if (d != null) scope.launch { withContext(Dispatchers.IO) { LegadoSourceStore.removeSub(context, d.first) } }
                             },
                             modifier = Modifier.weight(1f),
                             role = GlassDialogButtonRole.Destructive,
@@ -1918,3 +2047,48 @@ private val PLACEHOLDER_COLORS = listOf(
     Color(0xFFE0A23B) to Color(0xFFB87A1A),
     Color(0xFF6C7A89) to Color(0xFF47535F),
 )
+
+
+/** 书源管理里的一行书源：启停开关 + 名称 / 标签，点按打开，右侧删除；订阅文件夹里的书源用 [indent] 右移一点。 */
+@Composable
+private fun LegadoSourceRow(
+    src: LegadoSource,
+    indent: androidx.compose.ui.unit.Dp,
+    onToggle: (Boolean) -> Unit,
+    onOpen: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().height(64.dp).padding(start = indent),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MiuixSwitch(checked = src.enabled, onCheckedChange = onToggle)
+        Column(modifier = Modifier.weight(1f).padding(start = 8.dp).clickable(onClick = onOpen)) {
+            Text(
+                text = src.name,
+                fontSize = 16.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = if (src.enabled) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            Text(
+                text = listOfNotNull(
+                    src.group.ifBlank { null },
+                    if (src.canSearch) tr("可搜索") else null,
+                    if (src.canExplore) tr("可发现") else null,
+                    if (!src.enabled) tr("已停用") else null,
+                ).joinToString(" · ").ifBlank { src.url },
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
+        Text(
+            text = tr("删除"),
+            fontSize = 13.sp,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.clickable(onClick = onDelete).padding(horizontal = 6.dp, vertical = 8.dp),
+        )
+    }
+}

@@ -2099,7 +2099,6 @@ webNavigation（仅主框架）	webNavigation (main frame only)
 {0} 个来自其他设备的标签页	{0} tabs from other devices
 还有 {0} 个未显示，请前往 Firefox 账户同步中心查看	{0} more not shown — see the Firefox account sync center
 悬浮三段式	Floating three-piece
-复制链接	Copy link
 已复制链接	Link copied
 页面性能	Page performance
 清空性能记录	Clear performance records
@@ -2596,3 +2595,15 @@ AI 语音	AI voice
 本章还在下载，稍后再净化	This chapter is still downloading, try again later
 已净化：清除 {0} 处广告 / 标记，合并 {1} 个断行	Cleaned: removed {0} ads / tags, merged {1} broken lines
 本章没有发现更多可清理的内容	Nothing more to clean in this chapter
+编辑订阅	Edit subscription
+订阅源名称	Subscription name
+订阅地址	Subscription URL
+订阅地址需以 http:// 或 https:// 开头	The URL must start with http:// or https://
+订阅地址不能为空	The URL cannot be empty
+书源订阅	Book source subscription
+本地文件导入的书源订阅无法在线更新，请重新导入	Subscriptions imported from a file cannot be updated online; please import again
+正在更新书源订阅…	Updating book source subscription…
+这个地址里没有书源	No book sources found at this address
+已更新 {0} 个书源（新增 {1} 个）	Updated {0} book sources ({1} new)
+更新失败，检查链接	Update failed, check the link
+将删除这个订阅导入的全部书源，已下载到书架的书不受影响。	All book sources imported by this subscription will be deleted; books already on the shelf are not affected.

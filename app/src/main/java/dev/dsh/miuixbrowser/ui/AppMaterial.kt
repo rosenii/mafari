@@ -1017,6 +1017,10 @@ private fun fullBleedGlassSurface(
         }
 }
 
+/** 所有 bottom sheet 标题行左右两侧圆钮的尺寸，以标签列表弹窗头部按钮为准（40dp 圆钮 + 22dp 图标）。 */
+val SheetHeaderButtonSize: Dp = 40.dp
+val SheetHeaderIconSize: Dp = 22.dp
+
 /** 底部 sheet */
 @Composable
 fun AppBottomSheet(
