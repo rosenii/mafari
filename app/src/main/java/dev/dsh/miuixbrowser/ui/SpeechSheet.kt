@@ -5,6 +5,8 @@
 
 package dev.dsh.miuixbrowser.ui
 
+import top.yukonga.miuix.kmp.basic.DropdownItem
+import top.yukonga.miuix.kmp.basic.DropdownEntry
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -297,12 +299,29 @@ internal fun SpeechSheet(
                     Spacer(Modifier.height(10.dp))
 
                     val engines = SpeechEngineStore.engines
-                    val selected = engines.indexOfFirst { it.id == SpeechEngineStore.selectedId }.coerceAtLeast(0)
-                    AppDropdownPreference(
-                        onSelectedIndexChange = { i -> engines.getOrNull(i)?.let { SpeechEngineStore.select(context, it.id) } },
-                        items = engines.map { it.displayName },
-                        selectedIndex = selected,
+                    val current = engines.firstOrNull { it.id == SpeechEngineStore.selectedId } ?: engines.firstOrNull()
+                    fun leaf(e: SpeechEngine) = DropdownItem(
+                        text = e.displayName,
+                        selected = e.id == current?.id,
+                        onClick = { SpeechEngineStore.select(context, e.id) },
+                    )
+                    // 级联菜单：系统语音 / 手动添加的引擎直接列在第一层，每个订阅分组是一个子菜单触发行，点开后展开该分组的引擎
+                    val engineEntries = listOf(
+                        DropdownEntry(engines.filter { it.groupKey.isEmpty() }.map(::leaf)),
+                        DropdownEntry(
+                            engines.filter { it.groupKey.isNotEmpty() }.groupBy { it.groupKey }.values.map { list ->
+                                DropdownItem(
+                                    text = list.first().groupName.ifBlank { tr("语音订阅") },
+                                    summary = list.firstOrNull { it.id == current?.id }?.displayName,
+                                    children = list.map(::leaf),
+                                )
+                            },
+                        ),
+                    )
+                    AppCascadingDropdownPreference(
+                        entries = engineEntries,
                         title = tr("语音引擎"),
+                        valueText = current?.displayName.orEmpty(),
                         backdrop = backdrop,
                         // 与下面的「自动下一章」和语速滑块共用 sheet 的左右留白，不要再叠加组件默认内边距
                         insideMargin = PaddingValues(0.dp),

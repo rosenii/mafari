@@ -5,6 +5,16 @@
 
 package dev.dsh.miuixbrowser.ui
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import top.yukonga.miuix.kmp.icon.glass.ChevronBackward
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.window.WindowCascadingListPopup
 import top.yukonga.miuix.kmp.glass.glassSurface
 import top.yukonga.miuix.kmp.basic.DropdownEntry
@@ -1247,6 +1257,68 @@ fun AppIconCascadingMenu(
                 backdrop = backdrop,
                 maxHeight = maxHeight,
                 collapseOnSelection = collapseOnSelection,
+            )
+        }
+    }
+}
+
+/**
+ * 级联下拉行：外观同 [AppDropdownPreference]（标题 + 当前值 + 箭头），点开后弹出级联菜单（见 [AppCascadingPopup]）。
+ * [entries] 里带 children 的项是子菜单触发行（例如按订阅分组展开）；选中状态由各项的 selected 决定，这里只负责显示 [valueText]。
+ */
+@Composable
+fun AppCascadingDropdownPreference(
+    entries: List<DropdownEntry>,
+    title: String,
+    valueText: String,
+    backdrop: Backdrop?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    summary: String? = null,
+    insideMargin: PaddingValues = top.yukonga.miuix.kmp.basic.BasicComponentDefaults.InsideMargin,
+    maxHeight: Dp? = null,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val nonEmpty = remember(entries) { entries.filter { it.items.isNotEmpty() } }
+    val actualEnabled = enabled && nonEmpty.isNotEmpty()
+    Box(modifier = modifier) {
+        BasicComponent(
+            title = title,
+            summary = summary,
+            insideMargin = insideMargin,
+            endActions = {
+                Text(
+                    text = valueText,
+                    fontSize = 15.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 160.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    imageVector = MiuixIcons.Glass.ChevronBackward,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = -90f },
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            },
+            onClick = {
+                if (actualEnabled) {
+                    expanded = !expanded
+                    if (expanded) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+                }
+            },
+            enabled = actualEnabled,
+        )
+        if (nonEmpty.isNotEmpty()) {
+            AppCascadingPopup(
+                show = expanded,
+                entries = nonEmpty,
+                onDismissRequest = { expanded = false },
+                backdrop = backdrop,
+                maxHeight = maxHeight,
             )
         }
     }

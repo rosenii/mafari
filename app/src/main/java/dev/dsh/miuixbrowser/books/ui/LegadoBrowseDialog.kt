@@ -5,6 +5,10 @@
 
 package dev.dsh.miuixbrowser.books.ui
 
+import dev.dsh.miuixbrowser.ui.AppCascadingDropdownPreference
+import dev.dsh.miuixbrowser.books.data.legado.LegadoSourceStore
+import top.yukonga.miuix.kmp.basic.DropdownItem
+import top.yukonga.miuix.kmp.basic.DropdownEntry
 import dev.dsh.miuixbrowser.ui.*
 
 import android.widget.Toast
@@ -442,13 +446,38 @@ internal fun LegadoBrowseDialog(
                     } else {
                         if (sources.size > 1) {
                             if (sources.size > 6) {
-                                // 书源多时横向滑动找不到头，改用抽象层的下拉菜单
-                                val items = remember(sources) { listOf(tr("全部")) + sources.map { it.name } }
-                                AppDropdownPreference(
-                                    onSelectedIndexChange = { i -> state.pickSource(i - 1) },
-                                    items = items,
-                                    selectedIndex = if (state.allSources) 0 else state.sourceIdx + 1,
+                                // 书源多时横向滑动找不到头，改用抽象层的级联菜单：「全部」和没有订阅归属的书源在第一层，
+                                // 每份书源订阅是一个子菜单触发行，点开后展开这份订阅里的书源
+                                val subMap = LegadoSourceStore.subs
+                                val srcEntries = remember(sources, subMap, state.allSources, state.sourceIdx) {
+                                    fun leaf(i: Int) = DropdownItem(
+                                        text = sources[i].name,
+                                        selected = !state.allSources && i == state.sourceIdx,
+                                        onClick = { state.pickSource(i) },
+                                    )
+                                    val loose = sources.indices.filter { subMap[sources[it].url] == null }
+                                    val grouped = sources.indices.filter { subMap[sources[it].url] != null }
+                                        .groupBy { subMap.getValue(sources[it].url).key }
+                                    listOf(
+                                        DropdownEntry(
+                                            listOf(DropdownItem(text = tr("全部"), selected = state.allSources, onClick = { state.pickSource(-1) })) +
+                                                loose.map(::leaf),
+                                        ),
+                                        DropdownEntry(
+                                            grouped.values.map { idxs ->
+                                                DropdownItem(
+                                                    text = subMap.getValue(sources[idxs.first()].url).name.ifBlank { tr("书源订阅") },
+                                                    summary = idxs.firstOrNull { it == state.sourceIdx && !state.allSources }?.let { sources[it].name },
+                                                    children = idxs.map(::leaf),
+                                                )
+                                            },
+                                        ),
+                                    )
+                                }
+                                AppCascadingDropdownPreference(
+                                    entries = srcEntries,
                                     title = tr("书源"),
+                                    valueText = if (state.allSources) tr("全部") else srcNow?.name.orEmpty(),
                                     summary = tr("共 {0} 个", sources.size),
                                     backdrop = backdrop,
                                 )
