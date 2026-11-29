@@ -61,7 +61,7 @@ private fun EngineIcon(engine: SearchEngine?, size: androidx.compose.ui.unit.Dp)
 
 /**
  * 地址栏最左侧的搜索引擎按钮（仅在输入网址 / 关键词时显示，位置和大小与阅读 / 脚本图标一致）。
- * 点击只回报图标在根坐标里的位置；引擎列表由 BrowserScreen 用抽象的 [AppGlassPopup]（与其他弹出菜单同一套材质）弹出，
+ * 点击只回报图标在根坐标里的位置；引擎列表由 BrowserScreen 用抽象的 [AppGlassMenu]（与其他弹出菜单同一套材质）弹出，
  * 不再自己造 Popup 窗口。
  */
 @Composable

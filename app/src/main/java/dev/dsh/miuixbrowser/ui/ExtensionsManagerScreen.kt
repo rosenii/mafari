@@ -5,6 +5,10 @@
 
 package dev.dsh.miuixbrowser.ui
 
+import top.yukonga.miuix.kmp.basic.DropdownItem
+
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import dev.dsh.miuixbrowser.i18n.tr
@@ -153,8 +157,6 @@ fun ExtensionsManagerScreen(
 
     val storeSearch = rememberExtStoreSearch()
     var installingIds by remember { mutableStateOf(setOf<String>()) }
-    var showMore by remember { mutableStateOf(false) }
-    var moreAnchor by remember { mutableStateOf(Rect.Zero) }
     var showImport by remember { mutableStateOf(false) }
     var updatingAll by remember { mutableStateOf(false) }
     var detailId by remember { mutableStateOf<String?>(null) }
@@ -261,13 +263,42 @@ fun ExtensionsManagerScreen(
                                     tint = if (storeSearch.open) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
                                 )
                             }
-                            LiquidGlassButton(
-                                onClick = { showMore = true },
-                                backdrop = liquid,
+                            AppIconCascadingMenu(
+                                entries = listOf(
+                                    DropdownEntry(
+                                        listOf(
+                                            DropdownItem(
+                                                text = tr("导入拓展"),
+                                                onClick = { showImport = true },
+                                            ),
+                                            DropdownItem(
+                                                text = if (updatingAll) tr("更新中…") else tr("全部更新"),
+                                                enabled = !updatingAll,
+                                                onClick = {
+                                                    updatingAll = true
+                                                    scope.launch {
+                                                        runCatching { backend.updateAll(context) }
+                                                            .onSuccess { (ok, total) ->
+                                                                toast(
+                                                                    when {
+                                                                        total == 0 -> tr("没有已安装的拓展")
+                                                                        ok == 0 -> tr("全部拓展已是最新")
+                                                                        else -> tr("已更新 {0}/{1} 个拓展", ok, total)
+                                                                    },
+                                                                )
+                                                            }
+                                                            .onFailure { toast(tr("检查更新失败：{0}", it.message)) }
+                                                        updatingAll = false
+                                                    }
+                                                },
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                                liquid = liquid,
+                                backdrop = if (glass) backdrop else null,
                                 surfaceVisible = topScrolled,
-                                modifier = Modifier
-                                    .padding(end = 8.dp)
-                                    .onGloballyPositioned { moreAnchor = it.boundsInRoot() },
+                                modifier = Modifier.padding(end = 8.dp),
                             ) {
                                 Icon(
                                     imageVector = MiuixIcons.Symbol.More.toImageVector(),
@@ -459,78 +490,40 @@ fun ExtensionsManagerScreen(
             )
             }
 
-            // 右上角更多菜单：与 Scaffold 同级、放在最后 → 位于最上层
-            AppGlassPopup(
-                show = showMore,
-                onDismissRequest = { showMore = false },
-                anchorBounds = Rect(moreAnchor.left, moreAnchor.bottom, moreAnchor.right, moreAnchor.bottom),
-                backdrop = if (glass) backdrop else null,
-            ) {
-                GlassPopupItem(
-                    text = tr("导入拓展"),
-                    onClick = {
-                        showMore = false
-                        showImport = true
-                    },
-                    icon = MiuixIcons.Symbol.Download.toImageVector(),
-                )
-                GlassPopupItem(
-                    text = if (updatingAll) tr("更新中…") else tr("全部更新"),
-                    enabled = !updatingAll,
-                    onClick = {
-                        showMore = false
-                        updatingAll = true
-                        scope.launch {
-                            runCatching { backend.updateAll(context) }
-                                .onSuccess { (ok, total) ->
-                                    toast(
-                                        when {
-                                            total == 0 -> tr("没有已安装的拓展")
-                                            ok == 0 -> tr("全部拓展已是最新")
-                                            else -> tr("已更新 {0}/{1} 个拓展", ok, total)
-                                        },
-                                    )
-                                }
-                                .onFailure { toast(tr("检查更新失败：{0}", it.message)) }
-                            updatingAll = false
-                        }
-                    },
-                    icon = MiuixIcons.Symbol.Refresh.toImageVector(),
-                )
-            }
-
             // 每个已安装拓展卡片上的「更多」菜单
-            AppGlassPopup(
+            AppGlassMenu(
                 show = menuItem != null,
                 onDismissRequest = { menuItem = null },
                 anchorBounds = Rect(menuAnchor.left, menuAnchor.bottom, menuAnchor.right, menuAnchor.bottom),
                 backdrop = if (glass) backdrop else null,
-            ) {
-                val menuTarget = menuItem
-                if (pageSheet != null && menuTarget != null && menuTarget.hasPopup && menuTarget.enabled) {
-                    GlassPopupItem(
-                        text = tr("功能菜单"),
-                        onClick = { openExtPage(menuTarget, ExtPageRequest.Kind.POPUP) },
-                        icon = AppIcons.Puzzle,
-                    )
-                }
-                GlassPopupItem(
-                    text = tr("拓展设置"),
-                    onClick = {
-                        detailId = menuItem?.id
-                        menuItem = null
-                    },
-                    icon = MiuixIcons.Symbol.Settings.toImageVector(),
-                )
-                GlassPopupItem(
-                    text = tr("删除"),
-                    onClick = {
-                        uninstalling = menuItem
-                        menuItem = null
-                    },
-                    icon = MiuixIcons.Symbol.Delete.toImageVector(),
-                )
-            }
+                entries = listOf(
+                    DropdownEntry(
+                        buildList {
+                            val menuTarget = menuItem
+                            if (pageSheet != null && menuTarget != null && menuTarget.hasPopup && menuTarget.enabled) {
+                                add(DropdownItem(
+                                    text = tr("功能菜单"),
+                                    onClick = { openExtPage(menuTarget, ExtPageRequest.Kind.POPUP) },
+                                ))
+                            }
+                            add(DropdownItem(
+                                text = tr("拓展设置"),
+                                onClick = {
+                                    detailId = menuItem?.id
+                                    menuItem = null
+                                },
+                            ))
+                            add(DropdownItem(
+                                text = tr("删除"),
+                                onClick = {
+                                    uninstalling = menuItem
+                                    menuItem = null
+                                },
+                            ))
+                        },
+                    ),
+                ),
+            )
 
         }
     }

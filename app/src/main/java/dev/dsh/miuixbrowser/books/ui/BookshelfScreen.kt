@@ -242,8 +242,6 @@ fun BookshelfScreen(
     fun toggle(id: String) { selected = if (id in selected) selected - id else selected + id }
     BackHandler(enabled = selecting) { exitSelect() }
 
-    var showMore by remember { mutableStateOf(false) }
-    var moreAnchor by remember { mutableStateOf(Rect.Zero) }
     // 排序菜单（级联）：网格 / 列表；「按 xxx 排序」→ 排序依据；升序 / 降序。选中项带 ✓，点叶子项后菜单自动收起
     val sortEntries = listOf(
         DropdownEntry(
@@ -672,13 +670,84 @@ fun BookshelfScreen(
                                         tint = MiuixTheme.colorScheme.onSurface,
                                     )
                                 }
-                                LiquidGlassButton(
-                                    onClick = { showMore = true },
-                                    backdrop = liquid,
+                                AppIconCascadingMenu(
+                                    entries = listOf(
+                    DropdownEntry(
+                        buildList {
+                            add(DropdownItem(
+                                text = tr("选择"),
+                                enabled = books.isNotEmpty(),
+                                onClick = {
+                                                                        selected = emptySet()
+                                    selecting = true
+                                },
+                            ))
+                            add(DropdownItem(
+                                text = tr("创建分组"),
+                                onClick = {
+                                                                        moveAfterCreate = false
+                                    nameRename = false
+                                    nameText = ""
+                                    nameShow = true
+                                },
+                            ))
+                            if (activeCategory != null) {
+                                add(DropdownItem(
+                                    text = tr("重命名当前分组"),
+                                    onClick = {
+                                                                                nameRename = true
+                                        nameText = activeCategoryName
+                                        nameShow = true
+                                    },
+                                ))
+                                add(DropdownItem(
+                                    text = tr("删除当前分组"),
+                                    onClick = {
+                                                                                deleteCatShow = true
+                                    },
+                                ))
+                            }
+                            add(DropdownItem(
+                                text = tr("订阅源"),
+                                enabled = !importing && !feedLoading,
+                                onClick = {
+                                                                        feedMgrShow = true
+                                },
+                            ))
+                            if (legadoSources.any { it.enabled }) {
+                                add(DropdownItem(
+                                    text = tr("书源搜索 / 发现"),
+                                    enabled = !importing && !feedLoading,
+                                    onClick = {
+                                                                                legadoFocus = null
+                                        legadoShow = true
+                                    },
+                                ))
+                            }
+                            if (rssSources.any { it.enabled }) {
+                                add(DropdownItem(
+                                    text = tr("Legado 订阅文章"),
+                                    enabled = !importing && !feedLoading,
+                                    onClick = {
+                                                                                rssFocus = null
+                                        rssShow = true
+                                    },
+                                ))
+                            }
+                            add(DropdownItem(
+                                text = if (importing) tr("正在导入…") else tr("从本地导入"),
+                                enabled = !importing,
+                                onClick = {
+                                                                        importPicker.launch(arrayOf("text/plain", "application/epub+zip", "*/*"))
+                                },
+                            ))
+                        },
+                    ),
+                ),
+                                    liquid = liquid,
+                                    backdrop = bd,
                                     surfaceVisible = topScrolled,
-                                    modifier = Modifier
-                                        .padding(end = 8.dp)
-                                        .onGloballyPositioned { moreAnchor = it.boundsInRoot() },
+                                    modifier = Modifier.padding(end = 8.dp),
                                 ) {
                                     Icon(
                                         imageVector = MiuixIcons.Symbol.More.toImageVector(),
@@ -1533,95 +1602,6 @@ fun BookshelfScreen(
                 }
             }
 
-            // 右上角菜单：与 Scaffold 同级、放在最后 → 位于最上层（盖住顶栏）
-            AppGlassPopup(
-                show = showMore,
-                onDismissRequest = { showMore = false },
-                anchorBounds = Rect(moreAnchor.left, moreAnchor.bottom, moreAnchor.right, moreAnchor.bottom),
-                backdrop = bd,
-            ) {
-                GlassPopupItem(
-                    text = tr("选择"),
-                    enabled = books.isNotEmpty(),
-                    onClick = {
-                        showMore = false
-                        selected = emptySet()
-                        selecting = true
-                    },
-                    icon = AppIcons.SelectBooks,
-                )
-                GlassPopupItem(
-                    text = tr("创建分组"),
-                    onClick = {
-                        showMore = false
-                        moveAfterCreate = false
-                        nameRename = false
-                        nameText = ""
-                        nameShow = true
-                    },
-                    icon = AppIcons.GroupAdd,
-                )
-                if (activeCategory != null) {
-                    GlassPopupItem(
-                        text = tr("重命名当前分组"),
-                        onClick = {
-                            showMore = false
-                            nameRename = true
-                            nameText = activeCategoryName
-                            nameShow = true
-                        },
-                    )
-                    GlassPopupItem(
-                        text = tr("删除当前分组"),
-                        onClick = {
-                            showMore = false
-                            deleteCatShow = true
-                        },
-                    )
-                }
-                GlassPopupItem(
-                    text = tr("订阅源"),
-                    enabled = !importing && !feedLoading,
-                    onClick = {
-                        showMore = false
-                        feedMgrShow = true
-                    },
-                    icon = MiuixIcons.Symbol.Download.toImageVector(),
-                )
-                if (legadoSources.any { it.enabled }) {
-                    GlassPopupItem(
-                        text = tr("书源搜索 / 发现"),
-                        enabled = !importing && !feedLoading,
-                        onClick = {
-                            showMore = false
-                            legadoFocus = null
-                            legadoShow = true
-                        },
-                        icon = MiuixIcons.Symbol.Search.toImageVector(),
-                    )
-                }
-                if (rssSources.any { it.enabled }) {
-                    GlassPopupItem(
-                        text = tr("Legado 订阅文章"),
-                        enabled = !importing && !feedLoading,
-                        onClick = {
-                            showMore = false
-                            rssFocus = null
-                            rssShow = true
-                        },
-                        icon = MiuixIcons.Symbol.Search.toImageVector(),
-                    )
-                }
-                GlassPopupItem(
-                    text = if (importing) tr("正在导入…") else tr("从本地导入"),
-                    enabled = !importing,
-                    onClick = {
-                        showMore = false
-                        importPicker.launch(arrayOf("text/plain", "application/epub+zip", "*/*"))
-                    },
-                    icon = MiuixIcons.Symbol.File.toImageVector(),
-                )
-            }
 
         }
     }

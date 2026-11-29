@@ -26,6 +26,13 @@ object TextCleaner {
     )
 
     private val NAMED_ENTITY = Regex("&([a-zA-Z][a-zA-Z0-9]{1,8});")
+    // 本地 TXT 动辄几十万行：这些正则在 line() 里逐行复用，不能在每一行里重新构造。
+    private val HEX_ENTITY = Regex("&#x([0-9a-fA-F]+);?")
+    private val DEC_ENTITY = Regex("&#(\\d+);?")
+    private val INVISIBLE = Regex("[\\u200B-\\u200F\\u202A-\\u202E\\uFEFF]")
+    private val CONTROL = Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]")
+    private val SPACES = Regex("\\s+")
+    private val TAIL_AD = Regex("(?i)[（(【\\[]?\\s*(?:本章未完|章节未完|请记住本站|最新网址|最新地址|加入书签|投推荐票)[^）)】\\]]*[）)】\\]]?\\s*$")
     private val URL = Regex("(?i)\\b(?:https?://|www\\.)[^\\s<>\"'，。！？；：、（）【】《》]+")
     private val DOMAIN = Regex(
         "(?i)(?<![\\w@./-])(?:[a-z0-9](?:[a-z0-9-]{0,62})\\.)+" +
@@ -47,10 +54,10 @@ object TextCleaner {
     fun decode(s: String): String {
         var out = s
         if (out.indexOf('&') >= 0) {
-            out = out.replace(Regex("&#x([0-9a-fA-F]+);?")) { m ->
+            out = out.replace(HEX_ENTITY) { m ->
                 runCatching { String(Character.toChars(m.groupValues[1].toInt(16))) }.getOrDefault(m.value)
             }
-            out = out.replace(Regex("&#(\\d+);?")) { m ->
+            out = out.replace(DEC_ENTITY) { m ->
                 runCatching { String(Character.toChars(m.groupValues[1].toInt())) }.getOrDefault(m.value)
             }
             out = NAMED_ENTITY.replace(out) { m ->
@@ -68,8 +75,8 @@ object TextCleaner {
     fun line(raw: String): String? {
         var s = decode(raw)
             .replace('\u00A0', ' ').replace('\u3000', ' ')
-            .replace(Regex("[\\u200B-\\u200F\\u202A-\\u202E\\uFEFF]"), "")
-            .replace(Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]"), "")
+            .replace(INVISIBLE, "")
+            .replace(CONTROL, "")
             .trim()
         if (s.isEmpty()) return null
 
@@ -80,14 +87,14 @@ object TextCleaner {
         // 【www.xxx.com】这种插在正文里的广告块
         s = BRACKET_AD.replace(s, " ")
         s = URL.replace(s, " ").let { DOMAIN.replace(it, " ") }
-        s = s.replace(Regex("\\s+"), " ").trim()
+        s = s.replace(SPACES, " ").trim()
         if (s.isEmpty()) return null
 
         // 站点水印：短行命中就丢
         if (s.length <= 120 && AD_HINTS.any { s.contains(it, ignoreCase = true) }) return null
 
         // 去掉句尾常见的「（本章未完…）」「请记住本站…」尾巴
-        s = s.replace(Regex("(?i)[（(【\\[]?\\s*(?:本章未完|章节未完|请记住本站|最新网址|最新地址|加入书签|投推荐票)[^）)】\\]]*[）)】\\]]?\\s*$"), "").trim()
+        s = s.replace(TAIL_AD, "").trim()
         if (s.isEmpty()) return null
         // 只剩标点 / 分隔符的坏行
         if (s.none { it.isLetterOrDigit() || it.code in 0x4E00..0x9FFF }) return null

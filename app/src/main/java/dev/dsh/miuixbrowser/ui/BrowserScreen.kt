@@ -64,6 +64,8 @@ import dev.dsh.miuixbrowser.tts.SpeechPlayer
 import dev.dsh.miuixbrowser.tts.SpeechEngineStore
 import android.widget.Toast
 import dev.dsh.miuixbrowser.i18n.tr
+import top.yukonga.miuix.kmp.basic.DropdownItem
+import top.yukonga.miuix.kmp.basic.DropdownEntry
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -895,10 +897,10 @@ fun BrowserScreen(
             pushPage = ::pushPage,
         )
 
-        // ---- 地址栏搜索引擎快捷切换菜单：用抽象的 AppGlassPopup（与其他弹出菜单同一套材质 / 动效），输入时才会打开 ----
+        // ---- 地址栏搜索引擎快捷切换菜单：恢复为最初的普通玻璃弹层，避免新级联菜单点击即消失 ----
         LaunchedEffect(ui.editing) { if (!ui.editing) ui.engineMenuShow = false }
-        // 输入时键盘会盖住屏幕下半部分，而 GlassPopup 只看窗口高度（不含键盘），会误判下方放得下而向下弹被键盘遮住。
-        // 所以图标不在屏幕上部（底栏 / 悬浮栏）时一律向上弹：anchor.top 取页面之外的远值，GlassPopup 判定下方放不下而翻到上方，
+        // 输入时键盘会盖住屏幕下半部分，而弹层只看窗口高度（不含键盘），会误判下方放得下而向下弹被键盘遮住。
+        // 所以图标不在屏幕上部（底栏 / 悬浮栏）时一律向上弹：anchor.top 取页面之外的远值，弹层判定下方放不下而翻到上方，
         // 并以 anchor.bottom（图标上沿再留 8dp）为底边；停靠在顶部的栏才向下弹
         val engineAnchor = ui.engineMenuAnchor
         val engineScreenH = LocalConfiguration.current.screenHeightDp * LocalDensity.current.density

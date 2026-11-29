@@ -29,7 +29,7 @@ sealed interface Block {
  * 一章。[text] 是章内全部文字，已经整理好：段落用 \n 分隔，每段以两个全角空格开头（首行缩进）。
  * [blocks] 是按出现顺序排好的文字块 / 图片块；纯文字的章节只有一个文字块（TXT 就是这样）。
  */
-class Chapter(
+data class Chapter(
     val title: String,
     val text: String,
     val blocks: List<Block> = listOf(Block.Text(text)),
@@ -37,6 +37,8 @@ class Chapter(
     val index: Int = -1,
     /** 远端章节还没下载（[text] 是占位提示）；读完缓存后由阅读器替换 */
     val pending: Boolean = false,
+    /** 本地 TXT 的原始正文：打开时先快速分章，净化在阅读到该章时再做 */
+    val needsClean: Boolean = false,
 ) {
     val hasImages: Boolean get() = blocks.any { it is Block.Image }
 }
@@ -66,10 +68,29 @@ object BookContent {
         if (book.remote) return loadRemote(context, book)
         val file = BookShelf.bookFile(context, book)
         if (!file.isFile) return emptyList()
-        val chapters = if (file.extension.equals("epub", ignoreCase = true)) parseEpub(file) else parseTxt(decodeText(file.readBytes()))
-        val list = chapters.flatMap { splitLong(it) }
+        val isTxt = !file.extension.equals("epub", ignoreCase = true)
+        val chapters = if (isTxt) parseTxt(decodeText(file.readBytes()), clean = false) else parseEpub(file)
+        val list = chapters.flatMap { splitLong(it) }.map { if (isTxt) it.copy(needsClean = true) else it }
         val marks = enhancedMarks(context, book.id)
+        // 本地 TXT 手动净化过的章节很少：只有这些章在打开时立即处理，其余等阅读到再做
         return if (marks.isEmpty()) list else list.mapIndexed { i, c -> if (i in marks) enhanceChapter(c).first else c }
+    }
+
+    /**
+     * 净化本地 TXT 的一章（懒净化）。在 IO 线程调用；只处理阅读器马上要显示的章节，
+     * 避免打开 6 MB 级 TXT 时把所有行都过一遍正则。
+     */
+    fun cleanLocalChapter(chapter: Chapter): Chapter {
+        if (!chapter.needsClean) return chapter
+        val paragraphs = chapter.text.split('\n').flatMap { raw ->
+            if (TXT_HTML.containsMatchIn(raw)) htmlToParagraphs(raw) else listOf(raw)
+        }
+        val text = paragraphs.mapNotNull { TextCleaner.line(it) }.joinToString("\n") { INDENT + it }
+        return if (text.isBlank()) {
+            chapter.copy(text = tr("（本章没有内容）"), needsClean = false)
+        } else {
+            chapter.copy(text = text, needsClean = false)
+        }
     }
 
     // ---- 增强净化（用户在阅读界面「更多 → 增强净化」手动触发，只处理当前章）
@@ -218,7 +239,7 @@ object BookContent {
     private fun isTitleLine(line: String): Boolean =
         line.length <= 40 && TXT_CHAPTER.matches(line) && !line.endsWith("。") && !line.endsWith("，")
 
-    internal fun parseTxt(raw: String): List<Chapter> {
+    internal fun parseTxt(raw: String, clean: Boolean = true): List<Chapter> {
         val lines = raw.replace("\r\n", "\n").replace('\r', '\n').split('\n')
         val chapters = ArrayList<Chapter>()
         var title: String? = null
@@ -232,7 +253,8 @@ object BookContent {
         }
 
         for (rawLine in lines) {
-            val line = normalizeTxtLine(rawLine.trim { it.isWhitespace() || it == '\uFEFF' })
+            val trimmed = rawLine.trim { it.isWhitespace() || it == '\uFEFF' }
+            val line = if (clean) normalizeTxtLine(trimmed) else trimmed
             if (line.isEmpty()) continue
             if (line[0] == TITLE_MARK) {
                 flush()
@@ -241,8 +263,8 @@ object BookContent {
                 flush()
                 title = line
             } else {
-                val clean = TextCleaner.line(line) ?: continue
-                val p = INDENT + clean
+                val cleaned = if (clean) (TextCleaner.line(line) ?: continue) else line
+                val p = INDENT + cleaned
                 body.add(p)
                 all.add(p)
             }
@@ -287,7 +309,13 @@ object BookContent {
         fun flush() {
             if (cur.isEmpty()) return
             val n = out.size + 1
-            out.add(Chapter(if (n == 1) chapter.title else chapter.title + "（$n）", cur.joinToString("\n")))
+            out.add(
+                Chapter(
+                    if (n == 1) chapter.title else chapter.title + "（$n）",
+                    cur.joinToString("\n"),
+                    needsClean = chapter.needsClean,
+                ),
+            )
             cur.clear()
             len = 0
         }

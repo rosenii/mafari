@@ -343,7 +343,7 @@ object LiquidGlassMaterial : AppMaterial {
         anchor: GlassPopupAnchor, anchorContent: @Composable () -> Unit, backdrop: Backdrop?,
         modifier: Modifier, maxHeight: Dp?, minWidth: Dp,
         collapseOnSelection: Boolean, preBlurred: Boolean,
-        horizontalAlignment: Alignment.Horizontal,
+        horizontalAlignment: Alignment.Horizontal, openUp: Boolean,
     ) {
         val liquid = activeLiquidBackdrop(backdrop)
         GlassIconDropdownMenu(
@@ -360,6 +360,7 @@ object LiquidGlassMaterial : AppMaterial {
                 maxHeight = maxHeight ?: GlassPopupDefaults.MaxHeight,
             ),
             horizontalAlignment = horizontalAlignment,
+            openUp = openUp,
             visuals = appPopupVisuals(sampling = false),
             collapseOnSelection = collapseOnSelection,
             // 取不到液态取样层时 surface = null，退回 miuix 默认的实色面板

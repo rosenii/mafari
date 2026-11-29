@@ -5,6 +5,10 @@
 
 package dev.dsh.miuixbrowser.ui
 
+import top.yukonga.miuix.kmp.basic.DropdownItem
+
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import dev.dsh.miuixbrowser.i18n.tr
@@ -127,8 +131,6 @@ fun ExtensionsScreen(store: ExtensionStore, settings: AppSettings, onBack: () ->
     val scrollBehavior = MiuixScrollBehavior()
     val topScrolled = rememberTopBarScrolled(scrollBehavior)
     var showLockInfo by remember { mutableStateOf(false) }
-    var showMore by remember { mutableStateOf(false) }
-    var moreAnchor by remember { mutableStateOf(Rect.Zero) }
 
     fun toast(msg: String) = android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
 
@@ -196,13 +198,37 @@ fun ExtensionsScreen(store: ExtensionStore, settings: AppSettings, onBack: () ->
                 },
                 actions = {
                     EncryptionLockButton(onClick = { showLockInfo = true }, liquid = liquid, topScrolled = topScrolled)
-                    LiquidGlassButton(
-                        onClick = { showMore = true },
-                        backdrop = liquid,
+                    AppIconCascadingMenu(
+                        entries = listOf(
+                            DropdownEntry(
+                                listOf(
+                                    DropdownItem(
+                                        text = tr("导入脚本"),
+                                        onClick = { importing = true },
+                                    ),
+                                    DropdownItem(
+                                        text = if (updatingAll) tr("更新中…") else tr("全部更新"),
+                                        enabled = !updatingAll,
+                                        onClick = {
+                                            if (store.items.none { it.sourceUrl.isNotBlank() }) {
+                                                toast(tr("没有可更新的脚本"))
+                                            } else {
+                                                updatingAll = true
+                                                scope.launch {
+                                                    val (ok, total) = store.refreshAll()
+                                                    updatingAll = false
+                                                    toast(tr("已更新 {0}/{1} 个脚本", ok, total))
+                                                }
+                                            }
+                                        },
+                                    ),
+                                ),
+                            ),
+                        ),
+                        liquid = liquid,
+                        backdrop = if (glass) backdrop else null,
                         surfaceVisible = topScrolled,
-                        modifier = Modifier
-                            .padding(end = 8.dp)
-                            .onGloballyPositioned { moreAnchor = it.boundsInRoot() },
+                        modifier = Modifier.padding(end = 8.dp),
                     ) {
                         Icon(
                             imageVector = MiuixIcons.Symbol.More.toImageVector(),
@@ -413,43 +439,10 @@ fun ExtensionsScreen(store: ExtensionStore, settings: AppSettings, onBack: () ->
             },
         )
     }
-    // 右上角菜单：与 Scaffold 同级、放在最后 → 位于最上层（盖住顶栏）
-    AppGlassPopup(
-        show = showMore,
-        onDismissRequest = { showMore = false },
-        anchorBounds = Rect(moreAnchor.left, moreAnchor.bottom, moreAnchor.right, moreAnchor.bottom),
-        backdrop = if (glass) backdrop else null,
-    ) {
-        GlassPopupItem(
-            text = tr("导入脚本"),
-            onClick = {
-                showMore = false
-                importing = true
-            },
-            icon = MiuixIcons.Symbol.Download.toImageVector(),
-        )
-        GlassPopupItem(
-            text = if (updatingAll) tr("更新中…") else tr("全部更新"),
-            enabled = !updatingAll,
-            onClick = {
-                showMore = false
-                if (store.items.none { it.sourceUrl.isNotBlank() }) {
-                    toast(tr("没有可更新的脚本"))
-                } else {
-                    updatingAll = true
-                    scope.launch {
-                        val (ok, total) = store.refreshAll()
-                        updatingAll = false
-                        toast(tr("已更新 {0}/{1} 个脚本", ok, total))
-                    }
-                }
-            },
-            icon = MiuixIcons.Symbol.Refresh.toImageVector(),
-        )
-    }
     }
     }
 }
+
 
 private fun formatTime(ms: Long): String =
     java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(ms))

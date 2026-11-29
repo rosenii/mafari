@@ -5,6 +5,9 @@
 
 package dev.dsh.miuixbrowser.ui
 
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
+
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import dev.dsh.miuixbrowser.i18n.tr
@@ -119,8 +122,6 @@ fun AdBlockScreen(settings: AppSettings, onBack: () -> Unit, blurEnabled: Boolea
     var busyIds by remember { mutableStateOf(setOf<String>()) }
     var refreshingAll by remember { mutableStateOf(false) }
     var blockedTotal by remember { mutableLongStateOf(AdBlock.blockedTotal) }
-    var showMore by remember { mutableStateOf(false) }
-    var moreAnchor by remember { mutableStateOf(Rect.Zero) }
 
     fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
@@ -175,13 +176,37 @@ fun AdBlockScreen(settings: AppSettings, onBack: () -> Unit, blurEnabled: Boolea
                     LiquidGlassBackButton(backdrop = liquid, surfaceVisible = topScrolled, onClick = onBack)
                 },
                 actions = {
-                    LiquidGlassButton(
-                        onClick = { showMore = true },
-                        backdrop = liquid,
+                    AppIconCascadingMenu(
+                        entries = listOf(
+                            DropdownEntry(
+                                listOf(
+                                    DropdownItem(
+                                        text = tr("添加订阅"),
+                                        onClick = { showAdd = true },
+                                    ),
+                                    DropdownItem(
+                                        text = if (refreshingAll) tr("更新中…") else tr("全部更新"),
+                                        enabled = !refreshingAll,
+                                        onClick = {
+                                            if (AdBlock.subs.none { it.enabled && it.url.isNotBlank() }) {
+                                                toast(tr("没有可更新的订阅"))
+                                            } else {
+                                                refreshingAll = true
+                                                scope.launch {
+                                                    val (ok, total) = AdBlock.refreshAll()
+                                                    refreshingAll = false
+                                                    toast(tr("已更新 {0}/{1} 个订阅", ok, total))
+                                                }
+                                            }
+                                        },
+                                    ),
+                                ),
+                            ),
+                        ),
+                        liquid = liquid,
+                        backdrop = if (glass) backdrop else null,
                         surfaceVisible = topScrolled,
-                        modifier = Modifier
-                            .padding(end = 8.dp)
-                            .onGloballyPositioned { moreAnchor = it.boundsInRoot() },
+                        modifier = Modifier.padding(end = 8.dp),
                     ) {
                         Icon(
                             imageVector = MiuixIcons.Symbol.More.toImageVector(),
@@ -472,39 +497,6 @@ fun AdBlockScreen(settings: AppSettings, onBack: () -> Unit, blurEnabled: Boolea
                 }
             }
         }
-    }
-    AppGlassPopup(
-        show = showMore,
-        onDismissRequest = { showMore = false },
-        anchorBounds = Rect(moreAnchor.left, moreAnchor.bottom, moreAnchor.right, moreAnchor.bottom),
-        backdrop = if (glass) backdrop else null,
-    ) {
-        GlassPopupItem(
-            text = tr("添加订阅"),
-            onClick = {
-                showMore = false
-                showAdd = true
-            },
-            icon = MiuixIcons.Symbol.Add.toImageVector(),
-        )
-        GlassPopupItem(
-            text = if (refreshingAll) tr("更新中…") else tr("全部更新"),
-            enabled = !refreshingAll,
-            onClick = {
-                showMore = false
-                if (AdBlock.subs.none { it.enabled && it.url.isNotBlank() }) {
-                    toast(tr("没有可更新的订阅"))
-                } else {
-                    refreshingAll = true
-                    scope.launch {
-                        val (ok, total) = AdBlock.refreshAll()
-                        refreshingAll = false
-                        toast(tr("已更新 {0}/{1} 个订阅", ok, total))
-                    }
-                }
-            },
-            icon = MiuixIcons.Symbol.Refresh.toImageVector(),
-        )
     }
     }
     }

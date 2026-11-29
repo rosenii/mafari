@@ -6,6 +6,8 @@
 package dev.dsh.miuixbrowser.books.ui
 
 import dev.dsh.miuixbrowser.ui.*
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
 
 import android.graphics.Bitmap
 import android.widget.Toast
@@ -273,6 +275,7 @@ fun ReaderScreen(bookId: String, onBack: () -> Unit, settings: AppSettings, blur
     /** 远端章节下载完成后 +1：让分页器丢掉旧的那一页、按新正文重排 */
     var revision by remember { mutableIntStateOf(0) }
     val loading = remember { HashSet<Int>() }
+    val cleaning = remember { HashSet<Int>() }
 
     // 远端书：滑到哪章附近就下哪章；下完替换成真实章节，失败就留一段可读的提示
     fun ensureChapter(index: Int) {
@@ -294,6 +297,22 @@ fun ReaderScreen(bookId: String, onBack: () -> Unit, settings: AppSettings, blur
             val now = chapters
             if (now != null && index in now.indices && now[index].pending) {
                 chapters = now.toMutableList().also { it[index] = loaded }
+                revision++
+            }
+        }
+    }
+
+    /** 本地 TXT：阅读到某一章时才净化，打开书时不用等全部正文过一遍广告 / 正则。 */
+    fun ensureClean(index: Int) {
+        val list = chapters ?: return
+        val ch = list.getOrNull(index) ?: return
+        if (!ch.needsClean || !cleaning.add(index)) return
+        scope.launch {
+            val cleaned = withContext(Dispatchers.IO) { BookContent.cleanLocalChapter(ch) }
+            cleaning.remove(index)
+            val now = chapters
+            if (now != null && index in now.indices && now[index].needsClean) {
+                chapters = now.toMutableList().also { it[index] = cleaned }
                 revision++
             }
         }
@@ -364,6 +383,8 @@ fun ReaderScreen(bookId: String, onBack: () -> Unit, settings: AppSettings, blur
             // 先下当前章（和下一章），打开不用等整本
             ensureChapter(book.chapter)
             ensureChapter(book.chapter + 1)
+            ensureClean(book.chapter)
+            ensureClean(book.chapter + 1)
         }
     }
 
@@ -379,6 +400,7 @@ fun ReaderScreen(bookId: String, onBack: () -> Unit, settings: AppSettings, blur
                 chapters = list,
                 revision = revision,
                 onNeedChapter = { ensureChapter(it) },
+                onNeedClean = { ensureClean(it) },
                 settings = settings,
                 onBack = onBack,
                 blurEnabled = blurEnabled,
@@ -407,6 +429,7 @@ private fun ReaderBody(
     chapters: List<Chapter>,
     revision: Int,
     onNeedChapter: (Int) -> Unit,
+    onNeedClean: (Int) -> Unit,
     settings: AppSettings,
     onBack: () -> Unit,
     blurEnabled: Boolean,
@@ -462,6 +485,8 @@ private fun ReaderBody(
         onNeedChapter(ctl.chapter)
         onNeedChapter(ctl.chapter - 1)
         onNeedChapter(ctl.chapter + 1)
+        onNeedClean(ctl.chapter)
+        onNeedClean(ctl.chapter + 1)
         if (speechNext) {
             val ch = chapters.getOrNull(ctl.chapter)
             if (ch != null && !ch.pending) {
@@ -628,28 +653,30 @@ private fun ReaderBody(
             }
 
             // 更多菜单：重新拉取 / 增强净化 / 听书引擎（与 Scaffold 内容同级、放在较上层）
-            AppGlassPopup(
+            AppGlassMenu(
                 show = showMenu,
                 onDismissRequest = { showMenu = false },
                 anchorBounds = Rect(menuAnchor.left, menuAnchor.bottom, menuAnchor.right, menuAnchor.bottom),
                 backdrop = bd,
-            ) {
-                GlassPopupItem(
-                    text = tr("重新拉取"),
-                    onClick = { showMenu = false; onRefetch(ctl.chapter) },
-                    icon = MiuixIcons.Symbol.Refresh.toImageVector(),
-                )
-                GlassPopupItem(
-                    text = tr("增强净化"),
-                    onClick = { showMenu = false; onEnhance(ctl.chapter) },
-                    icon = MiuixIcons.Symbol.Blocklist.toImageVector(),
-                )
-                GlassPopupItem(
-                    text = tr("听书引擎"),
-                    onClick = { showMenu = false; speechPage = 1; showSpeech = true },
-                    icon = MiuixIcons.Symbol.Settings.toImageVector(),
-                )
-            }
+                entries = listOf(
+                    DropdownEntry(
+                        listOf(
+                            DropdownItem(
+                                text = tr("重新拉取"),
+                                onClick = { showMenu = false; onRefetch(ctl.chapter) },
+                            ),
+                            DropdownItem(
+                                text = tr("增强净化"),
+                                onClick = { showMenu = false; onEnhance(ctl.chapter) },
+                            ),
+                            DropdownItem(
+                                text = tr("听书引擎"),
+                                onClick = { showMenu = false; speechPage = 1; showSpeech = true },
+                            ),
+                        ),
+                    ),
+                ),
+            )
 
             // 听书：播放 / 暂停 / 语速 / 语音引擎
             SpeechSheet(

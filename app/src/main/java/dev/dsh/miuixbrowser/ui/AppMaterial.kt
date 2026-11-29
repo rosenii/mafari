@@ -81,6 +81,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -111,11 +112,16 @@ import top.yukonga.miuix.kmp.glass.GlassDialogDefaults
 import kotlinx.coroutines.delay
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntOffset
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorRow
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
+import top.yukonga.miuix.kmp.glass.setAnchorBounds
 import top.yukonga.miuix.kmp.glass.GlassPopupSizing
 import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
 import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
@@ -225,6 +231,7 @@ interface AppMaterial {
         collapseOnSelection: Boolean,
         preBlurred: Boolean,
         horizontalAlignment: Alignment.Horizontal,
+        openUp: Boolean,
     )
 
     @Composable
@@ -528,7 +535,7 @@ open class MiuixGlassMaterialBase(private val sampling: Boolean) : AppMaterial {
         anchor: GlassPopupAnchor, anchorContent: @Composable () -> Unit, backdrop: Backdrop?,
         modifier: Modifier, maxHeight: Dp?, minWidth: Dp,
         collapseOnSelection: Boolean, preBlurred: Boolean,
-        horizontalAlignment: Alignment.Horizontal,
+        horizontalAlignment: Alignment.Horizontal, openUp: Boolean,
     ) {
         // 同 PopupHost：预模糊取样源上不再叠加实时模糊
         val base = appPopupVisuals(sampling)
@@ -548,6 +555,7 @@ open class MiuixGlassMaterialBase(private val sampling: Boolean) : AppMaterial {
                 maxHeight = maxHeight ?: GlassPopupDefaults.MaxHeight,
             ),
             horizontalAlignment = horizontalAlignment,
+            openUp = openUp,
             visuals = visuals,
             collapseOnSelection = collapseOnSelection,
         )
@@ -956,20 +964,33 @@ fun AppCascadingPopup(
     /** backdrop 是预模糊的壁纸层时传 true（miuix 材质据此跳过实时模糊；液态材质不受影响）。 */
     preBlurred: Boolean = false,
     horizontalAlignment: Alignment.Horizontal = Alignment.End,
+    openUp: Boolean = false,
 ) {
     var mounted by remember { mutableStateOf(show) }
     if (show) mounted = true
     LaunchedEffect(show) {
         if (!show) {
-            delay(450) // 等 miuix 的收起形变播完，再销毁 Popup
+            delay(900) // 等 miuix 的收起形变完整播完，再销毁 Popup；过早销毁会截断回图标的动画
             mounted = false
         }
     }
     if (!mounted) return
     Popup(
-        alignment = Alignment.TopStart,
+        // 固定铺满屏幕原点：菜单面板关闭时要向顶栏图标移动，Popup 窗口不能跟着锚点偏移，
+        // 否则面板会在窗口边界处被截成菜单右上角的小圆。
+        popupPositionProvider = object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset = IntOffset.Zero
+        },
         properties = PopupProperties(
             focusable = true,
+            // 关闭时面板会向顶栏图标收缩；不要按 Popup 自身的窗口边界裁剪，
+            // 否则动画会在菜单右上角被截成一个小圆再消失。
+            clippingEnabled = false,
             // 外部点击 / 返回由 miuix 的弹层自己处理（含预测性返回动画），避免 Popup 抢先关窗
             dismissOnBackPress = false,
             dismissOnClickOutside = false,
@@ -993,10 +1014,53 @@ fun AppCascadingPopup(
                     collapseOnSelection = false,
                     preBlurred = preBlurred,
                     horizontalAlignment = horizontalAlignment,
+                    openUp = openUp,
                 )
             }
         }
     }
+}
+
+/**
+ * 点击按钮 / 图标弹出的普通菜单：沿用新版 [GlassIconDropdownMenu] 的锚点形变与分页，
+ * 但调用处已经拿到的是一块 [anchorBounds]（按钮下方 / 上方的窗口坐标），没有可挂
+ * [rememberGlassPopupAnchor] 的真实控件，所以把这块 bounds 直接写进锚点。
+ *
+ * sheet / dialog / 设置页的行点击菜单不要走这里。
+ */
+@Composable
+fun AppGlassMenu(
+    show: Boolean,
+    onDismissRequest: () -> Unit,
+    anchorBounds: Rect,
+    backdrop: Backdrop?,
+    entries: List<DropdownEntry>,
+    modifier: Modifier = Modifier,
+    maxHeight: Dp? = null,
+    minWidth: Dp = 200.dp,
+    alignStart: Boolean = false,
+    openUp: Boolean = false,
+    preBlurred: Boolean = false,
+) {
+    val anchor = rememberGlassPopupAnchor()
+    SideEffect {
+        anchor.setAnchorBounds(anchorBounds, cornerRadius = 16.dp)
+    }
+    AppCascadingPopup(
+        show = show,
+        entries = entries,
+        onDismissRequest = onDismissRequest,
+        anchor = anchor,
+        anchorContent = {},
+        backdrop = backdrop,
+        modifier = modifier,
+        maxHeight = maxHeight,
+        minWidth = minWidth,
+        collapseOnSelection = true,
+        preBlurred = preBlurred,
+        horizontalAlignment = if (alignStart) Alignment.Start else Alignment.End,
+        openUp = openUp,
+    )
 }
 
 /**
@@ -1014,6 +1078,12 @@ fun AppIconCascadingMenu(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     surfaceVisible: Boolean = true,
+    size: Dp = 40.dp,
+    tint: Color = MiuixTheme.colorScheme.surfaceContainer,
+    tintAlpha: Float = 0.35f,
+    coloredTint: Boolean = false,
+    fab: Boolean = false,
+    fabPrimary: Boolean = false,
     maxHeight: Dp? = null,
     collapseOnSelection: Boolean = true,
     onExpandedChange: ((Boolean) -> Unit)? = null,
@@ -1030,17 +1100,37 @@ fun AppIconCascadingMenu(
         latestExpandedChange?.invoke(value)
     }
     Box(modifier = modifier) {
-        LiquidGlassButton(
-            onClick = {
-                setExpanded(!expanded)
-                if (expanded) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
-            },
-            backdrop = liquid,
-            enabled = enabled && nonEmpty.isNotEmpty(),
-            surfaceVisible = surfaceVisible,
-            modifier = Modifier.glassPopupAnchor(anchor, cornerRadius = 20.dp, floating = true),
-            content = { Box(Modifier.glassPopupAnchorContent(anchor)) { content() } },
+        val open = {
+            setExpanded(!expanded)
+            if (expanded) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+        }
+        val anchorModifier = Modifier.glassPopupAnchor(
+            anchor,
+            cornerRadius = if (fab) 28.dp else size / 2,
+            floating = true,
         )
+        if (fab) {
+            LiquidGlassFab(
+                onClick = open,
+                backdrop = liquid,
+                modifier = anchorModifier,
+                primary = fabPrimary,
+                content = { Box(Modifier.glassPopupAnchorContent(anchor)) { content() } },
+            )
+        } else {
+            LiquidGlassButton(
+                onClick = open,
+                backdrop = liquid,
+                enabled = enabled && nonEmpty.isNotEmpty(),
+                surfaceVisible = surfaceVisible,
+                modifier = anchorModifier,
+                size = size,
+                tint = tint,
+                tintAlpha = tintAlpha,
+                coloredTint = coloredTint,
+                content = { Box(Modifier.glassPopupAnchorContent(anchor)) { content() } },
+            )
+        }
         if (nonEmpty.isNotEmpty()) {
             AppCascadingPopup(
                 show = expanded,

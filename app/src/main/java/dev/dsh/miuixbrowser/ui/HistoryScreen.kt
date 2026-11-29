@@ -5,6 +5,10 @@
 
 package dev.dsh.miuixbrowser.ui
 
+import top.yukonga.miuix.kmp.basic.DropdownItem
+
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -143,17 +147,6 @@ private enum class ClearRange(val label: String, val millis: Long?) {
     All(tr("全部清除"), null),
 }
 
-/**
- * 菜单锚点：位于按钮顶部再往上一小段距离。
- * GlassPopup 在空间不足以向下展开时会以锚点 bottom 为底边向上展开，
- * 所以 bottom 取按钮顶部上方，top 取按钮底部以强制向上展开。
- */
-@Composable
-private fun rememberAboveAnchor(bounds: Rect): Rect {
-    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.toPx() }
-    return Rect(bounds.left, bounds.bottom, bounds.right, bounds.top - gap)
-}
-
 private const val TAB_BOOKMARKS = 0
 private const val TAB_HISTORY = 1
 
@@ -188,14 +181,10 @@ fun LibraryScreen(
     val bookmarkListState = androidx.compose.foundation.lazy.rememberLazyListState()
     val historyListState = androidx.compose.foundation.lazy.rememberLazyListState()
 
-    var menuAnchor by remember { mutableStateOf(Rect.Zero) }
-    var showMenu by remember { mutableStateOf(false) }
     var editingFav by remember { mutableStateOf<Favorite?>(null) }
     var creatingFav by remember { mutableStateOf(false) }
     var deletingGroup by remember { mutableStateOf<String?>(null) }
     var renamingGroup by remember { mutableStateOf<String?>(null) }
-    var showClearMenu by remember { mutableStateOf(false) }
-    var clearAnchor by remember { mutableStateOf(Rect.Zero) }
     var clearRange by remember { mutableStateOf(ClearRange.All) }
     var showClearConfirm by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
@@ -326,7 +315,7 @@ fun LibraryScreen(
                 }
             }
 
-            // 书签栏右下角 FAB：GlassPopup 放在全屏 Box 根坐标系，锚点用 boundsInRoot
+            // 书签栏右下角 FAB：图标与弹层共用 GlassPopupAnchor，打开时图标随形变消失
             if (pagerState.currentPage == TAB_BOOKMARKS) {
                 Box(
                     modifier = Modifier
@@ -334,11 +323,31 @@ fun LibraryScreen(
                         .navigationBarsPadding()
                         .padding(end = 20.dp, bottom = 96.dp),
                 ) {
-                    LiquidGlassFab(
-                        onClick = { showMenu = true },
-                        backdrop = liquid,
-                        primary = true,
-                        modifier = Modifier.onGloballyPositioned { menuAnchor = it.boundsInRoot() },
+                    AppIconCascadingMenu(
+                        entries = listOf(
+                            DropdownEntry(
+                                listOf(
+                                    DropdownItem(
+                                        text = tr("新建书签"),
+                                        onClick = { creatingFav = true },
+                                    ),
+                                    DropdownItem(
+                                        text = tr("导入"),
+                                        summary = tr("Chrome / Edge / Firefox 书签（HTML / JSON）"),
+                                        onClick = { importLauncher.launch(arrayOf("*/*")) },
+                                    ),
+                                    DropdownItem(
+                                        text = tr("导出"),
+                                        summary = tr("保存到 Download/mafari"),
+                                        onClick = { exportBookmarks(context, favorites.exportNetscapeHtml()) },
+                                    ),
+                                ),
+                            ),
+                        ),
+                        liquid = liquid,
+                        backdrop = backdrop,
+                        fab = true,
+                        fabPrimary = true,
                     ) {
                         Icon(
                             imageVector = MiuixIcons.Symbol.Add.toImageVector(),
@@ -348,43 +357,9 @@ fun LibraryScreen(
                         )
                     }
                 }
-                // popup 与 FAB 同级、同在全屏 Box 内，坐标一致
-                AppGlassPopup(
-                    show = showMenu,
-                    onDismissRequest = { showMenu = false },
-                    anchorBounds = rememberAboveAnchor(menuAnchor),
-                    backdrop = backdrop,
-                ) {
-                    GlassPopupItem(
-                        text = tr("新建书签"),
-                        onClick = {
-                            showMenu = false
-                            creatingFav = true
-                        },
-                        icon = MiuixIcons.Symbol.Add.toImageVector(),
-                    )
-                    GlassPopupItem(
-                        text = tr("导入"),
-                        summary = tr("Chrome / Edge / Firefox 书签（HTML / JSON）"),
-                        onClick = {
-                            showMenu = false
-                            importLauncher.launch(arrayOf("*/*"))
-                        },
-                        icon = MiuixIcons.Symbol.Download.toImageVector(),
-                    )
-                    GlassPopupItem(
-                        text = tr("导出"),
-                        summary = tr("保存到 Download/mafari"),
-                        onClick = {
-                            showMenu = false
-                            exportBookmarks(context, favorites.exportNetscapeHtml())
-                        },
-                        icon = MiuixIcons.Symbol.File.toImageVector(),
-                    )
-                }
             }
 
-            // 历史栏右下角清空 FAB：位置 / 大小 / 形状与书签 FAB 一致，图标为红色垃圾桶
+            // 历史栏右下角清空 FAB：图标与弹层共用 GlassPopupAnchor
             if (pagerState.currentPage == TAB_HISTORY && store.totalCount > 0) {
                 Box(
                     modifier = Modifier
@@ -392,39 +367,30 @@ fun LibraryScreen(
                         .navigationBarsPadding()
                         .padding(end = 20.dp, bottom = 96.dp),
                 ) {
-                    LiquidGlassFab(
-                        onClick = { showClearMenu = true },
-                        backdrop = liquid,
-                        modifier = Modifier.onGloballyPositioned { clearAnchor = it.boundsInRoot() },
+                    AppIconCascadingMenu(
+                        entries = listOf(
+                            DropdownEntry(
+                                ClearRange.entries.map { range ->
+                                    DropdownItem(
+                                        text = range.label,
+                                        onClick = {
+                                            clearRange = range
+                                            showClearConfirm = true
+                                        },
+                                    )
+                                },
+                            ),
+                        ),
+                        liquid = liquid,
+                        backdrop = backdrop,
+                        fab = true,
+                        fabPrimary = false,
                     ) {
                         Icon(
                             imageVector = MiuixIcons.Symbol.Delete.toImageVector(),
                             contentDescription = tr("清空历史"),
                             tint = Color(0xFFE53935),
                             modifier = Modifier.size(26.dp),
-                        )
-                    }
-                }
-                AppGlassPopup(
-                    show = showClearMenu,
-                    onDismissRequest = { showClearMenu = false },
-                    anchorBounds = rememberAboveAnchor(clearAnchor),
-                    backdrop = backdrop,
-                ) {
-                    ClearRange.entries.forEach { range ->
-                        GlassPopupItem(
-                            text = range.label,
-                            onClick = {
-                                showClearMenu = false
-                                clearRange = range
-                                showClearConfirm = true
-                            },
-                            icon = MiuixIcons.Symbol.Delete.toImageVector(),
-                            contentColor = if (range == ClearRange.All) {
-                                MiuixTheme.colorScheme.error
-                            } else {
-                                MiuixTheme.colorScheme.onSurfaceContainer
-                            },
                         )
                     }
                 }
