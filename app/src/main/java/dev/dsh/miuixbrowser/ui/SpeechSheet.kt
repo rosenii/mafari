@@ -113,6 +113,8 @@ internal fun SpeechSheet(
     onPlay: () -> Unit,
     onPause: () -> Unit,
     onStop: () -> Unit,
+    /** 当前页面有可朗读正文；首页 / 空页面时为 false，「开始朗读」置灰 */
+    canPlay: Boolean = true,
     /** 打开时停在哪一页：0 = 听书，1 = 语音引擎设置（阅读器「更多 → 听书引擎」直达） */
     startPage: Int = 0,
 ) {
@@ -335,7 +337,7 @@ internal fun SpeechSheet(
                     ReaderSliderRow(
                         name = tr("语速"),
                         value = SpeechEngineStore.speed,
-                        range = 0.5f..4f,
+                        range = 0.5f..10f,
                         step = 0.1f,
                         show = { tr("{0}×", String.format(java.util.Locale.US, "%.1f", it)) },
                         onCommit = {
@@ -402,6 +404,7 @@ internal fun SpeechSheet(
                             },
                             modifier = Modifier.weight(1f),
                             role = GlassDialogButtonRole.Primary,
+                            enabled = canPlay || state != SpeechState.IDLE,
                         ) {
                             Text(
                                 text = when (state) {

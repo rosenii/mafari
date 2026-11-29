@@ -61,6 +61,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import dev.dsh.miuixbrowser.tts.SpeechPlayer
+import dev.dsh.miuixbrowser.tts.SpeechState
 import dev.dsh.miuixbrowser.tts.SpeechEngineStore
 import android.widget.Toast
 import dev.dsh.miuixbrowser.i18n.tr
@@ -109,6 +110,8 @@ fun BrowserScreen(
     onInitialUrlConsumed: () -> Unit = {},
     openDownloads: Boolean = false,
     onOpenDownloadsConsumed: () -> Unit = {},
+    openBookshelf: Boolean = false,
+    onOpenBookshelfConsumed: () -> Unit = {},
     shortcutAction: String? = null,
     onShortcutConsumed: () -> Unit = {},
 ) {
@@ -377,6 +380,14 @@ fun BrowserScreen(
             pushPage(AppRoute.Downloads)
             sheet = Sheet.None
             onOpenDownloadsConsumed()
+        }
+    }
+
+    LaunchedEffect(openBookshelf) {
+        if (openBookshelf) {
+            pushPage(AppRoute.Bookshelf)
+            sheet = Sheet.None
+            onOpenBookshelfConsumed()
         }
     }
 
@@ -846,8 +857,11 @@ fun BrowserScreen(
         // ---- 加载进度条：与下拉刷新指示器同一层（采集层与所有渐进模糊带之外、在它们之上），不会被模糊采样 ----
         ui.BrowserProgressOverlay(tab = tab, barLayout = barLayout, contentTopPx = contentTopPx)
 
-        // ---- 网页听书：只在阅读模式里出现，右下角、底栏 / 导航栏上方，材质走抽象层 ----
-        if (tab.readerActive && customView == null && !ui.editing) {
+        // ---- 网页朗读：阅读模式或正在朗读时出现，右下角、底栏 / 导航栏上方，停止后隐藏 ----
+        val speechFloating = webSpeech.state == SpeechState.SPEAKING ||
+            webSpeech.state == SpeechState.PREPARING ||
+            webSpeech.state == SpeechState.PAUSED
+        if ((tab.readerActive || speechFloating) && customView == null && !ui.editing) {
             val bottomReserve = with(LocalDensity.current) { contentBottomPx().toDp() }
             CompositionLocalProvider(LocalPageGlassBackdrop provides glassBackdrop) {
                 WebSpeechButton(
@@ -872,6 +886,7 @@ fun BrowserScreen(
             onPlay = { playWebSpeech() },
             onPause = { webSpeech.pause() },
             onStop = { webSpeech.stop() },
+            canPlay = tab.url.isNotBlank(),
         )
         BrowserFloatingBar(
             ui = ui,
@@ -953,6 +968,7 @@ fun BrowserScreen(
             }
             AppShortcuts.SETTINGS -> runMenuAction(MenuAction.Settings)
             AppShortcuts.SCAN -> runMenuAction(MenuAction.Scan)
+            AppShortcuts.BOOKSHELF -> runMenuAction(MenuAction.Bookshelf)
             AppShortcuts.BOOKMARKS -> runMenuAction(MenuAction.Bookmarks)
             AppShortcuts.HISTORY -> runMenuAction(MenuAction.History)
         }
@@ -986,6 +1002,9 @@ fun BrowserScreen(
         tabsListState = tabsListState,
         pushPage = ::pushPage,
         runMenuAction = ::runMenuAction,
+        speechActive = webSpeech.state == SpeechState.SPEAKING ||
+            webSpeech.state == SpeechState.PREPARING ||
+            webSpeech.state == SpeechState.PAUSED,
     )
 
     // ---- 对话框 / 弹窗（BrowserDialogHost.kt）----

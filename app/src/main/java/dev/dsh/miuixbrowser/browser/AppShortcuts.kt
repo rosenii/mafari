@@ -16,7 +16,7 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 
 /**
- * 长按应用图标弹出的快捷方式：搜索、设置、扫一扫、书签、历史。
+ * 长按应用图标弹出的快捷方式：搜索、设置、扫一扫、书架、历史。
  *
  * 用动态快捷方式而不是 res/xml 里的静态快捷方式：静态的 targetPackage 写死包名，而 Gecko / WebView 各变体的包名带后缀；
  * 动态的 Intent 用 [MainActivity] 的组件创建，包名自动正确，标签文字也能跟着应用内语言（[tr]）走。
@@ -30,6 +30,8 @@ object AppShortcuts {
     const val SEARCH = "search"
     const val SETTINGS = "settings"
     const val SCAN = "scan"
+    const val BOOKSHELF = "bookshelf"
+    /** 旧版本发布过的「书签」快捷方式；保留处理，避免升级后残留的旧快捷方式点了没反应 */
     const val BOOKMARKS = "bookmarks"
     const val HISTORY = "history"
 
@@ -43,7 +45,7 @@ object AppShortcuts {
             Entry(SEARCH, tr("搜索"), R.drawable.ic_shortcut_search),
             Entry(SETTINGS, tr("设置"), R.drawable.ic_shortcut_settings),
             Entry(SCAN, tr("扫一扫"), R.drawable.ic_shortcut_scan),
-            Entry(BOOKMARKS, tr("书签"), R.drawable.ic_shortcut_bookmark),
+            Entry(BOOKSHELF, tr("书架"), R.drawable.ic_shortcut_bookshelf),
             Entry(HISTORY, tr("历史"), R.drawable.ic_shortcut_history),
         )
         val list = entries.mapIndexed { index, e ->

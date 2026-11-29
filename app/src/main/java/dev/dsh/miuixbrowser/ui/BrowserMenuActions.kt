@@ -99,6 +99,7 @@ internal fun BrowserUiState.performMenuAction(
         MenuAction.AddToDesktop -> ShortcutHelper.addToDesktop(context, scope, tab)
         MenuAction.Home -> state.goHome(tab)
         MenuAction.Downloads -> pushPage(AppRoute.Downloads)
+        MenuAction.OfflinePage -> saveCurrentPage(context, tab)
         MenuAction.Scan -> launchers.launchScan()
         // 两种内核单击均打开拓展快捷菜单；长按仍进入拓展管理页。
         MenuAction.GeckoExtensions -> if (tab.isGecko) geckoExtSheetShow = true else webViewExtSheetShow = true
@@ -108,8 +109,8 @@ internal fun BrowserUiState.performMenuAction(
         }
         MenuAction.History -> pushPage(AppRoute.Library(1))
         MenuAction.Bookshelf -> pushPage(AppRoute.Bookshelf)
-        // 朗读：只在有网页时打开；首页（url 为空）不弹
-        MenuAction.Speech -> if (tab.url.isNotBlank()) speechSheetShow = true
+        // 朗读：首页也允许打开面板；没有网页正文时面板里的「开始朗读」不可点
+        MenuAction.Speech -> speechSheetShow = true
         MenuAction.Requests -> requestSheetShow = true
         MenuAction.Settings -> pushPage(AppRoute.Settings)
         MenuAction.Account -> if (EngineSupport.SYNC_BUNDLED) pushPage(AppRoute.FxaPage)

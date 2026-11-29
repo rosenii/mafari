@@ -75,8 +75,19 @@ class MainActivity : ComponentActivity() {
     /** 长按应用图标的快捷方式要执行的动作（见 [AppShortcuts]）；BrowserScreen 执行完置空 */
     private val shortcutAction = mutableStateOf<String?>(null)
 
+    /** 桌面「书架」独立入口要求直接打开书架 */
+    private val openBookshelf = mutableStateOf(false)
+
     companion object {
         const val EXTRA_OPEN_DOWNLOADS = "open_downloads"
+        const val EXTRA_OPEN_BOOKSHELF = "open_bookshelf"
+    }
+
+    private fun consumeOpenBookshelf(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_OPEN_BOOKSHELF, false) == true) {
+            openBookshelf.value = true
+            intent.removeExtra(EXTRA_OPEN_BOOKSHELF)
+        }
     }
 
     private fun consumeShortcut(intent: Intent?) {
@@ -93,6 +104,7 @@ class MainActivity : ComponentActivity() {
         GmNotifications.consumeClick(intent)
         consumeOpenDownloads(intent)
         consumeViewIntent(intent)
+        consumeOpenBookshelf(intent)
         consumeShortcut(intent)
     }
 
@@ -210,6 +222,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             consumeOpenDownloads(intent)
             consumeViewIntent(intent)
+            consumeOpenBookshelf(intent)
             consumeShortcut(intent)
         }
         StartupCoordinator.onActivityCreate(this)
@@ -269,6 +282,8 @@ class MainActivity : ComponentActivity() {
                             onInitialUrlConsumed = { incomingUrl.value = null },
                             openDownloads = openDownloads.value,
                             onOpenDownloadsConsumed = { openDownloads.value = false },
+                            openBookshelf = openBookshelf.value,
+                            onOpenBookshelfConsumed = { openBookshelf.value = false },
                             shortcutAction = shortcutAction.value,
                             onShortcutConsumed = { shortcutAction.value = null },
                         )

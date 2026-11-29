@@ -70,6 +70,14 @@
             android:theme="@style/Theme.MiuixBrowser">
         </activity>
 
+        <!-- 桌面「书架」独立入口：无界面，转交 MainActivity 打开书架 -->
+        <activity
+            android:name=".BookshelfEntryActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@style/Theme.MafariTranslucent" />
+
         <!-- 原生播放页：只接受应用内显式 Intent，不导出。支持系统画中画；后台播放由下面的 PlayerService 保活 -->
         <activity
             android:name=".player.NativePlayerActivity"

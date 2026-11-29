@@ -278,6 +278,8 @@ internal fun MenuGrid(
     syncActive: Boolean = false,
     /** 当前页正显示译文：「翻译」图标和文字变主题色 */
     translateActive: Boolean = false,
+    /** 正在朗读 / 暂停：「朗读」图标和文字变主题色 */
+    speechActive: Boolean = false,
     badgeFor: (MenuAction) -> Int = { 0 },
     lockedFor: (MenuAction) -> Boolean = { false },
     /**
@@ -399,6 +401,7 @@ internal fun MenuGrid(
                                 action == MenuAction.AdBlock && adBlockActive -> Color(0xFFE53935)
                                 action == MenuAction.Sync && syncActive -> MiuixTheme.colorScheme.primary
                                 action == MenuAction.Translate && translateActive -> MiuixTheme.colorScheme.primary
+                                action == MenuAction.Speech && speechActive -> MiuixTheme.colorScheme.primary
                                 else -> MiuixTheme.colorScheme.onSurface
                             },
                             dragged = dragAction == action,

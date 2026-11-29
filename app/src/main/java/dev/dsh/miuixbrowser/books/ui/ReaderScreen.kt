@@ -257,6 +257,14 @@ private fun Modifier.readerBackground(theme: ReaderTheme): Modifier =
 
 /* ------------------------------ 页面 ------------------------------ */
 
+/** 目录里把「第123章章节名」规范成「第123章 章节名」，已有空格也统一成一个。 */
+private val ChapterHeading = Regex("^(第[0-9零一二三四五六七八九十百千万两〇]{1,9}[章节回卷集部篇话])\\s*(.+)$")
+
+internal fun chapterDisplayTitle(raw: String): String {
+    val m = ChapterHeading.matchEntire(raw.trim()) ?: return raw
+    return m.groupValues[1] + " " + m.groupValues[2].trim()
+}
+
 /**
  * 小说阅读器：极简翻页阅读。
  *
@@ -730,7 +738,7 @@ private fun ReaderBody(
                         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = chapters[draftIdx].title,
+                                    text = chapterDisplayTitle(chapters[draftIdx].title),
                                     style = MiuixTheme.textStyles.body2,
                                     color = MiuixTheme.colorScheme.onSurface,
                                     maxLines = 1,
@@ -768,7 +776,7 @@ private fun ReaderBody(
                     itemsIndexed(chapters) { i, c ->
                         val current = i == (if (dragging) draftIdx else ctl.chapter)
                         Text(
-                            text = c.title,
+                            text = chapterDisplayTitle(c.title),
                             fontSize = 15.sp,
                             fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
                             color = if (current) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,

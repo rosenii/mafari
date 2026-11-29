@@ -8,6 +8,8 @@ package dev.dsh.miuixbrowser.browser
 import dev.dsh.miuixbrowser.i18n.tr
 
 import dev.dsh.miuixbrowser.MainActivity
+import dev.dsh.miuixbrowser.R
+import dev.dsh.miuixbrowser.BookshelfEntryActivity
 import dev.dsh.miuixbrowser.WebAppActivity
 import dev.dsh.miuixbrowser.util.hostOf
 import android.app.AppOpsManager
@@ -24,6 +26,7 @@ import android.os.Process
 import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.core.content.ContextCompat
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -207,6 +210,68 @@ object ShortcutHelper {
             )
         }
     }
+
+    /** MIUI / HyperOS 上部分桌面不响应固定快捷方式 API，退回旧版 INSTALL_SHORTCUT 广播。 */
+    private fun sendLegacyShortcut(context: Context, launch: Intent, label: String, iconRes: Int): Boolean =
+        runCatching {
+            val shortcut = Intent("com.android.launcher.action.INSTALL_SHORTCUT").apply {
+                putExtra(Intent.EXTRA_SHORTCUT_INTENT, launch)
+                putExtra(Intent.EXTRA_SHORTCUT_NAME, label)
+                putExtra(
+                    Intent.EXTRA_SHORTCUT_ICON_RESOURCE,
+                    Intent.ShortcutIconResource.fromContext(context, iconRes),
+                )
+                putExtra("duplicate", false)
+            }
+            context.sendBroadcast(shortcut)
+        }.isSuccess
+
+    /** 书架更多菜单：在桌面创建「书架」独立入口。复用添加网页快捷方式的同一套图标 / 请求方式。 */
+    fun addBookshelfToDesktop(context: Context, scope: CoroutineScope) {
+        scope.launch {
+            val icon = withContext(Dispatchers.Default) { launcherBitmap(context, 192) }
+            val launch = Intent(context, BookshelfEntryActivity::class.java).apply {
+                action = Intent.ACTION_VIEW
+                putExtra("bookshelf", true)
+            }
+            val info = ShortcutInfoCompat.Builder(context, "bookshelf")
+                .setActivity(android.content.ComponentName(context, BookshelfEntryActivity::class.java))
+                .setLongLived()
+                .setShortLabel(tr("书架"))
+                .setLongLabel(tr("书架"))
+                .setIcon(
+                    if (icon != null) IconCompat.createWithAdaptiveBitmap(icon)
+                    else IconCompat.createWithResource(context, R.drawable.ic_shortcut_bookshelf),
+                )
+                .setIntent(launch)
+                .build()
+            val ok = runCatching { ShortcutManagerCompat.requestPinShortcut(context, info, null) }
+                .getOrDefault(false)
+            if (ok) {
+                toast(context, tr("正在添加到桌面，若弹出确认框请选择「添加」"))
+                return@launch
+            }
+            if (isXiaomi() && sendLegacyShortcut(context, launch, tr("书架"), R.drawable.ic_shortcut_bookshelf)) {
+                toast(context, tr("已发送添加桌面快捷方式请求，请查看桌面"))
+                return@launch
+            }
+            if (isXiaomi() && openPermissionSettings(context)) {
+                toast(context, tr("请先开启「桌面快捷方式」权限，然后回来再点一次「添加书架至桌面」"))
+            } else {
+                toast(context, tr("添加失败，请检查「桌面快捷方式」权限"))
+            }
+        }
+    }
+
+    /** 把启动图标画成固定快捷方式可用的位图（和网页快捷方式一致，避免部分桌面不认资源图标）。 */
+    private fun launcherBitmap(context: Context, size: Int): Bitmap? = runCatching {
+        val drawable = ContextCompat.getDrawable(context, R.drawable.ic_shortcut_bookshelf) ?: return null
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        drawable.setBounds(0, 0, size, size)
+        drawable.draw(canvas)
+        bmp
+    }.getOrNull()
 
     /** 桌面图标下的名字：去掉「 - 站点名 / | 站点名」之类后缀，最多 12 个字符 */
     private fun shortLabel(title: String, url: String): String {

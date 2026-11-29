@@ -63,6 +63,9 @@ enum class MenuAction(
     /** 朗读：打开网页朗读面板（首页没有网页，不提供入口） */
     Speech("speech", tr("朗读"), MiuixIcons.Symbol.Earphones.toImageVector()),
 
+    /** 离线页面：把当前网页保存到 Download/mafari（与长按「下载」同一实现） */
+    OfflinePage("offline_page", tr("离线页面"), AppIcons.Offline),
+
     /** 网络请求（两个内核）：以弹窗列出本页发出的请求域名，一键屏蔽 / 放行 */
     Requests("requests", tr("网络请求"), AppIcons.Globe),
     CloseTab("close", tr("关闭标签"), MiuixIcons.Symbol.Close1.toImageVector()),
@@ -147,7 +150,7 @@ class MenuOrderStore(context: Context) {
             MenuAction.Favorite, MenuAction.History, MenuAction.Desktop, MenuAction.Settings,
             MenuAction.Account, MenuAction.Translate, MenuAction.Speech, MenuAction.Incognito, MenuAction.AddToDesktop, MenuAction.Downloads,
             MenuAction.Scan, MenuAction.Home, MenuAction.ScriptMenu, MenuAction.GeckoExtensions, MenuAction.Refresh,
-            MenuAction.Bookmarks, MenuAction.Bookshelf,
+            MenuAction.Bookmarks, MenuAction.Bookshelf, MenuAction.OfflinePage,
         )
 
         private const val KEY = "order"
@@ -163,7 +166,7 @@ const val HOME_QUICK_ROWS_MAX = 2
 private val QUICK_MENU_NEEDS_PAGE = setOf(
     MenuAction.Find, MenuAction.Translate, MenuAction.Favorite, MenuAction.Share, MenuAction.Refresh,
     MenuAction.CopyLink, MenuAction.External, MenuAction.AddToDesktop, MenuAction.Home, MenuAction.Requests,
-    MenuAction.Speech,
+    MenuAction.Speech, MenuAction.OfflinePage,
 )
 
 /** 快捷菜单里可以添加的功能（与底部「更多」菜单同一套，去掉依赖网页的和本安装包没有的） */

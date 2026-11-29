@@ -8,6 +8,7 @@ package dev.dsh.miuixbrowser.books.ui
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import dev.dsh.miuixbrowser.ui.*
+import dev.dsh.miuixbrowser.browser.ShortcutHelper
 import top.yukonga.miuix.kmp.layout.LocalBottomSheetInsets
 
 import android.graphics.Bitmap
@@ -734,6 +735,10 @@ fun BookshelfScreen(
                                     },
                                 ))
                             }
+                            add(DropdownItem(
+                                text = tr("添加书架至桌面"),
+                                onClick = { ShortcutHelper.addBookshelfToDesktop(context, scope) },
+                            ))
                             add(DropdownItem(
                                 text = if (importing) tr("正在导入…") else tr("从本地导入"),
                                 enabled = !importing,

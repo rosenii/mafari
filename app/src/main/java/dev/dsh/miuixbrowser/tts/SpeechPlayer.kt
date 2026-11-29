@@ -113,7 +113,7 @@ class SpeechPlayer(private val context: Context, private val scope: CoroutineSco
      * - HTTP 引擎且服务端不处理：直接改 MediaPlayer 的播放速度。
      */
     fun setSpeed(value: Float) {
-        val v = value.coerceIn(0.5f, 4f)
+        val v = value.coerceIn(0.5f, 10f)
         if (v == speed) return
         speed = v
         val eng = engine ?: return
@@ -138,7 +138,7 @@ class SpeechPlayer(private val context: Context, private val scope: CoroutineSco
     fun start(engine: SpeechEngine, text: String, speed: Float, onFinished: () -> Unit) {
         stopInternal()
         this.engine = engine
-        this.speed = speed.coerceIn(0.5f, 4f)
+        this.speed = speed.coerceIn(0.5f, 10f)
         this.onFinished = onFinished
         session++
         chunks = splitText(text)

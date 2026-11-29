@@ -67,6 +67,19 @@ object AppIcons {
         )
     }
 
+    /** 离线页面：文档 + 向下箭头（保存到本地）。 */
+    val Offline: ImageVector by lazy {
+        stroked(
+            "Offline",
+            "M5.5,3.5H14L19,8.5V16.5",
+            "M5.5,3.5V20.5H14",
+            "M14,3.5V8.5H19",
+            "M12,12V20",
+            "M8.8,16.8L12,20L15.2,16.8",
+            width = 1.9f,
+        )
+    }
+
     /** 书架：翻开的书（左右两页 + 中缝）。 */
     val Bookshelf: ImageVector by lazy {
         stroked(
