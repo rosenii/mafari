@@ -2610,3 +2610,8 @@ AI 语音	AI voice
 将删除这个订阅导入的全部书源，已下载到书架的书不受影响。	All book sources imported by this subscription will be deleted; books already on the shelf are not affected.
 已从备份恢复 {0} 个去广告订阅	Restored {0} ad-block subscriptions from backup
 按{0}排序	Sort by {0}
+朗读	Read aloud
+书籍和 TTS 引擎	Books & TTS engines
+书源、订阅源、朗读引擎及来自书源的书籍链接	Book source, feed and TTS subscription links, and source-backed books
+正在导入朗读引擎…	Importing TTS engines…
+已导入 {0} 个朗读引擎（新增 {1} 个）	Imported {0} TTS engines ({1} new)

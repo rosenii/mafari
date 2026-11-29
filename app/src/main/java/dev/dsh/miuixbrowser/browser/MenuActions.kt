@@ -28,6 +28,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Link
 import top.yukonga.miuix.kmp.icon.symbol.Hide
 import top.yukonga.miuix.kmp.icon.symbol.GridView
 import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.Earphones
 import top.yukonga.miuix.kmp.icon.symbol.Copy
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Add
@@ -58,6 +59,9 @@ enum class MenuAction(
     ScriptMenu("script_menu", tr("脚本"), AppIcons.Script),
     History("history", tr("历史"), MiuixIcons.Symbol.WorldClock.toImageVector()),
     Bookshelf("bookshelf", tr("书架"), AppIcons.Bookshelf),
+
+    /** 朗读：打开网页朗读面板（首页没有网页，不提供入口） */
+    Speech("speech", tr("朗读"), MiuixIcons.Symbol.Earphones.toImageVector()),
 
     /** 网络请求（两个内核）：以弹窗列出本页发出的请求域名，一键屏蔽 / 放行 */
     Requests("requests", tr("网络请求"), AppIcons.Globe),
@@ -141,7 +145,7 @@ class MenuOrderStore(context: Context) {
         /** 默认排序（四列宫格，自上而下）：其余功能依次排在后面。 */
         val DEFAULT_ORDER = listOf(
             MenuAction.Favorite, MenuAction.History, MenuAction.Desktop, MenuAction.Settings,
-            MenuAction.Account, MenuAction.Translate, MenuAction.Incognito, MenuAction.AddToDesktop, MenuAction.Downloads,
+            MenuAction.Account, MenuAction.Translate, MenuAction.Speech, MenuAction.Incognito, MenuAction.AddToDesktop, MenuAction.Downloads,
             MenuAction.Scan, MenuAction.Home, MenuAction.ScriptMenu, MenuAction.GeckoExtensions, MenuAction.Refresh,
             MenuAction.Bookmarks, MenuAction.Bookshelf,
         )
@@ -159,6 +163,7 @@ const val HOME_QUICK_ROWS_MAX = 2
 private val QUICK_MENU_NEEDS_PAGE = setOf(
     MenuAction.Find, MenuAction.Translate, MenuAction.Favorite, MenuAction.Share, MenuAction.Refresh,
     MenuAction.CopyLink, MenuAction.External, MenuAction.AddToDesktop, MenuAction.Home, MenuAction.Requests,
+    MenuAction.Speech,
 )
 
 /** 快捷菜单里可以添加的功能（与底部「更多」菜单同一套，去掉依赖网页的和本安装包没有的） */

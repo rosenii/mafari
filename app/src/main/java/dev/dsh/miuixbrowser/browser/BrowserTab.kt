@@ -301,7 +301,7 @@ class BrowserTab(
     var onUserScriptLink: ((String) -> Unit)? = null
 
     /** 遇到网页的「一键导入到开源阅读」链接（legado:// / yuedu://）：截下，交给书架导入；参数是其中的 http(s) 订阅地址 */
-    var onBookImportLink: ((String) -> Unit)? = null
+    var onBookImportLink: ((dev.dsh.miuixbrowser.books.data.BookImportLink.Request) -> Unit)? = null
 
     /** 遇到拓展安装包链接（.xpi）：Gecko 内核下由界面弹出安装确认 */
     var onExtensionLink: ((String) -> Unit)? = null
@@ -313,9 +313,9 @@ class BrowserTab(
     }
 
     /** Gecko 内核遇到「一键导入到开源阅读」链接：与 WebView 一致 */
-    internal fun geckoBookImportLink(src: String) {
+    internal fun geckoBookImportLink(req: dev.dsh.miuixbrowser.books.data.BookImportLink.Request) {
         if (!isGecko) return
-        onBookImportLink?.invoke(src)
+        onBookImportLink?.invoke(req)
     }
 
     internal fun geckoExtensionLink(link: String) {

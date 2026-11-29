@@ -98,7 +98,7 @@ private class EngineDraft(engine: SpeechEngine?) {
 }
 
 /**
- * 听书面板：滚动区只放内容，底部播放 / 停止、返回、保存 / 取消固定在 footer，
+ * 朗读面板：滚动区只放内容，底部播放 / 停止、返回、保存 / 取消固定在 footer，
  * 不会被上方内容顶下去；sheet 高度随内容自适应，最高 640dp。
  * 标题栏两侧是圆形图标按钮（走 AppSmallButton 抽象层，跟随高级材质）：
  * 听书页右上角 = 语音引擎设置；引擎设置页左上角 = 添加引擎、右上角 = 导入订阅。
@@ -224,7 +224,7 @@ internal fun SpeechSheet(
 
     AppBottomSheet(
         show = show,
-        title = if (page == 0) tr("听书") else tr("语音引擎"),
+        title = if (page == 0) tr("朗读") else tr("语音引擎"),
         // 听书页：右上角设置；管理页（非表单）：左上角添加、右上角导入
         startAction = if (page == 1 && formDraft == null) {
             {

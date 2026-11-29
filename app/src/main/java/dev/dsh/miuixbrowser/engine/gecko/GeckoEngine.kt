@@ -796,8 +796,8 @@ class GeckoTabEngine(
                 }
                 // 「一键导入到开源阅读」（legado:// / yuedu://）：用户点击或地址栏直接输入才截，交给书架导入
                 if (request.hasUserGesture || request.isDirectNavigation) {
-                    BookImportLink.parse(target)?.let { src ->
-                        tab.geckoBookImportLink(src)
+                    BookImportLink.parseRequest(target)?.let { req ->
+                        tab.geckoBookImportLink(req)
                         return GeckoResult.fromValue(AllowOrDeny.DENY)
                     }
                 }

@@ -63,6 +63,8 @@ internal class BrowserUiState {
     var pendingScript by mutableStateOf<String?>(null)
     var scriptSheetShow by mutableStateOf(false)
     var translateSheetShow by mutableStateOf(false)
+    /** 朗读 / 语音引擎面板（网页态「更多 → 朗读」和阅读模式悬浮按钮共用） */
+    var speechSheetShow by mutableStateOf(false)
     var geckoExtSheetShow by mutableStateOf(false)
     var webViewExtSheetShow by mutableStateOf(false)
     var requestSheetShow by mutableStateOf(false)

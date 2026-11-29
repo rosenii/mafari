@@ -108,6 +108,8 @@ internal fun BrowserUiState.performMenuAction(
         }
         MenuAction.History -> pushPage(AppRoute.Library(1))
         MenuAction.Bookshelf -> pushPage(AppRoute.Bookshelf)
+        // 朗读：只在有网页时打开；首页（url 为空）不弹
+        MenuAction.Speech -> if (tab.url.isNotBlank()) speechSheetShow = true
         MenuAction.Requests -> requestSheetShow = true
         MenuAction.Settings -> pushPage(AppRoute.Settings)
         MenuAction.Account -> if (EngineSupport.SYNC_BUNDLED) pushPage(AppRoute.FxaPage)

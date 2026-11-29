@@ -33,6 +33,8 @@ object BackupAuto {
     private const val K_MODE = "auto_mode"
     private const val K_LAST = "last_auto"
     private const val K_CATEGORIES = "categories"
+    private const val K_CATEGORIES_VERSION = "categories_version"
+    private const val CATEGORIES_VERSION = 1
 
     val INTERVAL_LABELS = listOf(tr("手动"), tr("每天"), tr("每 3 天"), tr("每周"))
     private val INTERVAL_DAYS = intArrayOf(0, 1, 3, 7)
@@ -42,12 +44,26 @@ object BackupAuto {
 
     /** 备份内容的选择（手动导出 / WebDAV / Git / 自动推送共用）；没选过时用默认：全选。 */
     fun categories(context: Context): Set<BackupCategory> {
-        val raw = prefs(context).getStringSet(K_CATEGORIES, null) ?: return BackupCategory.DEFAULT_SELECTION
-        return raw.mapNotNull { BackupCategory.byId(it) }.toSet()
+        val p = prefs(context)
+        val raw = p.getStringSet(K_CATEGORIES, null) ?: return BackupCategory.DEFAULT_SELECTION
+        val set = raw.mapNotNull { BackupCategory.byId(it) }.toMutableSet()
+        // 版本迁移：新增「书籍和 TTS 引擎」时，老用户已经保存过的类别里没有它；补一次默认选中，
+        // 之后用户仍可自己取消。不能用「每次缺了就补」，否则取消不掉了。
+        if (p.getInt(K_CATEGORIES_VERSION, 0) < CATEGORIES_VERSION) {
+            set.add(BackupCategory.SOURCES)
+            p.edit()
+                .putStringSet(K_CATEGORIES, set.map { it.id }.toSet())
+                .putInt(K_CATEGORIES_VERSION, CATEGORIES_VERSION)
+                .apply()
+        }
+        return set
     }
 
     fun setCategories(context: Context, set: Set<BackupCategory>) {
-        prefs(context).edit().putStringSet(K_CATEGORIES, set.map { it.id }.toSet()).apply()
+        prefs(context).edit()
+            .putStringSet(K_CATEGORIES, set.map { it.id }.toSet())
+            .putInt(K_CATEGORIES_VERSION, CATEGORIES_VERSION)
+            .apply()
     }
 
     /** 实际生效的备份内容：现在所有类别都可用（Cookie 按当前默认内核读取：Gecko 走内置拓展，WebView 读自己的 Cookie 库）。 */

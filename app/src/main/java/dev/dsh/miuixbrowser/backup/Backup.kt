@@ -293,6 +293,7 @@ enum class BackupCategory(val id: String, val title: String, val summary: String
     SCRIPTS("scripts", tr("用户脚本"), tr("油猴脚本及其开关")),
     SCRIPT_DATA("script_data", tr("脚本数据"), tr("脚本用 GM_setValue 保存的值")),
     ADBLOCK("adblock", tr("去广告规则"), tr("订阅、开关与自定义规则")),
+    SOURCES("sources", tr("书籍和 TTS 引擎"), tr("书源、订阅源、朗读引擎及来自书源的书籍链接")),
     // id 仍是 "gecko_cookies"：沿用旧备份与已保存的勾选；现在 Gecko / WebView 两种内核都用它
     COOKIES("gecko_cookies", "Cookie", tr("当前内核的登录状态，仅持久 Cookie")),
     FXA("fxa", tr("Firefox 帐户同步"), tr("帐户身份、登录令牌与同步设置，恢复后无需重新登录"));
@@ -546,7 +547,15 @@ object BackupManager {
             }
         }
 
-        // 4) Cookie：按当前默认内核读取；失败直接中止，不生成缺 Cookie 的备份
+        // 4) 书籍 / 书源 / 订阅源 / 朗读引擎：只存链接，恢复时按链接重新下载
+        if (BackupCategory.SOURCES in categories) {
+            BookTtsLinks.export(app)?.let {
+                units[BookTtsLinks.UNIT] = it.toByteArray(Charsets.UTF_8)
+                included.add(BackupCategory.SOURCES)
+            }
+        }
+
+        // 5) Cookie：按当前默认内核读取；失败直接中止，不生成缺 Cookie 的备份
         var cookieEngine: String? = null
         if (BackupCategory.COOKIES in categories) {
             val engine = currentCookieEngine(app)
@@ -562,7 +571,7 @@ object BackupManager {
             }
         }
 
-        // 5) Firefox 帐户同步的身份：只有「当前确实登录着」才备份（没登录时那些文件只是残留，不该覆盖别处的登录状态）
+        // 6) Firefox 帐户同步的身份：只有「当前确实登录着」才备份（没登录时那些文件只是残留，不该覆盖别处的登录状态）
         if (BackupCategory.FXA in categories) {
             val signedIn = app.getSharedPreferences(FXA_SYNC_PREFS, Context.MODE_PRIVATE).getBoolean(FXA_SIGNED_IN_KEY, false)
             if (signedIn) {
@@ -674,6 +683,8 @@ object BackupManager {
         internal val fxaPrefs: Map<String, Map<String, Any>> = emptyMap(),
         /** 备份里的去广告订阅链接；没有为 null。恢复时只暂存，重启后自动下载 */
         internal val adSubs: List<AdSubLink>? = null,
+        /** 备份里的书源 / 订阅源 / 朗读引擎 / 远端书链接；没有为 null */
+        internal val links: String? = null,
     ) {
         /** 默认要恢复的类别：备份里有且本机能恢复的全部 */
         val defaultSelection: Set<BackupCategory> get() = categories.filter { it !in unavailable }.toSet()
@@ -718,6 +729,7 @@ object BackupManager {
         var tabs: List<TabBackupRow>? = null
         var passwords: List<PasswordEntry>? = null
         var adSubs: List<AdSubLink>? = null
+        var links: String? = null
         val fxaPrefs = LinkedHashMap<String, Map<String, Any>>()
         for ((name, bytes) in contents.units) {
             when {
@@ -762,6 +774,10 @@ object BackupManager {
                     val list = AdBlock.parseSubsBackup(String(bytes, Charsets.UTF_8))
                     if (list.isNotEmpty()) adSubs = list
                 }
+                name == BookTtsLinks.UNIT -> {
+                    val text = String(bytes, Charsets.UTF_8)
+                    if (text.isNotBlank()) links = text
+                }
                 name == COOKIES_UNIT -> {
                     val ok = runCatching { JSONArray(String(bytes, Charsets.UTF_8)).length() > 0 }.getOrDefault(false)
                     if (ok) cookies = bytes
@@ -774,6 +790,7 @@ object BackupManager {
 
         val present = LinkedHashSet<BackupCategory>(prefs.keys)
         if (files.isNotEmpty() || adSubs != null) present.add(BackupCategory.ADBLOCK)
+        if (links != null) present.add(BackupCategory.SOURCES)
         if (cookies != null) present.add(BackupCategory.COOKIES)
         if (tabs != null) present.add(BackupCategory.TABS)
         if (passwords != null) present.add(BackupCategory.PASSWORDS)
@@ -803,6 +820,7 @@ object BackupManager {
             passwords = passwords,
             fxaPrefs = fxaPrefs,
             adSubs = adSubs,
+            links = links,
         )
     }
 
@@ -906,6 +924,10 @@ object BackupManager {
                 }
                 // 订阅链接：暂存，重启后自动下载规则（见 AdBlock.importPendingSubs）
                 plan.adSubs?.let { AdBlock.stagePendingSubs(app, it) }
+            }
+            if (cat == BackupCategory.SOURCES) {
+                // 书源 / 订阅源 / 朗读引擎 / 远端书：按链接重新下载；单条失败不会中断整份恢复
+                plan.links?.let { BookTtsLinks.restore(app, it) }
             }
             if (cat == BackupCategory.COOKIES) {
                 val bytes = plan.cookies ?: continue

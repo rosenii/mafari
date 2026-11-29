@@ -60,6 +60,10 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import dev.dsh.miuixbrowser.tts.SpeechPlayer
+import dev.dsh.miuixbrowser.tts.SpeechEngineStore
+import android.widget.Toast
+import dev.dsh.miuixbrowser.i18n.tr
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -250,6 +254,28 @@ fun BrowserScreen(
     }
     val history = remember { context.appContainer.history }
     val tab = state.activeTab
+    // 网页朗读：悬浮按钮和「更多 → 朗读」共用同一个播放器 / 面板；换标签时释放旧播放器
+    val webSpeech = remember(tab.id) { SpeechPlayer(context, scope) }
+    DisposableEffect(webSpeech) {
+        onDispose {
+            if (ui.speechSheetShow) ui.speechSheetShow = false
+            webSpeech.release()
+        }
+    }
+    LaunchedEffect(tab.id) {
+        withContext(Dispatchers.IO) { SpeechEngineStore.load(context) }
+    }
+
+    fun playWebSpeech() {
+        tab.extractReadableText { text ->
+            val clean = text.trim()
+            if (clean.isEmpty()) {
+                Toast.makeText(context, tr("没有读到网页正文"), Toast.LENGTH_SHORT).show()
+            } else {
+                webSpeech.start(SpeechEngineStore.current(), clean, SpeechEngineStore.speed) { }
+            }
+        }
+    }
     // 页面加载期间也禁用 MIUIX 采集，避免 URL 尚未更新时误把 WebView 帧送进 RuntimeShader。
     // 回主页时 WebView 要先真正隐藏，再开启 MIUIX 背景采集：
     // 隐藏发生在 LaunchedEffect（下一帧）里，若同一帧就开始采集，
@@ -823,9 +849,10 @@ fun BrowserScreen(
             val bottomReserve = with(LocalDensity.current) { contentBottomPx().toDp() }
             CompositionLocalProvider(LocalPageGlassBackdrop provides glassBackdrop) {
                 WebSpeechButton(
-                    tab = tab,
+                    speech = webSpeech,
                     backdrop = glassBackdrop,
                     liquid = if (settings.liquidGlass) barLiquidBackdrop else null,
+                    onOpen = { ui.speechSheetShow = true },
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .navigationBarsPadding()
@@ -833,6 +860,17 @@ fun BrowserScreen(
                 )
             }
         }
+        // 朗读面板：阅读模式悬浮按钮和网页态「更多 → 朗读」共用；在首页也能渲染，但入口不会打开它
+        SpeechSheet(
+            show = ui.speechSheetShow,
+            backdrop = glassBackdrop,
+            onDismiss = { ui.speechSheetShow = false },
+            player = webSpeech,
+            chapterTitle = tab.title.ifBlank { tr("网页正文") },
+            onPlay = { playWebSpeech() },
+            onPause = { webSpeech.pause() },
+            onStop = { webSpeech.stop() },
+        )
         BrowserFloatingBar(
             ui = ui,
             settings = settings,

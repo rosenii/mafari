@@ -22,6 +22,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import dev.dsh.miuixbrowser.tts.SpeechEngineImportUrl
+import dev.dsh.miuixbrowser.books.data.BookImportLink
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import dev.dsh.miuixbrowser.data.HistoryStore
 import dev.dsh.miuixbrowser.script.ExtensionStore
@@ -170,7 +174,34 @@ internal fun BrowserUiState.BindTabCallbacks(
             tab.refresh()
         }
         tab.onUserScriptLink = { url -> pendingScript = url }
-        tab.onBookImportLink = { src -> dev.dsh.miuixbrowser.books.data.BookImportInbox.pending = src }
+        tab.onBookImportLink = { req ->
+            if (req.kind == BookImportLink.Kind.TTS) {
+                // legado://import/httpTTS?src=…：直接导入朗读引擎订阅，不跳书架
+                scope.launch {
+                    android.widget.Toast.makeText(context, tr("正在导入朗读引擎…"), android.widget.Toast.LENGTH_SHORT).show()
+                    val r = withContext(Dispatchers.IO) { runCatching { SpeechEngineImportUrl.importFromUrl(context, req.url) } }
+                    r.onSuccess { res ->
+                        val msg = buildString {
+                            append(tr("已导入 {0} 个朗读引擎（新增 {1} 个）", res.engines, res.added))
+                            if (res.skipped > 0) append(tr("，跳过 {0} 个", res.skipped))
+                            if (res.unsupported.isNotEmpty()) {
+                                append("\n").append(tr("暂不支持 JS 规则：{0}", res.unsupported.take(3).joinToString("、")))
+                            }
+                        }
+                        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+                    }.onFailure {
+                        android.widget.Toast.makeText(
+                            context,
+                            it.message?.takeIf { m -> m.isNotBlank() } ?: tr("导入失败"),
+                            android.widget.Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                }
+            } else {
+                // 书源 / 订阅源：切到书架，由书架取走并显示导入结果
+                dev.dsh.miuixbrowser.books.data.BookImportInbox.pending = req
+            }
+        }
         tab.onExtensionLink = { link ->
             // 拓展只属于 Gecko：WebView 标签不识别、不安装拓展链接（无内核版里连 GeckoExtensionStore 都不碰）
             val store = if (EngineSupport.GECKO_BUNDLED && tab.isGecko) GeckoExtensionStore else null

@@ -496,9 +496,9 @@ internal fun BrowserTab.setupWebView() {
             val scheme = request.url.scheme ?: return false
             // 「一键导入到开源阅读」：用户点击才截（页面自己无手势地拉起，仍走下面「打开其他应用」权限）
             if (scheme == "legado" || scheme == "yuedu") {
-                val src = if (request.isForMainFrame && request.hasGesture()) BookImportLink.parse(target) else null
-                if (src != null) {
-                    onBookImportLink?.invoke(src)
+                val req = if (request.isForMainFrame && request.hasGesture()) BookImportLink.parseRequest(target) else null
+                if (req != null) {
+                    onBookImportLink?.invoke(req)
                     return true
                 }
             }

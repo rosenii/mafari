@@ -455,11 +455,11 @@ fun BookshelfScreen(
     }
 
     // 网页上截下的「一键导入到开源阅读」链接：书架加载好后取走，按订阅地址导入（书源 / 订阅源 / 书目通用）
-    val inboxUrl = BookImportInbox.pending
-    LaunchedEffect(inboxUrl, loaded, feedLoading) {
-        if (inboxUrl != null && loaded && !feedLoading) {
+    val inboxRequest = BookImportInbox.pending
+    LaunchedEffect(inboxRequest, loaded, feedLoading) {
+        if (inboxRequest != null && loaded && !feedLoading) {
             BookImportInbox.pending = null
-            loadFeed(remoteUrl = inboxUrl) { BookFeedImport.loadFromUrl(inboxUrl) }
+            loadFeed(remoteUrl = inboxRequest.url) { BookFeedImport.loadFromUrl(inboxRequest.url) }
         }
     }
 
