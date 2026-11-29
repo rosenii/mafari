@@ -17,6 +17,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.glass.glassSurface
 import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import dev.dsh.miuixbrowser.data.BLUR_LIQUID
 import dev.dsh.miuixbrowser.data.BLUR_OFF
 import androidx.compose.foundation.background
@@ -83,6 +84,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
+import dev.dsh.miuixbrowser.i18n.tr
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -867,6 +870,69 @@ fun AppDropdownPreference(
  * 级联菜单弹层（见 [AppMaterial.CascadingMenuHost]）。弹层锚在「调用处所在的布局」上，所以要和锚点按钮放进同一个 Box；
  * 需要整套「按钮 + 弹层」时直接用 [AppIconCascadingMenu]。
  */
+/** 级联菜单每个子菜单首屏 / 每次「加载更多」的条数。 */
+private const val CascadePageSize = 20
+
+/**
+ * 给级联菜单做懒加载：每层首屏只放 [CascadePageSize] 条，底部追加「加载更多」。
+ *
+ * Miuix 的 GlassIconDropdownMenu 会把 children 一次性全部组合出来；书源订阅动辄上百条，
+ * 展开时会卡很久。这里只把当前页交给它，点「加载更多」再加一页。
+ * 同时把叶子项的点击包一层收起：菜单本身用 collapseOnSelection = false 运行，
+ * 否则点「加载更多」也会被当成选中而关闭菜单。
+ */
+@Composable
+private fun paginateCascadeEntries(
+    entries: List<DropdownEntry>,
+    collapseOnSelection: Boolean,
+    onDismissRequest: () -> Unit,
+): List<DropdownEntry> {
+    val limits = remember { mutableStateMapOf<String, Int>() }
+
+    fun visibleCount(key: String, total: Int): Int =
+        (limits[key] ?: CascadePageSize).coerceIn(0, total)
+
+    fun loadMore(key: String, total: Int) {
+        limits[key] = (visibleCount(key, total) + CascadePageSize).coerceAtMost(total)
+    }
+
+    fun leaf(item: DropdownItem): DropdownItem {
+        if (!item.children.isNullOrEmpty() || !collapseOnSelection) return item
+        val original = item.onClick
+        return item.copy(
+            onClick = {
+                original?.invoke()
+                onDismissRequest()
+            },
+        )
+    }
+
+    fun page(items: List<DropdownItem>, key: String): List<DropdownItem> {
+        val shown = visibleCount(key, items.size)
+        val result = ArrayList<DropdownItem>(shown + 1)
+        items.take(shown).forEachIndexed { index, item ->
+            val children = item.children
+            if (!children.isNullOrEmpty()) {
+                result += item.copy(children = page(children, "$key/i$index"))
+            } else {
+                result += leaf(item)
+            }
+        }
+        val remaining = items.size - shown
+        if (remaining > 0) {
+            result += DropdownItem(
+                text = tr("加载更多（还有 {0} 项）", remaining),
+                onClick = { loadMore(key, items.size) },
+            )
+        }
+        return result
+    }
+
+    return entries.mapIndexed { index, entry ->
+        entry.copy(items = page(entry.items, "e$index"))
+    }
+}
+
 /**
  * 级联菜单弹层（见 [AppMaterial.CascadingMenuHost]）。
  *
@@ -910,10 +976,11 @@ fun AppCascadingPopup(
         ),
     ) {
         Box(Modifier.fillMaxSize()) {
+            val pagedEntries = paginateCascadeEntries(entries, collapseOnSelection, onDismissRequest)
             with(currentMaterial()) {
                 CascadingMenuHost(
                     show = show,
-                    entries = entries,
+                    entries = pagedEntries,
                     onDismissRequest = onDismissRequest,
                     anchor = anchor,
                     anchorContent = anchorContent,
@@ -921,7 +988,9 @@ fun AppCascadingPopup(
                     modifier = modifier,
                     maxHeight = maxHeight,
                     minWidth = minWidth,
-                    collapseOnSelection = collapseOnSelection,
+                    // 叶子项的收起由 paginateCascadeEntries 包装；这里必须为 false，
+                    // 否则点「加载更多」也会触发收起。
+                    collapseOnSelection = false,
                     preBlurred = preBlurred,
                     horizontalAlignment = horizontalAlignment,
                 )
