@@ -67,9 +67,10 @@ import dev.dsh.miuixbrowser.i18n.tr
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Back
-import top.yukonga.miuix.kmp.icon.glass.More
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /**
  * 悬浮三段式导航栏（[BarStyles.SafariSplit]）：三块分开的玻璃件——左边圆形「后退」、中间地址栏胶囊、右边圆形「更多」。
@@ -127,7 +128,7 @@ internal fun SafariSplitBar(
     /** 在地址栏上快速下滑：把三段式栏收起成标题小胶囊 */
     onHideBar: () -> Unit = {},
     /** 右边圆钮的图标 / 无障碍描述（默认「更多」；自定义标签页用「在 Mafari 中打开」） */
-    endIcon: ImageVector = MiuixIcons.Glass.More,
+    endIcon: ImageVector = MiuixIcons.Symbol.More.toImageVector(),
     endDescription: String = tr("更多"),
     /** false：地址栏不响应拖动切换标签 / 上滑 / 长按起始页（自定义标签页没有这些操作） */
     gesturesEnabled: Boolean = true,
@@ -194,7 +195,7 @@ internal fun SafariSplitBar(
             if (!editing) {
                 CollapseSlot(progress = morph, gap = SafariGap, gapAtStart = false) {
                     SafariCircleButton(
-                        icon = MiuixIcons.Glass.Back,
+                        icon = MiuixIcons.Symbol.Back.toImageVector(),
                         description = tr("后退"),
                         // 与默认底栏一致：是否可点只看 canGoBack——空白首页为 false；首页盖住了某个页面时为 true（点后退还原该页面）；
                         // 阅读模式中「后退」= 退出阅读模式，所以即使没有历史也可点

@@ -82,13 +82,14 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Delete
-import top.yukonga.miuix.kmp.icon.glass.Download
-import top.yukonga.miuix.kmp.icon.glass.More
-import top.yukonga.miuix.kmp.icon.glass.Refresh
-import top.yukonga.miuix.kmp.icon.glass.Search
-import dev.dsh.miuixbrowser.ui.icons.Settings
+import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /** Gecko 内核的「拓展」页：共用的 [ExtensionsManagerScreen] + [GeckoExtBackend]（WebExtensionController） */
 @Composable
@@ -254,7 +255,7 @@ fun ExtensionsManagerScreen(
                                 modifier = Modifier.padding(end = 8.dp),
                             ) {
                                 Icon(
-                                    imageVector = MiuixIcons.Glass.Search,
+                                    imageVector = MiuixIcons.Symbol.Search.toImageVector(),
                                     contentDescription = tr("搜索"),
                                     modifier = Modifier.size(22.dp),
                                     tint = if (storeSearch.open) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
@@ -269,7 +270,7 @@ fun ExtensionsManagerScreen(
                                     .onGloballyPositioned { moreAnchor = it.boundsInRoot() },
                             ) {
                                 Icon(
-                                    imageVector = MiuixIcons.Glass.More,
+                                    imageVector = MiuixIcons.Symbol.More.toImageVector(),
                                     contentDescription = tr("更多"),
                                     modifier = Modifier.size(22.dp),
                                     tint = MiuixTheme.colorScheme.onSurface,
@@ -471,7 +472,7 @@ fun ExtensionsManagerScreen(
                         showMore = false
                         showImport = true
                     },
-                    icon = MiuixIcons.Glass.Download,
+                    icon = MiuixIcons.Symbol.Download.toImageVector(),
                 )
                 GlassPopupItem(
                     text = if (updatingAll) tr("更新中…") else tr("全部更新"),
@@ -494,7 +495,7 @@ fun ExtensionsManagerScreen(
                             updatingAll = false
                         }
                     },
-                    icon = MiuixIcons.Glass.Refresh,
+                    icon = MiuixIcons.Symbol.Refresh.toImageVector(),
                 )
             }
 
@@ -519,7 +520,7 @@ fun ExtensionsManagerScreen(
                         detailId = menuItem?.id
                         menuItem = null
                     },
-                    icon = MiuixIcons.Glass.Settings,
+                    icon = MiuixIcons.Symbol.Settings.toImageVector(),
                 )
                 GlassPopupItem(
                     text = tr("删除"),
@@ -527,7 +528,7 @@ fun ExtensionsManagerScreen(
                         uninstalling = menuItem
                         menuItem = null
                     },
-                    icon = MiuixIcons.Glass.Delete,
+                    icon = MiuixIcons.Symbol.Delete.toImageVector(),
                 )
             }
 
@@ -656,7 +657,7 @@ private fun InstalledCard(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Glass.More,
+                    imageVector = MiuixIcons.Symbol.More.toImageVector(),
                     contentDescription = tr("更多"),
                     modifier = Modifier.size(22.dp),
                     tint = MiuixTheme.colorScheme.onSurface,

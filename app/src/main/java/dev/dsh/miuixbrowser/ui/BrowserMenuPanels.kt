@@ -201,20 +201,19 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Home
-import top.yukonga.miuix.kmp.icon.basic.Check
-import dev.dsh.miuixbrowser.ui.icons.Settings
-import top.yukonga.miuix.kmp.icon.glass.Search
-import top.yukonga.miuix.kmp.icon.glass.Refresh
-import top.yukonga.miuix.kmp.icon.glass.Phone
-import top.yukonga.miuix.kmp.icon.glass.More
-import top.yukonga.miuix.kmp.icon.glass.Info
-import top.yukonga.miuix.kmp.icon.glass.HorizontalSplit
-import top.yukonga.miuix.kmp.icon.glass.Hide
-import top.yukonga.miuix.kmp.icon.glass.Delete
-import top.yukonga.miuix.kmp.icon.glass.Close
-import top.yukonga.miuix.kmp.icon.glass.Back
-import top.yukonga.miuix.kmp.icon.glass.Add
+import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.Ok
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Phone
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.HorizontalSplit
+import top.yukonga.miuix.kmp.icon.symbol.Hide
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
@@ -239,6 +238,7 @@ import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /**
  * 更多面板：图标 + 文字宫格。长按任一图标进入编辑：面板自动拉长（装不下时菜单自动下滚），底部出现高光分割线，
@@ -850,7 +850,7 @@ internal fun TabCard(
                 )
                 IconButton(onClick = onClose, minWidth = 28.dp, minHeight = 28.dp) {
                     Icon(
-                        imageVector = MiuixIcons.Glass.Close,
+                        imageVector = MiuixIcons.Symbol.Close1.toImageVector(),
                         contentDescription = tr("关闭"),
                         modifier = Modifier.size(14.dp),
                     )
@@ -903,7 +903,7 @@ internal fun TabAddButton(
         enabled = canAdd,
     ) {
         Icon(
-            imageVector = MiuixIcons.Glass.Add,
+            imageVector = MiuixIcons.Symbol.Add.toImageVector(),
             contentDescription = tr("新建标签页"),
             tint = MiuixTheme.colorScheme.primary,
             modifier = Modifier.size(22.dp),

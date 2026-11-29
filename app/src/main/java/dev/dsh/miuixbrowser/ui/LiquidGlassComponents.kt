@@ -1,6 +1,5 @@
 package dev.dsh.miuixbrowser.ui
 
-import top.yukonga.miuix.kmp.window.WindowCascadingListPopup
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import dev.dsh.miuixbrowser.i18n.tr
 
@@ -21,7 +20,7 @@ import androidx.compose.ui.text.TextStyle
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.ChevronBackward
+import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -93,6 +92,8 @@ import top.yukonga.miuix.kmp.glass.GlassDialogDefaults
 import top.yukonga.miuix.kmp.glass.GlassDropdownDefaults
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.glass.GlassPopup
+import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
+import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
 import top.yukonga.miuix.kmp.glass.rememberGlassDragDeform
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import top.yukonga.miuix.kmp.material.GlassShape
@@ -100,6 +101,7 @@ import top.yukonga.miuix.kmp.glass.GlassPopupSizing
 import top.yukonga.miuix.kmp.glass.GlassPopupVisuals
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /* ======================================================================
  * 液态玻璃（Kyant0/AndroidLiquidGlass）应用范围
@@ -251,8 +253,8 @@ object LiquidGlassMaterial : AppMaterial {
             onDismissFinished = onDismissFinished,
             // 取消 sheet 内边距：左右留白由 AppBottomSheet 加在内容上
             insideMargin = DpSize.Zero,
-            // 沉浸：内容铺满整个 sheet，拖动条 / 标题浮在上面（见上游补丁 0009）
-            immersive = true,
+            // 上游渐进模糊头部：内容铺满整个 sheet，拖动条 / 标题浮在上面
+            progressiveBlur = true,
             surface = {
                 val shape = if (isOverscroll) {
                     RectangleShape
@@ -283,7 +285,7 @@ object LiquidGlassMaterial : AppMaterial {
                     },
                 )
             },
-            content = content,
+            content = { _ -> content() },
         )
     }
 
@@ -336,23 +338,32 @@ object LiquidGlassMaterial : AppMaterial {
     }
 
     @Composable
-    override fun CascadingMenuHost(
-        show: Boolean, entries: List<DropdownEntry>, onDismissRequest: () -> Unit, backdrop: Backdrop?,
-        modifier: Modifier, onDismissFinished: (() -> Unit)?, maxHeight: Dp?, minWidth: Dp,
+    override fun BoxScope.CascadingMenuHost(
+        show: Boolean, entries: List<DropdownEntry>, onDismissRequest: () -> Unit,
+        anchor: GlassPopupAnchor, anchorContent: @Composable () -> Unit, backdrop: Backdrop?,
+        modifier: Modifier, maxHeight: Dp?, minWidth: Dp,
         collapseOnSelection: Boolean, preBlurred: Boolean,
+        horizontalAlignment: Alignment.Horizontal,
     ) {
         val liquid = activeLiquidBackdrop(backdrop)
-        WindowCascadingListPopup(
+        GlassIconDropdownMenu(
             show = show,
-            entries = entries,
             onDismissRequest = onDismissRequest,
-            // 取不到液态取样层时 surface = null，退回 miuix 默认的实色面板
-            surface = liquid?.let { liquidCascadeSurface(it) },
-            popupModifier = modifier,
-            onDismissFinished = onDismissFinished,
-            maxHeight = maxHeight,
-            minWidth = minWidth,
+            anchor = anchor,
+            anchorContent = anchorContent,
+            entries = entries,
+            // 面板由下面的液态 surface 自己采样；miuix 的 backdrop 只用于默认玻璃面板，这里传 null
+            backdrop = null,
+            modifier = modifier,
+            sizing = GlassPopupSizing(
+                minWidth = minWidth,
+                maxHeight = maxHeight ?: GlassPopupDefaults.MaxHeight,
+            ),
+            horizontalAlignment = horizontalAlignment,
+            visuals = appPopupVisuals(sampling = false),
             collapseOnSelection = collapseOnSelection,
+            // 取不到液态取样层时 surface = null，退回 miuix 默认的实色面板
+            surface = liquid?.let { liquidCascadeSurfaceBox(it) },
         )
     }
 
@@ -549,7 +560,7 @@ object LiquidGlassMaterial : AppMaterial {
             surfaceVisible = surfaceVisible,
         ) {
             Icon(
-                imageVector = MiuixIcons.Glass.ChevronBackward,
+                imageVector = MiuixIcons.Symbol.ChevronBackward.toImageVector(),
                 contentDescription = tr("返回"),
                 modifier = Modifier.size(24.dp),
                 tint = MiuixTheme.colorScheme.onSurface,
@@ -587,6 +598,15 @@ object LiquidGlassMaterial : AppMaterial {
 /** 级联菜单的液态玻璃面板：与下拉 / 弹出菜单同一个 [liquidPanel]，按弹层给的轮廓（含子菜单的圆角）绘制。 */
 private fun liquidCascadeSurface(liquid: LiquidBackdrop): @Composable (Shape) -> Modifier = { shape ->
     Modifier.liquidPanel(backdrop = liquid, shape = shape)
+}
+
+/** 新版级联菜单的自定义面板：面板已按轮廓裁剪，这里只负责填满并采样液态层。 */
+private fun liquidCascadeSurfaceBox(liquid: LiquidBackdrop): @Composable BoxScope.(GlassShape) -> Unit = { shape ->
+    Box(
+        Modifier
+            .matchParentSize()
+            .liquidPanel(backdrop = liquid, shape = shape),
+    )
 }
 
 private fun liquidPopupSurface(liquid: LiquidBackdrop): @Composable BoxScope.(GlassShape) -> Unit = { _ ->

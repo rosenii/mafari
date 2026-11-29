@@ -32,8 +32,9 @@ import androidx.compose.foundation.shape.CircleShape
 import dev.dsh.miuixbrowser.i18n.tr
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Search
+import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /**
  * 地址栏搜索建议（输入时自动补全）：输入内容匹配到书签或历史的网址时，把网址剩余部分补在光标后并选中，
@@ -112,7 +113,7 @@ internal fun AddressSuggestButton() {
     ) {
         val iconSize = with(LocalDensity.current) { 15.sp.toDp() }
         Icon(
-            imageVector = MiuixIcons.Glass.Search,
+            imageVector = MiuixIcons.Symbol.Search.toImageVector(),
             contentDescription = tr("搜索建议"),
             tint = tint,
             modifier = Modifier.size(iconSize),

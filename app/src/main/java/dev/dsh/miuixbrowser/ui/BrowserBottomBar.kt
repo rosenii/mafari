@@ -10,7 +10,7 @@ import dev.dsh.miuixbrowser.download.DownloadState
 import dev.dsh.miuixbrowser.download.Downloader
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.snapshotFlow
-import top.yukonga.miuix.kmp.icon.glass.Download
+import top.yukonga.miuix.kmp.icon.symbol.Download
 
 import android.app.Activity
 import android.os.Build
@@ -202,20 +202,19 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Home
-import top.yukonga.miuix.kmp.icon.basic.Check
-import dev.dsh.miuixbrowser.ui.icons.Settings
-import top.yukonga.miuix.kmp.icon.glass.Search
-import top.yukonga.miuix.kmp.icon.glass.Translate
-import top.yukonga.miuix.kmp.icon.glass.Phone
-import top.yukonga.miuix.kmp.icon.glass.More
-import top.yukonga.miuix.kmp.icon.glass.Info
-import top.yukonga.miuix.kmp.icon.glass.HorizontalSplit
-import top.yukonga.miuix.kmp.icon.glass.Hide
-import top.yukonga.miuix.kmp.icon.glass.Delete
-import top.yukonga.miuix.kmp.icon.glass.Close
-import top.yukonga.miuix.kmp.icon.glass.Back
-import top.yukonga.miuix.kmp.icon.glass.Add
+import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.Ok
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.Translate
+import top.yukonga.miuix.kmp.icon.symbol.Phone
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.HorizontalSplit
+import top.yukonga.miuix.kmp.icon.symbol.Hide
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
@@ -240,6 +239,7 @@ import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /** MIUIX Glass 底板：主页用 glassPanel 真玻璃；无采样/关模糊时回退到渐变底板。 */
 @Composable
@@ -483,10 +483,10 @@ internal fun BottomBar(
         ) {
             CollapsibleBarSlot(progress = expand, alignEnd = false) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    PressIcon(icon = MiuixIcons.Glass.Back, description = tr("后退"), enabled = canGoBack, buttonSize = metrics.buttonSize, onClick = onBack)
+                    PressIcon(icon = MiuixIcons.Symbol.Back.toImageVector(), description = tr("后退"), enabled = canGoBack, buttonSize = metrics.buttonSize, onClick = onBack)
                     if (canGoForward) {
                         PressIcon(
-                            icon = MiuixIcons.Glass.Back,
+                            icon = MiuixIcons.Symbol.Back.toImageVector(),
                             description = tr("前进"),
                             enabled = true,
                             flip = true,
@@ -495,7 +495,7 @@ internal fun BottomBar(
                         )
                     } else {
                         PressIcon(
-                            icon = MiuixIcons.Home,
+                            icon = MiuixIcons.Symbol.HomeScreen.toImageVector(),
                             description = tr("主页"),
                             enabled = true,
                             buttonSize = metrics.buttonSize,
@@ -647,7 +647,7 @@ internal fun BottomBar(
             CollapsibleBarSlot(progress = expand, alignEnd = true) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TabIcon(count = tabCount, buttonSize = metrics.buttonSize, onClick = onTabs, onLongClick = onNewTab)
-                    PressIcon(icon = MiuixIcons.Glass.More, description = tr("更多"), buttonSize = metrics.buttonSize, onClick = onMore)
+                    PressIcon(icon = MiuixIcons.Symbol.More.toImageVector(), description = tr("更多"), buttonSize = metrics.buttonSize, onClick = onMore)
                 }
             }
         }
@@ -1142,7 +1142,7 @@ internal fun AddressDownloadButton(state: AddressDownloadState, onClick: () -> U
         }
         val iconSize = with(LocalDensity.current) { 13.sp.toDp() }
         Icon(
-            imageVector = MiuixIcons.Glass.Download,
+            imageVector = MiuixIcons.Symbol.Download.toImageVector(),
             contentDescription = tr("下载"),
             // 只有暂停（没有进行中的任务）时图标变灰
             tint = if (!running && state.paused) gray else primary,
@@ -1268,7 +1268,7 @@ internal fun AddressTranslateButton(original: Boolean, onClick: () -> Unit) {
     ) {
         val iconSize = with(LocalDensity.current) { 15.sp.toDp() }
         Icon(
-            imageVector = MiuixIcons.Glass.Translate,
+            imageVector = MiuixIcons.Symbol.Translate.toImageVector(),
             contentDescription = if (original) tr("显示译文") else tr("显示原文"),
             tint = tint,
             modifier = Modifier.size(iconSize),

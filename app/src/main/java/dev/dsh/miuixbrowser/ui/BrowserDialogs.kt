@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.sp
 import dev.dsh.miuixbrowser.data.UA_PRESETS
 import dev.dsh.miuixbrowser.data.rememberFirstIcon
 import dev.dsh.miuixbrowser.i18n.tr
-import dev.dsh.miuixbrowser.ui.icons.Settings
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
@@ -40,12 +39,14 @@ import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.Check
-import top.yukonga.miuix.kmp.icon.glass.HorizontalSplit
-import top.yukonga.miuix.kmp.icon.glass.Info
-import top.yukonga.miuix.kmp.icon.glass.Phone
+import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.icon.symbol.Ok
+import top.yukonga.miuix.kmp.icon.symbol.HorizontalSplit
+import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.Phone
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /* 浏览器页内弹窗（从 BrowserScreen 拆出）：UA 选择、页内查找 */
 
@@ -69,11 +70,11 @@ internal fun UaDialog(
         Column(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
             UA_PRESETS.forEach { preset ->
                 val presetIcon = when (preset.name) {
-                    tr("跟随系统") -> MiuixIcons.Glass.Settings
-                    "Android Chrome" -> MiuixIcons.Glass.Phone
-                    tr("桌面 Chrome") -> MiuixIcons.Glass.HorizontalSplit
-                    "iPhone Safari" -> MiuixIcons.Glass.Phone
-                    else -> MiuixIcons.Glass.Info
+                    tr("跟随系统") -> MiuixIcons.Symbol.Settings.toImageVector()
+                    "Android Chrome" -> MiuixIcons.Symbol.Phone.toImageVector()
+                    tr("桌面 Chrome") -> MiuixIcons.Symbol.HorizontalSplit.toImageVector()
+                    "iPhone Safari" -> MiuixIcons.Symbol.Phone.toImageVector()
+                    else -> MiuixIcons.Symbol.Info.toImageVector()
                 }
                 Row(
                     modifier = Modifier
@@ -113,7 +114,7 @@ internal fun UaDialog(
                     if (preset.value == initial) {
                         Spacer(Modifier.width(8.dp))
                         Icon(
-                            imageVector = MiuixIcons.Basic.Check,
+                            imageVector = MiuixIcons.Symbol.Ok.toImageVector(),
                             contentDescription = tr("已选中"),
                             tint = MiuixTheme.colorScheme.primary,
                             modifier = Modifier.size(22.dp),

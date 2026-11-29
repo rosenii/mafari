@@ -26,7 +26,7 @@ internal class IconPath(val d: String, val fill: Boolean = false)
 /** 图标：路径数据直接取自 float-player.js 里的 SVG，[box] 是 viewBox 边长，[stroke] 是描边宽度（viewBox 单位）。 */
 internal class PlayerIcon(val box: Float, val stroke: Float, val paths: List<IconPath>)
 
-/** miuix 的 Glass 图标集里没有的几个：后退 / 快进 10 秒、画中画、退出全屏。其余图标都用 MiuixIcons.Glass。 */
+/** miuix 的 Glass 图标集里没有的几个：后退 / 快进 10 秒、画中画、退出全屏。其余图标都用 MiuixIcons.Symbol。 */
 internal object PlayerIcons {
     // 里面的「10」不在路径里，由调用方叠一层文字
     val Back10 = PlayerIcon(36f, 2.2f, listOf(IconPath("M18 6a12 12 0 1 0 8.49 3.51"), IconPath("M27 2L26.5 9.5L19 9")))

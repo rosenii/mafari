@@ -77,17 +77,17 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.More
-import top.yukonga.miuix.kmp.icon.glass.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.glass.GlassPopup
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import top.yukonga.miuix.kmp.icon.glass.File
-import top.yukonga.miuix.kmp.icon.glass.Download
-import top.yukonga.miuix.kmp.icon.glass.Delete
-import top.yukonga.miuix.kmp.icon.glass.Add
+import top.yukonga.miuix.kmp.icon.symbol.File
+import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.blur.BlurDefaults
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
@@ -103,6 +103,7 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /** 脚本页：布局与「去广告」一致 —— 顶部设置卡（自动更新）、已安装脚本；右上角菜单可导入（URL / 本地文件）、新建、全部更新。 */
 @Composable
@@ -204,7 +205,7 @@ fun ExtensionsScreen(store: ExtensionStore, settings: AppSettings, onBack: () ->
                             .onGloballyPositioned { moreAnchor = it.boundsInRoot() },
                     ) {
                         Icon(
-                            imageVector = MiuixIcons.Glass.More,
+                            imageVector = MiuixIcons.Symbol.More.toImageVector(),
                             contentDescription = tr("更多"),
                             modifier = Modifier.size(22.dp),
                             tint = MiuixTheme.colorScheme.onSurface,
@@ -340,7 +341,7 @@ fun ExtensionsScreen(store: ExtensionStore, settings: AppSettings, onBack: () ->
                     .padding(20.dp),
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Glass.Add,
+                    imageVector = MiuixIcons.Symbol.Add.toImageVector(),
                     contentDescription = tr("新建脚本"),
                     tint = Color.White,
                     modifier = Modifier.size(26.dp),
@@ -425,7 +426,7 @@ fun ExtensionsScreen(store: ExtensionStore, settings: AppSettings, onBack: () ->
                 showMore = false
                 importing = true
             },
-            icon = MiuixIcons.Glass.Download,
+            icon = MiuixIcons.Symbol.Download.toImageVector(),
         )
         GlassPopupItem(
             text = if (updatingAll) tr("更新中…") else tr("全部更新"),
@@ -443,7 +444,7 @@ fun ExtensionsScreen(store: ExtensionStore, settings: AppSettings, onBack: () ->
                     }
                 }
             },
-            icon = MiuixIcons.Glass.Refresh,
+            icon = MiuixIcons.Symbol.Refresh.toImageVector(),
         )
     }
     }
@@ -521,11 +522,11 @@ private fun ScriptCard(
             AppSwitch(checked = script.enabled, onCheckedChange = onToggle)
             if (script.sourceUrl.isNotBlank()) {
                 IconButton(onClick = onRefresh) {
-                    Icon(imageVector = MiuixIcons.Glass.Refresh, contentDescription = tr("更新"))
+                    Icon(imageVector = MiuixIcons.Symbol.Refresh.toImageVector(), contentDescription = tr("更新"))
                 }
             }
             IconButton(onClick = onDelete) {
-                Icon(imageVector = MiuixIcons.Glass.Delete, contentDescription = tr("删除"))
+                Icon(imageVector = MiuixIcons.Symbol.Delete.toImageVector(), contentDescription = tr("删除"))
             }
         }
     }
@@ -679,7 +680,7 @@ private fun ScriptIcon(url: String, baseUrl: String, fallbackHost: String) {
             )
         } else {
             Icon(
-                imageVector = MiuixIcons.Glass.File,
+                imageVector = MiuixIcons.Symbol.File.toImageVector(),
                 contentDescription = null,
                 tint = MiuixTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp),

@@ -55,14 +55,15 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Add
-import top.yukonga.miuix.kmp.icon.glass.ChevronBackward
-import top.yukonga.miuix.kmp.icon.glass.Download
-import top.yukonga.miuix.kmp.icon.glass.Refresh
-import dev.dsh.miuixbrowser.ui.icons.Settings
+import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
+import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import kotlinx.coroutines.Job
 import top.yukonga.miuix.kmp.layout.LocalBottomSheetInsets
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /** 语音引擎编辑表单的临时状态；底部保存按钮在滚动区外，也能读到这里的值。 */
 private class EngineDraft(engine: SpeechEngine?) {
@@ -229,7 +230,7 @@ internal fun SpeechSheet(
             {
                 AppSmallButton(onClick = { adding = true; editing = null }, size = SheetHeaderButtonSize, inPage = false) {
                     Icon(
-                        imageVector = MiuixIcons.Glass.Add,
+                        imageVector = MiuixIcons.Symbol.Add.toImageVector(),
                         contentDescription = tr("添加引擎"),
                         tint = MiuixTheme.colorScheme.onSurface,
                         modifier = Modifier.size(SheetHeaderIconSize),
@@ -241,7 +242,7 @@ internal fun SpeechSheet(
             {
                 AppSmallButton(onClick = { page = 1; editing = null; adding = false }, size = SheetHeaderButtonSize, inPage = false) {
                     Icon(
-                        imageVector = MiuixIcons.Glass.Settings,
+                        imageVector = MiuixIcons.Symbol.Settings.toImageVector(),
                         contentDescription = tr("语音引擎设置"),
                         tint = MiuixTheme.colorScheme.onSurface,
                         modifier = Modifier.size(SheetHeaderIconSize),
@@ -252,7 +253,7 @@ internal fun SpeechSheet(
             {
                 AppSmallButton(onClick = { importShow = true }, size = SheetHeaderButtonSize, inPage = false) {
                     Icon(
-                        imageVector = MiuixIcons.Glass.Download,
+                        imageVector = MiuixIcons.Symbol.Download.toImageVector(),
                         contentDescription = tr("导入订阅"),
                         tint = MiuixTheme.colorScheme.onSurface,
                         modifier = Modifier.size(SheetHeaderIconSize),
@@ -663,7 +664,7 @@ internal fun EngineGroupHeader(
         // 左侧：更新订阅（圆形按钮，走抽象层跟随高级材质）
         AppSmallButton(onClick = onUpdate, size = 36.dp, enabled = !updating, inPage = false) {
             Icon(
-                imageVector = MiuixIcons.Glass.Refresh,
+                imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
                 contentDescription = tr("更新订阅"),
                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.size(20.dp),
@@ -689,7 +690,7 @@ internal fun EngineGroupHeader(
         // 在 sheet 里（不在页面采样层内）：inPage = false
         AppSmallButton(onClick = onClick, size = 36.dp, inPage = false) {
             Icon(
-                imageVector = MiuixIcons.Glass.ChevronBackward,
+                imageVector = MiuixIcons.Symbol.ChevronBackward.toImageVector(),
                 contentDescription = if (open) tr("收起") else tr("展开"),
                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = angle },

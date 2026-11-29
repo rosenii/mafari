@@ -64,7 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Search
+import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.foundation.layout.BoxScope
@@ -72,6 +72,7 @@ import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.runtime.MutableState
 import top.yukonga.miuix.kmp.blur.LayerBackdrop as MiuixLayerBackdrop
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 
 /** 悬浮底栏：地址栏 + 工具栏 / 缩小后的圆形搜索钮，以及地址栏输入时的「收键盘」热区（从 BrowserScreen 拆出）。
@@ -300,7 +301,7 @@ internal fun BoxScope.BrowserFloatingBar(
                             ),
                     )
                     Icon(
-                        imageVector = MiuixIcons.Glass.Search,
+                        imageVector = MiuixIcons.Symbol.Search.toImageVector(),
                         contentDescription = tr("搜索或输入网址"),
                         tint = MiuixTheme.colorScheme.onSurface,
                         modifier = Modifier.size(22.dp),

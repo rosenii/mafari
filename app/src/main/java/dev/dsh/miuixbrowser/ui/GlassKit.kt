@@ -42,8 +42,9 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.ChevronBackward
+import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /**
  * 玻璃材质是否真正生效：用户开关打开，且设备支持 RuntimeShader（minSdk 33 基本恒为 true）。
@@ -77,7 +78,7 @@ fun GlassBackButton(onClick: () -> Unit, backdrop: Backdrop? = null) {
         material = if (GlassLook.custom()) GlassLook.barMaterial(dark) else null,
     ) {
         Icon(
-            imageVector = MiuixIcons.Glass.ChevronBackward,
+            imageVector = MiuixIcons.Symbol.ChevronBackward.toImageVector(),
             contentDescription = tr("返回"),
             modifier = Modifier.size(24.dp),
             tint = MiuixTheme.colorScheme.onSurface,

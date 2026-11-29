@@ -27,9 +27,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.text.AnnotatedString
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
-import top.yukonga.miuix.kmp.icon.extended.Home
-import dev.dsh.miuixbrowser.ui.icons.Settings
-import top.yukonga.miuix.kmp.icon.glass.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import dev.dsh.miuixbrowser.data.FavoritesStore
 import kotlinx.coroutines.CoroutineScope
 import androidx.compose.ui.platform.ClipboardManager

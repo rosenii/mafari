@@ -1,9 +1,9 @@
 # miuix 上游来源（由 tools/miuix-sync.sh 读取）
-# 已验证可用的上游提交：07d48590（main；11 个补丁全部干净应用；0004/0008/0009 已按上游新增的 SheetMotion/motion 参数重新对齐）
-# 上一已验证提交：583e8723（main；11 个补丁全部干净应用；0002 的 alignStart 已改用上游 horizontalAlignment，仅保留 surface/marqueeItems/marquee）
+# 已验证可用的上游提交：302bd32e（main；12 个补丁全部干净应用；bottom sheet 顶部渐进模糊改用上游 progressiveBlur，本地的 immersive/自定义顶部带补丁已移除）
+# 上一已验证提交：07d48590（main；11 个补丁全部干净应用）
 # 旧基线：6d2554a850b8960e2616c968263ff64beb5ffb03（10 个补丁）
 repo=https://github.com/compose-miuix-ui/miuix.git
 # 分支或 tag；跟随主线就写 main
 ref=main
 # 可选：锁定到某个提交（留空则跟随 ref 最新）。./tools/miuix-sync.sh --pin 可把当前提交写到这里
-commit=07d48590
+commit=302bd32e811edee44f91095d6d8b87d26f68294b

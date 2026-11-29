@@ -87,21 +87,22 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.ChevronBackward
-import top.yukonga.miuix.kmp.icon.glass.Close
-import top.yukonga.miuix.kmp.icon.glass.Download
-import top.yukonga.miuix.kmp.icon.glass.FullScreen
-import top.yukonga.miuix.kmp.icon.glass.Link
-import top.yukonga.miuix.kmp.icon.glass.More
-import top.yukonga.miuix.kmp.icon.glass.VolumeUp
-import top.yukonga.miuix.kmp.icon.glass.Earphones
-import top.yukonga.miuix.kmp.icon.glass.Pause
-import top.yukonga.miuix.kmp.icon.glass.Play
-import top.yukonga.miuix.kmp.icon.glass.VolumeOff
+import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.FullScreen
+import top.yukonga.miuix.kmp.icon.symbol.Link
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.VolumeUp
+import top.yukonga.miuix.kmp.icon.symbol.Earphones
+import top.yukonga.miuix.kmp.icon.symbol.Pause
+import top.yukonga.miuix.kmp.icon.symbol.Play
+import top.yukonga.miuix.kmp.icon.symbol.VolumeOff
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassEdgeStrokes
 import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /*
  * 和 float-player.js 一致的播放界面；下载 / 复制链接 / 画中画 / 后台播放开关由调用方（[NativePlayerActivity]）接入。
@@ -364,7 +365,7 @@ internal fun PlayerSurface(
                             SkipIcon(PlayerIcons.Back10, skipIcon)
                         }
                         PlayerGlassButton(playSize, backdrop, onClick = { player.toggle(); poke++ }) {
-                            GlassGlyph(if (player.isPlaying) MiuixIcons.Glass.Pause else MiuixIcons.Glass.Play, playIcon + 4.dp)
+                            GlassGlyph(if (player.isPlaying) MiuixIcons.Symbol.Pause.toImageVector() else MiuixIcons.Symbol.Play.toImageVector(), playIcon + 4.dp)
                         }
                         PlayerGlassButton(skip, backdrop, onClick = { player.seekBy(SKIP_MS); toast = Toast(tr("+10 秒")); poke++ }) {
                             SkipIcon(PlayerIcons.Fwd10, skipIcon)
@@ -405,7 +406,7 @@ internal fun PlayerSurface(
                         popup = if (popup == POP_VOLUME) POP_NONE else POP_VOLUME
                         poke++
                     }) {
-                        GlassGlyph(if (player.muted || player.volume == 0f) MiuixIcons.Glass.VolumeOff else MiuixIcons.Glass.VolumeUp, 22.dp)
+                        GlassGlyph(if (player.muted || player.volume == 0f) MiuixIcons.Symbol.VolumeOff.toImageVector() else MiuixIcons.Symbol.VolumeUp.toImageVector(), 22.dp)
                     }
 
                     // ---- 右下：倍速 / 画中画 / 全屏 ----
@@ -422,13 +423,13 @@ internal fun PlayerSurface(
                             PlayerIconView(PlayerIcons.Pip, 17.dp, Color.White)
                         }
                         PlayerGlassButton(36.dp, backdrop, onClick = { onToggleFullscreen() }) {
-                            if (fullscreen) PlayerIconView(PlayerIcons.FullscreenExit, 17.dp, Color.White) else GlassGlyph(MiuixIcons.Glass.FullScreen, 22.dp)
+                            if (fullscreen) PlayerIconView(PlayerIcons.FullscreenExit, 17.dp, Color.White) else GlassGlyph(MiuixIcons.Symbol.FullScreen.toImageVector(), 22.dp)
                         }
                     }
 
                     // ---- 左上：✕ 关闭（全屏时 ‹ 退出全屏） ----
                     PlayerGlassButton(36.dp, backdrop, modifier = Modifier.align(Alignment.TopStart), onClick = { if (fullscreen) onToggleFullscreen() else onClose() }) {
-                        GlassGlyph(if (fullscreen) MiuixIcons.Glass.ChevronBackward else MiuixIcons.Glass.Close, 22.dp)
+                        GlassGlyph(if (fullscreen) MiuixIcons.Symbol.ChevronBackward.toImageVector() else MiuixIcons.Symbol.Close1.toImageVector(), 22.dp)
                     }
 
                     // ---- 右上：（全屏时）投屏 + 更多。全屏下投屏钮独立放在「更多」左侧，菜单里不再重复 ----
@@ -443,7 +444,7 @@ internal fun PlayerSurface(
                                 popup = POP_NONE
                                 poke++
                             }) {
-                                GlassGlyph(MiuixIcons.Glass.Earphones, 22.dp)
+                                GlassGlyph(MiuixIcons.Symbol.Earphones.toImageVector(), 22.dp)
                             }
                             PlayerGlassButton(36.dp, backdrop, enabled = onCast != null, onClick = {
                                 onCast?.invoke()
@@ -459,14 +460,14 @@ internal fun PlayerSurface(
                                 popup = POP_NONE
                                 poke++
                             }) {
-                                GlassGlyph(MiuixIcons.Glass.Earphones, 22.dp)
+                                GlassGlyph(MiuixIcons.Symbol.Earphones.toImageVector(), 22.dp)
                             }
                         }
                         PlayerGlassButton(36.dp, backdrop, onClick = {
                             popup = if (popup == POP_MENU) POP_NONE else POP_MENU
                             poke++
                         }) {
-                            GlassGlyph(MiuixIcons.Glass.More, 22.dp)
+                            GlassGlyph(MiuixIcons.Symbol.More.toImageVector(), 22.dp)
                         }
                     }
 
@@ -506,7 +507,7 @@ internal fun PlayerSurface(
                                     Modifier.size(36.dp * scale).clickable { player.toggleMute(); poke++ },
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    GlassGlyph(if (silent) MiuixIcons.Glass.VolumeOff else MiuixIcons.Glass.VolumeUp, 22.dp)
+                                    GlassGlyph(if (silent) MiuixIcons.Symbol.VolumeOff.toImageVector() else MiuixIcons.Symbol.VolumeUp.toImageVector(), 22.dp)
                                 }
                                 VolumeSlider(
                                     modifier = Modifier.width(130.dp * scale),
@@ -538,12 +539,12 @@ internal fun PlayerSurface(
                             backdrop = backdrop,
                             radius = 13.dp * scale,
                         ) {
-                            MenuItem(MiuixIcons.Glass.Download, tr("下载视频"), enabled = onDownload != null, scale = scale) {
+                            MenuItem(MiuixIcons.Symbol.Download.toImageVector(), tr("下载视频"), enabled = onDownload != null, scale = scale) {
                                 onDownload?.invoke(); popup = POP_NONE
                                 toast = Toast(tr("已加入下载"))
                             }
                             Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
-                            MenuItem(MiuixIcons.Glass.Link, tr("复制视频链接"), enabled = onCopyLink != null, scale = scale) {
+                            MenuItem(MiuixIcons.Symbol.Link.toImageVector(), tr("复制视频链接"), enabled = onCopyLink != null, scale = scale) {
                                 onCopyLink?.invoke(); popup = POP_NONE
                                 toast = Toast(tr("已复制链接"))
                             }

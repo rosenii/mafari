@@ -16,51 +16,52 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import dev.dsh.miuixbrowser.ui.icons.WorldClock
-import top.yukonga.miuix.kmp.icon.glass.Translate
-import top.yukonga.miuix.kmp.icon.extended.Home
-import top.yukonga.miuix.kmp.icon.glass.Share
-import dev.dsh.miuixbrowser.ui.icons.Settings
-import top.yukonga.miuix.kmp.icon.glass.Search
-import top.yukonga.miuix.kmp.icon.glass.Refresh
-import top.yukonga.miuix.kmp.icon.glass.Link
-import top.yukonga.miuix.kmp.icon.glass.Hide
-import top.yukonga.miuix.kmp.icon.glass.GridView
-import dev.dsh.miuixbrowser.ui.icons.Favorites
-import top.yukonga.miuix.kmp.icon.glass.Download
-import top.yukonga.miuix.kmp.icon.glass.Copy
-import top.yukonga.miuix.kmp.icon.glass.Close
-import top.yukonga.miuix.kmp.icon.glass.Add
+import top.yukonga.miuix.kmp.icon.symbol.WorldClock
+import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.icon.symbol.Favorites
+import top.yukonga.miuix.kmp.icon.symbol.Translate
+import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.Share
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Link
+import top.yukonga.miuix.kmp.icon.symbol.Hide
+import top.yukonga.miuix.kmp.icon.symbol.GridView
+import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.Copy
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 enum class MenuAction(
     val id: String,
     val label: String,
     val icon: ImageVector,
 ) {
-    NewTab("new_tab", tr("新建标签"), MiuixIcons.Glass.Add),
-    Incognito("incognito", tr("无痕浏览"), MiuixIcons.Glass.Hide),
-    Desktop("desktop", tr("桌面版"), MiuixIcons.Glass.GridView),
-    Find("find", tr("页内查找"), MiuixIcons.Glass.Search),
-    Translate("translate", tr("翻译"), MiuixIcons.Glass.Translate),
-    Favorite("favorite", tr("收藏"), MiuixIcons.Glass.Favorites),
+    NewTab("new_tab", tr("新建标签"), MiuixIcons.Symbol.Add.toImageVector()),
+    Incognito("incognito", tr("无痕浏览"), MiuixIcons.Symbol.Hide.toImageVector()),
+    Desktop("desktop", tr("桌面版"), MiuixIcons.Symbol.GridView.toImageVector()),
+    Find("find", tr("页内查找"), MiuixIcons.Symbol.Search.toImageVector()),
+    Translate("translate", tr("翻译"), MiuixIcons.Symbol.Translate.toImageVector()),
+    Favorite("favorite", tr("收藏"), MiuixIcons.Symbol.Favorites.toImageVector()),
     Bookmarks("bookmarks", tr("书签"), AppIcons.Bookmark),
-    Share("share", tr("分享"), MiuixIcons.Glass.Share),
-    Refresh("refresh", tr("刷新"), MiuixIcons.Glass.Refresh),
-    CopyLink("copy", tr("复制链接"), MiuixIcons.Glass.Copy),
-    External("external", tr("外部打开"), MiuixIcons.Glass.Link),
+    Share("share", tr("分享"), MiuixIcons.Symbol.Share.toImageVector()),
+    Refresh("refresh", tr("刷新"), MiuixIcons.Symbol.Refresh.toImageVector()),
+    CopyLink("copy", tr("复制链接"), MiuixIcons.Symbol.Copy.toImageVector()),
+    External("external", tr("外部打开"), MiuixIcons.Symbol.Link.toImageVector()),
     AddToDesktop("send_to_desktop", tr("添加到桌面"), AppIcons.AddToDesktop),
-    Settings("settings", tr("设置"), MiuixIcons.Glass.Settings),
-    Home("home", tr("主页"), MiuixIcons.Home),
-    Downloads("downloads", tr("下载"), MiuixIcons.Glass.Download),
+    Settings("settings", tr("设置"), MiuixIcons.Symbol.Settings.toImageVector()),
+    Home("home", tr("主页"), MiuixIcons.Symbol.HomeScreen.toImageVector()),
+    Downloads("downloads", tr("下载"), MiuixIcons.Symbol.Download.toImageVector()),
     Scan("scan", tr("扫一扫"), AppIcons.Scan),
     GeckoExtensions("gecko_extensions", tr("拓展"), AppIcons.Puzzle),
     ScriptMenu("script_menu", tr("脚本"), AppIcons.Script),
-    History("history", tr("历史"), MiuixIcons.Glass.WorldClock),
+    History("history", tr("历史"), MiuixIcons.Symbol.WorldClock.toImageVector()),
     Bookshelf("bookshelf", tr("书架"), AppIcons.Bookshelf),
 
     /** 网络请求（两个内核）：以弹窗列出本页发出的请求域名，一键屏蔽 / 放行 */
     Requests("requests", tr("网络请求"), AppIcons.Globe),
-    CloseTab("close", tr("关闭标签"), MiuixIcons.Glass.Close),
+    CloseTab("close", tr("关闭标签"), MiuixIcons.Symbol.Close1.toImageVector()),
 
     /** 清理缓存：效果同「设置 → 清理缓存」 */
     CleanCache("clean_cache", tr("清理缓存"), AppIcons.CleanCache),

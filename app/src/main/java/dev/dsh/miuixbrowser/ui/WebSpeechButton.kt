@@ -27,9 +27,10 @@ import dev.dsh.miuixbrowser.tts.SpeechPlayer
 import dev.dsh.miuixbrowser.tts.SpeechState
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Earphones
-import top.yukonga.miuix.kmp.icon.glass.Pause
+import top.yukonga.miuix.kmp.icon.symbol.Earphones
+import top.yukonga.miuix.kmp.icon.symbol.Pause
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /**
  * 网页听书按钮：右下角圆形玻璃按钮，点开是共用的听书面板。
@@ -69,7 +70,7 @@ internal fun WebSpeechButton(
         // 朗读中显示「||」，其余时候是耳机
         val speaking = speech.state == SpeechState.SPEAKING || speech.state == SpeechState.PREPARING
         Icon(
-            imageVector = if (speaking) MiuixIcons.Glass.Pause else MiuixIcons.Glass.Earphones,
+            imageVector = if (speaking) MiuixIcons.Symbol.Pause.toImageVector() else MiuixIcons.Symbol.Earphones.toImageVector(),
             contentDescription = tr("朗读网页"),
             modifier = Modifier.size(24.dp),
             tint = MiuixTheme.colorScheme.onSurface,

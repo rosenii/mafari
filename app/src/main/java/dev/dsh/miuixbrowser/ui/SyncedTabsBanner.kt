@@ -35,9 +35,10 @@ import top.yukonga.miuix.kmp.material.GlassEdgeStrokes
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Back
+import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /** 展开后最多直接列出多少个，其余提示去 Firefox 账户同步中心查看。 */
 internal const val SYNCED_TABS_PREVIEW_LIMIT = 10
@@ -125,7 +126,7 @@ internal fun SyncedTabsBanner(
                 modifier = Modifier.weight(1f),
             )
             Icon(
-                imageVector = MiuixIcons.Glass.Back,
+                imageVector = MiuixIcons.Symbol.Back.toImageVector(),
                 contentDescription = if (expanded) tr("收起") else tr("展开"),
                 modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = rotation },
                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,

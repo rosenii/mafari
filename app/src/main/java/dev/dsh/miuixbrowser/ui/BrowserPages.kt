@@ -20,7 +20,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import dev.dsh.miuixbrowser.appContainer
 
-import dev.dsh.miuixbrowser.ui.icons.Settings
 import dev.dsh.miuixbrowser.download.DownloadsScreen
 import dev.dsh.miuixbrowser.data.FavoritesStore
 import dev.dsh.miuixbrowser.data.HistoryStore

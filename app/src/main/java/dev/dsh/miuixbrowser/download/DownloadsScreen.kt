@@ -56,8 +56,8 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.state.ToggleableState
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Checkbox
-import top.yukonga.miuix.kmp.icon.glass.Delete
-import top.yukonga.miuix.kmp.icon.glass.ChevronBackward
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import dev.dsh.miuixbrowser.ui.AppSmallButton
 import java.util.Calendar
 import androidx.compose.runtime.remember
@@ -97,10 +97,10 @@ import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Refresh
-import top.yukonga.miuix.kmp.icon.glass.Play
-import top.yukonga.miuix.kmp.icon.glass.Pause
-import top.yukonga.miuix.kmp.icon.glass.Close
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Play
+import top.yukonga.miuix.kmp.icon.symbol.Pause
+import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
@@ -117,6 +117,7 @@ import dev.dsh.miuixbrowser.ui.LocalLiquidBackdrop
 import dev.dsh.miuixbrowser.ui.PageGlassTopBar
 import dev.dsh.miuixbrowser.ui.rememberGlassActive
 import dev.dsh.miuixbrowser.ui.rememberTopBarScrolled
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 private enum class FileKind(val iconRes: Int, val accent: Color) {
     IMAGE(R.drawable.ic_file_image, Color(0xFF26A69A)),
@@ -466,21 +467,21 @@ fun DownloadsScreen(
                                             minWidth = actionBtn,
                                             minHeight = actionBtn,
                                         ) {
-                                            Icon(imageVector = MiuixIcons.Glass.Pause, contentDescription = tr("暂停"), modifier = actionIcon)
+                                            Icon(imageVector = MiuixIcons.Symbol.Pause.toImageVector(), contentDescription = tr("暂停"), modifier = actionIcon)
                                         }
                                         DownloadState.PAUSED -> IconButton(
                                             onClick = { Downloader.resume(context, task.id) },
                                             minWidth = actionBtn,
                                             minHeight = actionBtn,
                                         ) {
-                                            Icon(imageVector = MiuixIcons.Glass.Play, contentDescription = tr("继续"), modifier = actionIcon)
+                                            Icon(imageVector = MiuixIcons.Symbol.Play.toImageVector(), contentDescription = tr("继续"), modifier = actionIcon)
                                         }
                                         DownloadState.FAILED -> IconButton(
                                             onClick = { Downloader.retry(context, task.id) },
                                             minWidth = actionBtn,
                                             minHeight = actionBtn,
                                         ) {
-                                            Icon(imageVector = MiuixIcons.Glass.Refresh, contentDescription = tr("重试"), modifier = actionIcon)
+                                            Icon(imageVector = MiuixIcons.Symbol.Refresh.toImageVector(), contentDescription = tr("重试"), modifier = actionIcon)
                                         }
                                         DownloadState.DONE -> Unit
                                     }
@@ -489,7 +490,7 @@ fun DownloadsScreen(
                                         minWidth = actionBtn,
                                         minHeight = actionBtn,
                                     ) {
-                                        Icon(imageVector = MiuixIcons.Glass.Close, contentDescription = tr("删除"), modifier = actionIcon)
+                                        Icon(imageVector = MiuixIcons.Symbol.Close1.toImageVector(), contentDescription = tr("删除"), modifier = actionIcon)
                                     }
                                 }
                                 if (task.state == DownloadState.RUNNING || task.state == DownloadState.PAUSED) {
@@ -738,7 +739,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.moreDownloadsItem(
                 }
                 AppSmallButton(onClick = onToggle, size = 36.dp, inPage = true) {
                     Icon(
-                        imageVector = MiuixIcons.Glass.ChevronBackward,
+                        imageVector = MiuixIcons.Symbol.ChevronBackward.toImageVector(),
                         contentDescription = if (open) tr("收起") else tr("展开"),
                         tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = angle },

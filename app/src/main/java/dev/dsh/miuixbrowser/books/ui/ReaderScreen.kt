@@ -113,13 +113,13 @@ import dev.dsh.miuixbrowser.tts.SpeechEngineStore
 import dev.dsh.miuixbrowser.tts.SpeechPlayer
 import dev.dsh.miuixbrowser.tts.SpeechState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Earphones
-import top.yukonga.miuix.kmp.icon.glass.More
-import top.yukonga.miuix.kmp.icon.glass.Pause
-import top.yukonga.miuix.kmp.icon.glass.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.icon.symbol.Earphones
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Pause
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import dev.dsh.miuixbrowser.ui.AppGlassPopup
-import dev.dsh.miuixbrowser.ui.icons.Settings
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -133,7 +133,7 @@ import dev.dsh.miuixbrowser.books.data.BookContent
 import dev.dsh.miuixbrowser.books.data.BookShelf
 import dev.dsh.miuixbrowser.books.data.Chapter
 import dev.dsh.miuixbrowser.books.data.RemoteBooks
-import top.yukonga.miuix.kmp.icon.glass.Blocklist
+import top.yukonga.miuix.kmp.icon.symbol.Blocklist
 import dev.dsh.miuixbrowser.data.READER_FONT_MAX
 import dev.dsh.miuixbrowser.data.READER_FONT_MIN
 import dev.dsh.miuixbrowser.data.READER_LINE_MAX
@@ -159,6 +159,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /* ------------------------------ 状态 ------------------------------ */
 
@@ -543,7 +544,7 @@ private fun ReaderBody(
                             modifier = Modifier.onGloballyPositioned { menuAnchor = it.boundsInRoot() },
                         ) {
                             Icon(
-                                imageVector = MiuixIcons.Glass.More,
+                                imageVector = MiuixIcons.Symbol.More.toImageVector(),
                                 contentDescription = tr("更多"),
                                 modifier = Modifier.size(22.dp),
                                 tint = MiuixTheme.colorScheme.onSurface,
@@ -576,7 +577,7 @@ private fun ReaderBody(
                     ) {
                         LiquidGlassButton(onClick = { speechPage = 0; showSpeech = true }, backdrop = liquid) {
                             Icon(
-                                imageVector = if (speaking) MiuixIcons.Glass.Pause else MiuixIcons.Glass.Earphones,
+                                imageVector = if (speaking) MiuixIcons.Symbol.Pause.toImageVector() else MiuixIcons.Symbol.Earphones.toImageVector(),
                                 contentDescription = tr("听书"),
                                 modifier = Modifier.size(22.dp),
                                 tint = MiuixTheme.colorScheme.onSurface,
@@ -636,17 +637,17 @@ private fun ReaderBody(
                 GlassPopupItem(
                     text = tr("重新拉取"),
                     onClick = { showMenu = false; onRefetch(ctl.chapter) },
-                    icon = MiuixIcons.Glass.Refresh,
+                    icon = MiuixIcons.Symbol.Refresh.toImageVector(),
                 )
                 GlassPopupItem(
                     text = tr("增强净化"),
                     onClick = { showMenu = false; onEnhance(ctl.chapter) },
-                    icon = MiuixIcons.Glass.Blocklist,
+                    icon = MiuixIcons.Symbol.Blocklist.toImageVector(),
                 )
                 GlassPopupItem(
                     text = tr("听书引擎"),
                     onClick = { showMenu = false; speechPage = 1; showSpeech = true },
-                    icon = MiuixIcons.Glass.Settings,
+                    icon = MiuixIcons.Symbol.Settings.toImageVector(),
                 )
             }
 

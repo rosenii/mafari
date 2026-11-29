@@ -122,17 +122,18 @@ import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassTabRow
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.File
-import top.yukonga.miuix.kmp.icon.glass.Download
-import top.yukonga.miuix.kmp.icon.glass.Close
-import top.yukonga.miuix.kmp.icon.glass.Delete
-import top.yukonga.miuix.kmp.icon.glass.Add
-import top.yukonga.miuix.kmp.icon.glass.Search
-import top.yukonga.miuix.kmp.icon.glass.ChevronBackward
+import top.yukonga.miuix.kmp.icon.symbol.File
+import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /** 清除历史的时间范围；millis 为 null 表示全部 */
 private enum class ClearRange(val label: String, val millis: Long?) {
@@ -245,7 +246,7 @@ fun LibraryScreen(
                         modifier = Modifier.padding(end = 8.dp),
                     ) {
                         Icon(
-                            imageVector = MiuixIcons.Glass.Search,
+                            imageVector = MiuixIcons.Symbol.Search.toImageVector(),
                             contentDescription = tr("搜索"),
                             modifier = Modifier.size(22.dp),
                             tint = MiuixTheme.colorScheme.onSurface,
@@ -340,7 +341,7 @@ fun LibraryScreen(
                         modifier = Modifier.onGloballyPositioned { menuAnchor = it.boundsInRoot() },
                     ) {
                         Icon(
-                            imageVector = MiuixIcons.Glass.Add,
+                            imageVector = MiuixIcons.Symbol.Add.toImageVector(),
                             contentDescription = tr("书签操作"),
                             tint = Color.White,
                             modifier = Modifier.size(26.dp),
@@ -360,7 +361,7 @@ fun LibraryScreen(
                             showMenu = false
                             creatingFav = true
                         },
-                        icon = MiuixIcons.Glass.Add,
+                        icon = MiuixIcons.Symbol.Add.toImageVector(),
                     )
                     GlassPopupItem(
                         text = tr("导入"),
@@ -369,7 +370,7 @@ fun LibraryScreen(
                             showMenu = false
                             importLauncher.launch(arrayOf("*/*"))
                         },
-                        icon = MiuixIcons.Glass.Download,
+                        icon = MiuixIcons.Symbol.Download.toImageVector(),
                     )
                     GlassPopupItem(
                         text = tr("导出"),
@@ -378,7 +379,7 @@ fun LibraryScreen(
                             showMenu = false
                             exportBookmarks(context, favorites.exportNetscapeHtml())
                         },
-                        icon = MiuixIcons.Glass.File,
+                        icon = MiuixIcons.Symbol.File.toImageVector(),
                     )
                 }
             }
@@ -397,7 +398,7 @@ fun LibraryScreen(
                         modifier = Modifier.onGloballyPositioned { clearAnchor = it.boundsInRoot() },
                     ) {
                         Icon(
-                            imageVector = MiuixIcons.Glass.Delete,
+                            imageVector = MiuixIcons.Symbol.Delete.toImageVector(),
                             contentDescription = tr("清空历史"),
                             tint = Color(0xFFE53935),
                             modifier = Modifier.size(26.dp),
@@ -418,7 +419,7 @@ fun LibraryScreen(
                                 clearRange = range
                                 showClearConfirm = true
                             },
-                            icon = MiuixIcons.Glass.Delete,
+                            icon = MiuixIcons.Symbol.Delete.toImageVector(),
                             contentColor = if (range == ClearRange.All) {
                                 MiuixTheme.colorScheme.error
                             } else {
@@ -1150,7 +1151,7 @@ private fun BookmarkFolderRow(
             // 与主分组标题同款：36dp 圆形小按钮 + 旋转的箭头
             AppSmallButton(onClick = onClick, size = 36.dp, inPage = true) {
                 Icon(
-                    imageVector = MiuixIcons.Glass.ChevronBackward,
+                    imageVector = MiuixIcons.Symbol.ChevronBackward.toImageVector(),
                     contentDescription = if (open) tr("收起") else tr("展开"),
                     tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = angle },
@@ -1251,7 +1252,7 @@ private fun BookmarkRow(
                 } else {
                     // 图标还在加载或抓取失败时的占位
                     Icon(
-                        imageVector = MiuixIcons.Glass.File,
+                        imageVector = MiuixIcons.Symbol.File.toImageVector(),
                         contentDescription = null,
                         tint = MiuixTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp),
@@ -1430,7 +1431,7 @@ private fun BookmarkGroupHeader(
         }
         AppSmallButton(onClick = onClick, size = 36.dp, inPage = true) {
             Icon(
-                imageVector = MiuixIcons.Glass.ChevronBackward,
+                imageVector = MiuixIcons.Symbol.ChevronBackward.toImageVector(),
                 contentDescription = if (open) tr("收起") else tr("展开"),
                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = angle },
@@ -1579,7 +1580,7 @@ private fun HistoryPage(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = MiuixIcons.Glass.Close,
+                            imageVector = MiuixIcons.Symbol.Close1.toImageVector(),
                             contentDescription = tr("删除"),
                             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.size(16.dp),
@@ -1640,7 +1641,7 @@ private fun HistorySiteIcon(url: String) {
             )
         } else {
             Icon(
-                imageVector = MiuixIcons.Glass.File,
+                imageVector = MiuixIcons.Symbol.File.toImageVector(),
                 contentDescription = null,
                 tint = MiuixTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp),
@@ -1766,7 +1767,7 @@ private fun HistoryGroupHeader(title: String, count: Int, open: Boolean, onClick
         }
         AppSmallButton(onClick = onClick, size = 36.dp, inPage = true) {
             Icon(
-                imageVector = MiuixIcons.Glass.ChevronBackward,
+                imageVector = MiuixIcons.Symbol.ChevronBackward.toImageVector(),
                 contentDescription = if (open) tr("收起") else tr("展开"),
                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = angle },
@@ -1852,7 +1853,7 @@ private fun GroupSelectRow(
         )
         Spacer(Modifier.width(6.dp))
         Icon(
-            imageVector = MiuixIcons.Glass.ChevronBackward,
+            imageVector = MiuixIcons.Symbol.ChevronBackward.toImageVector(),
             contentDescription = if (open) tr("收起") else tr("展开"),
             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = angle },

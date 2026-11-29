@@ -127,14 +127,15 @@ import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import dev.dsh.miuixbrowser.ui.AppIcons
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Download
-import top.yukonga.miuix.kmp.icon.glass.File
-import top.yukonga.miuix.kmp.icon.glass.More
-import top.yukonga.miuix.kmp.icon.glass.Search
+import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.File
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /** 封面比例（宽 : 高 = 3 : 4）。 */
 private const val COVER_RATIO = 0.75f
@@ -650,7 +651,7 @@ fun BookshelfScreen(
                                     modifier = Modifier.padding(end = 8.dp),
                                 ) {
                                     Icon(
-                                        imageVector = MiuixIcons.Glass.Search,
+                                        imageVector = MiuixIcons.Symbol.Search.toImageVector(),
                                         contentDescription = tr("搜索"),
                                         modifier = Modifier.size(22.dp),
                                         tint = MiuixTheme.colorScheme.onSurface,
@@ -680,7 +681,7 @@ fun BookshelfScreen(
                                         .onGloballyPositioned { moreAnchor = it.boundsInRoot() },
                                 ) {
                                     Icon(
-                                        imageVector = MiuixIcons.Glass.More,
+                                        imageVector = MiuixIcons.Symbol.More.toImageVector(),
                                         contentDescription = tr("更多"),
                                         modifier = Modifier.size(22.dp),
                                         tint = MiuixTheme.colorScheme.onSurface,
@@ -1585,7 +1586,7 @@ fun BookshelfScreen(
                         showMore = false
                         feedMgrShow = true
                     },
-                    icon = MiuixIcons.Glass.Download,
+                    icon = MiuixIcons.Symbol.Download.toImageVector(),
                 )
                 if (legadoSources.any { it.enabled }) {
                     GlassPopupItem(
@@ -1596,7 +1597,7 @@ fun BookshelfScreen(
                             legadoFocus = null
                             legadoShow = true
                         },
-                        icon = MiuixIcons.Glass.Search,
+                        icon = MiuixIcons.Symbol.Search.toImageVector(),
                     )
                 }
                 if (rssSources.any { it.enabled }) {
@@ -1608,7 +1609,7 @@ fun BookshelfScreen(
                             rssFocus = null
                             rssShow = true
                         },
-                        icon = MiuixIcons.Glass.Search,
+                        icon = MiuixIcons.Symbol.Search.toImageVector(),
                     )
                 }
                 GlassPopupItem(
@@ -1618,7 +1619,7 @@ fun BookshelfScreen(
                         showMore = false
                         importPicker.launch(arrayOf("text/plain", "application/epub+zip", "*/*"))
                     },
-                    icon = MiuixIcons.Glass.File,
+                    icon = MiuixIcons.Symbol.File.toImageVector(),
                 )
             }
 

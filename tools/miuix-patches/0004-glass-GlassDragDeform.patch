@@ -1,6 +1,6 @@
-From a4e49b1c3186336d6c0384f03bcbe9807ecf08d7 Mon Sep 17 00:00:00 2001
-From: Mafari <mafari@local>
-Date: Tue, 17 Nov 2026 19:43:24 +0000
+From 81a708567c6e60f187485bb8d0d93392e4dc26e3 Mon Sep 17 00:00:00 2001
+From: mafari <mafari@local>
+Date: Sun, 29 Nov 2026 07:57:03 +0800
 Subject: [PATCH] =?UTF-8?q?glass:=20=E6=8B=96=E6=8B=BD=E5=BD=A2=E5=8F=98?=
  =?UTF-8?q?=20GlassDragDeform=20=E5=8F=8A=E5=85=B6=E5=9C=A8=E5=BC=B9?=
  =?UTF-8?q?=E7=AA=97/=E5=AF=B9=E8=AF=9D=E6=A1=86/=E5=BA=95=E9=83=A8?=
@@ -14,27 +14,27 @@ Content-Transfer-Encoding: 8bit
  .../miuix/kmp/glass/GlassDialogSurface.kt     |   3 +-
  .../miuix/kmp/glass/GlassDragDeform.kt        | 126 ++++++++++++++++++
  .../miuix/kmp/glass/GlassDropdownPopup.kt     |   2 +
- .../miuix/kmp/glass/GlassPopupSurface.kt      |  17 ++-
- 5 files changed, 149 insertions(+), 3 deletions(-)
+ .../miuix/kmp/glass/GlassPopupSurface.kt      |  12 +-
+ 5 files changed, 143 insertions(+), 4 deletions(-)
  create mode 100644 miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassDragDeform.kt
 
 diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassBottomSheetSurface.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassBottomSheetSurface.kt
-index f172973..f55c5fb 100644
+index a08aeabc..58394bcd 100644
 --- a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassBottomSheetSurface.kt
 +++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassBottomSheetSurface.kt
-@@ -90,7 +90,9 @@ fun glassBottomSheetSurface(
+@@ -140,7 +140,9 @@ internal fun glassBottomSheetPanelSurface(
      val shape = remember(cornerRadius) {
          GlassShape(topStart = cornerRadius, topEnd = cornerRadius, bottomEnd = 0.dp, bottomStart = 0.dp)
      }
--    val panel = Modifier.glassPanel(
+-    Modifier.glassPanel(
 +    val deform = rememberGlassDragDeform()
 +    // The overscroll extension follows the sheet, so only the sheet body deforms.
-+    val panel = (if (isOverscroll) Modifier else deform.layer).glassPanel(
++    (if (isOverscroll) Modifier else deform.layer).glassPanel(
          backdrop = effectiveBackdrop,
          shape = shape,
          material = material,
 diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassDialogSurface.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassDialogSurface.kt
-index 75dc696..03e50ab 100644
+index 75dc696a..03e50ab6 100644
 --- a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassDialogSurface.kt
 +++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassDialogSurface.kt
 @@ -77,7 +77,8 @@ fun glassDialogSurface(
@@ -49,7 +49,7 @@ index 75dc696..03e50ab 100644
          material = material,
 diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassDragDeform.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassDragDeform.kt
 new file mode 100644
-index 0000000..a953b53
+index 00000000..a953b531
 --- /dev/null
 +++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassDragDeform.kt
 @@ -0,0 +1,126 @@
@@ -180,7 +180,7 @@ index 0000000..a953b53
 +    return remember(scope) { GlassDragDeform(scope) }
 +}
 diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassDropdownPopup.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassDropdownPopup.kt
-index 3fca00a..56a66ae 100644
+index f11fda83..ccf60e86 100644
 --- a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassDropdownPopup.kt
 +++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassDropdownPopup.kt
 @@ -201,6 +201,8 @@ internal fun BoxScope.GlassDropdownPopupContent(
@@ -193,10 +193,10 @@ index 3fca00a..56a66ae 100644
      )
  }
 diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassPopupSurface.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassPopupSurface.kt
-index 86e4eb2..db3f4a5 100644
+index 6fb93925..4baf90e3 100644
 --- a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassPopupSurface.kt
 +++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassPopupSurface.kt
-@@ -201,6 +201,8 @@ internal fun rememberGlassWindowBounds(): IntRect {
+@@ -179,6 +179,8 @@ internal fun placeGlassPopup(
   * @param onMeasured Called with the final panel size on each measurement.
   * @param interactive Whether the panel's rows can receive input and accessibility actions.
   * @param scrollable Whether rows scroll within the safe-area-constrained viewport.
@@ -205,7 +205,7 @@ index 86e4eb2..db3f4a5 100644
   * @param content The rows.
   */
  // The full-page dismiss layer and positioned panel must be siblings in the popup host.
-@@ -222,6 +224,7 @@ internal fun GlassPopupSurface(
+@@ -201,6 +203,7 @@ internal fun GlassPopupSurface(
      onMeasured: ((Size) -> Unit)? = null,
      interactive: Boolean = true,
      scrollable: Boolean = false,
@@ -213,7 +213,7 @@ index 86e4eb2..db3f4a5 100644
      content: @Composable ColumnScope.() -> Unit,
  ) {
      val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
-@@ -262,6 +265,7 @@ internal fun GlassPopupSurface(
+@@ -240,6 +243,7 @@ internal fun GlassPopupSurface(
          with(density) { popupShadowOutsets(visuals.shadow) }
      }
      val measured = remember { MeasuredPanel() }
@@ -221,7 +221,7 @@ index 86e4eb2..db3f4a5 100644
      // Intrinsic traversals depend only on content, constraints and child count, not on the
      // animated bounds that re-measure the panel each frame.
      val intrinsics = remember { PopupIntrinsicCache() }
-@@ -284,6 +288,7 @@ internal fun GlassPopupSurface(
+@@ -262,6 +266,7 @@ internal fun GlassPopupSurface(
                      )
                  }
              }
@@ -229,7 +229,7 @@ index 86e4eb2..db3f4a5 100644
              .graphicsLayer {
                  panelLayer()
                  // Include shadow pixels in the offscreen buffer used when alpha is below one.
-@@ -319,9 +324,19 @@ internal fun GlassPopupSurface(
+@@ -297,11 +302,14 @@ internal fun GlassPopupSurface(
                      GlassPopupBackground(backdrop, shape, visuals)
                  }
              }
@@ -239,14 +239,18 @@ index 86e4eb2..db3f4a5 100644
 +            val scrollState = rememberScrollState()
              GlassPopupColumn(
                  modifier = Modifier
--                    .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-+                    .then(
-+                        if (scrollable) {
-+                            Modifier.verticalScroll(scrollState, enabled = scrollState.maxValue > 0)
-+                        } else {
-+                            Modifier
-+                        },
-+                    )
-                     .padding(contentPadding),
-                 content = content,
-             )
+                     .then(
+                         if (scrollable) {
+-                            val scrollState = rememberScrollState()
+                             Modifier
+                                 .verticalScrollBar(
+                                     state = scrollState,
+@@ -309,7 +317,7 @@ internal fun GlassPopupSurface(
+                                     isFadeEnabled = false,
+                                     interactive = false,
+                                 )
+-                                .verticalScroll(scrollState)
++                                .verticalScroll(scrollState, enabled = scrollState.maxValue > 0)
+                         } else {
+                             Modifier
+                         },

@@ -45,10 +45,11 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Close
-import top.yukonga.miuix.kmp.icon.glass.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.layout.LocalBottomSheetInsets
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /**
  * 标签页 sheet（从 BrowserScreen 拆出）：自动定位、头部、列表三块。
@@ -144,7 +145,7 @@ internal fun TabsSheetHeader(
             enabled = pageCount > 0,
         ) {
             Icon(
-                imageVector = MiuixIcons.Glass.Delete,
+                imageVector = MiuixIcons.Symbol.Delete.toImageVector(),
                 contentDescription = tr("全部删除"),
                 modifier = Modifier.size(22.dp),
                 tint = MiuixTheme.colorScheme.onSurface,
@@ -173,8 +174,6 @@ internal fun TabsSheetBody(
     val visibleTabs = state.tabs.withIndex().filter { it.value.incognito == pageIncognito }
     val cardStyle = settings.tabsStyle == 1
     // 懒加载：只组合/绘制可见行（最多 99 个标签时不再一次性全部组合）
-    // 程序化滚动（打开时定位当前标签）不走 NestedScroll：把列表真实位置同步给顶部渐进模糊带
-    SyncSheetBandScroll(listState)
     // 其他设备的标签页：没有同步 / 没有其他设备的标签页时为空，整个框不出现
     val syncedTabs = syncedTabsFromOtherDevices()
     val hasBanner = syncedTabs.isNotEmpty()
@@ -276,7 +275,7 @@ internal fun TabsSheetBody(
                     highlight = index == state.activeIndex,
                     trailing = {
                         BarButton(
-                            icon = MiuixIcons.Glass.Close,
+                            icon = MiuixIcons.Symbol.Close1.toImageVector(),
                             description = tr("关闭"),
                             // 只剩一个标签时也能清除：清掉后按「自定义起始页」新建一个，并收起列表回到它
                             onClick = {

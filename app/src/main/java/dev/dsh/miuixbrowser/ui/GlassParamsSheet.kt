@@ -50,8 +50,9 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.Check
+import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /** 设置里「自定义材质参数」一行的副标题：当前模板名，或「自定义」。 */
 fun glassParamsSummary(settings: AppSettings): String =
@@ -241,7 +242,7 @@ private fun PresetRow(title: String, summary: String, selected: Boolean, onClick
         }
         if (selected) {
             Icon(
-                imageVector = MiuixIcons.Basic.Check,
+                imageVector = MiuixIcons.Symbol.Ok.toImageVector(),
                 contentDescription = null,
                 tint = MiuixTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp),

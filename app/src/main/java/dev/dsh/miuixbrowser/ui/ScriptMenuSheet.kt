@@ -59,9 +59,10 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.File
+import top.yukonga.miuix.kmp.icon.symbol.File
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /** 当前页面正在运行的一个脚本（id 与脚本注册的菜单命令 id 前缀对应） */
 data class RunningScript(
@@ -295,7 +296,7 @@ private fun ScriptSheetIcon(url: String, baseUrl: String, fallbackHost: String) 
             )
         } else {
             Icon(
-                imageVector = MiuixIcons.Glass.File,
+                imageVector = MiuixIcons.Symbol.File.toImageVector(),
                 contentDescription = null,
                 tint = MiuixTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp),

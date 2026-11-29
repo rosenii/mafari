@@ -1,4 +1,4 @@
-From 2fdf608426fa08a48d0ff1cb257b04a51fae806c Mon Sep 17 00:00:00 2001
+From 072446c7597e5a7acb93d5634c014b9ad4990e7b Mon Sep 17 00:00:00 2001
 From: Mafari <mafari@local>
 Date: Sun, 22 Nov 2026 20:50:43 +0000
 Subject: [PATCH] =?UTF-8?q?glass:=20=E5=BC=B9=E7=AA=97=20surface/alignStar?=
@@ -15,7 +15,7 @@ Content-Transfer-Encoding: 8bit
  3 files changed, 66 insertions(+), 8 deletions(-)
 
 diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassDropdownPopup.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassDropdownPopup.kt
-index 8b399cb..3fca00a 100644
+index 64074e0c..f11fda83 100644
 --- a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassDropdownPopup.kt
 +++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassDropdownPopup.kt
 @@ -26,6 +26,7 @@ import androidx.compose.ui.unit.Dp
@@ -43,7 +43,7 @@ index 8b399cb..3fca00a 100644
          scrollable = true,
          content = content,
 diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassDropdownPreference.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassDropdownPreference.kt
-index 4404487..0367720 100644
+index 4404487e..03677203 100644
 --- a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassDropdownPreference.kt
 +++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassDropdownPreference.kt
 @@ -6,6 +6,7 @@ package top.yukonga.miuix.kmp.glass
@@ -95,7 +95,7 @@ index 4404487..0367720 100644
                              hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
                              setExpanded(false)
 diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassPopup.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassPopup.kt
-index 4f31eda..80c1d9e 100644
+index 21b30c54..b6c38db8 100644
 --- a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassPopup.kt
 +++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassPopup.kt
 @@ -4,6 +4,10 @@
@@ -130,7 +130,7 @@ index 4f31eda..80c1d9e 100644
  import androidx.compose.ui.platform.LocalLayoutDirection
  import androidx.compose.ui.text.font.FontWeight
  import androidx.compose.ui.text.style.TextOverflow
-@@ -216,6 +226,7 @@ fun BoxScope.GlassPopup(
+@@ -218,6 +228,7 @@ fun BoxScope.GlassPopup(
      secondary: Boolean = false,
      horizontalAlignment: Alignment.Horizontal = Alignment.End,
      contentPadding: PaddingValues = PaddingValues(vertical = GlassPopupDefaults.ContentPaddingVertical),
@@ -138,7 +138,7 @@ index 4f31eda..80c1d9e 100644
      content: @Composable ColumnScope.() -> Unit,
  ) {
      if (secondary) {
-@@ -285,6 +296,7 @@ fun BoxScope.GlassPopup(
+@@ -287,6 +298,7 @@ fun BoxScope.GlassPopup(
              alpha = fade.value
          },
          modifier = modifier,
@@ -146,7 +146,7 @@ index 4f31eda..80c1d9e 100644
          scrollable = true,
          content = content,
      )
-@@ -331,7 +343,9 @@ private fun directionFrame(
+@@ -342,7 +354,9 @@ internal fun directionFrame(
   * @param summaryColor Colour of the second line.
   * @param selectedContentColor Colour of a selected row's label and its tick.
   * @param pressedColor Pressed background color.
@@ -156,7 +156,7 @@ index 4f31eda..80c1d9e 100644
  @Composable
  fun GlassPopupItem(
      text: String,
-@@ -347,7 +361,9 @@ fun GlassPopupItem(
+@@ -358,7 +372,9 @@ fun GlassPopupItem(
      summaryColor: Color = MiuixTheme.colorScheme.onSurfaceContainerVariant,
      selectedContentColor: Color = MiuixTheme.colorScheme.primary,
      pressedColor: Color = GlassPopupDefaults.itemPressedColor(),
@@ -166,7 +166,7 @@ index 4f31eda..80c1d9e 100644
      val interactionSource = remember { MutableInteractionSource() }
      val itemShape = remember { RoundedCornerShape(GlassPopupDefaults.ItemPressRadius) }
      val itemIndication = remember(pressedColor) {
-@@ -366,6 +382,18 @@ fun GlassPopupItem(
+@@ -377,6 +393,18 @@ fun GlassPopupItem(
              .fillMaxWidth()
              .heightIn(min = GlassPopupDefaults.ItemMinHeight)
              .padding(horizontal = GlassPopupDefaults.ItemPressInset)
@@ -185,7 +185,7 @@ index 4f31eda..80c1d9e 100644
              .clip(itemShape)
              .selectable(
                  selected = selected,
-@@ -393,14 +421,33 @@ fun GlassPopupItem(
+@@ -404,14 +432,33 @@ fun GlassPopupItem(
              )
          }
          Column(modifier = Modifier.weight(1f)) {

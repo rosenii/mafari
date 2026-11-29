@@ -1,6 +1,6 @@
-From f07e43907baa73dc0efa94d13f1fe4efda7d7b93 Mon Sep 17 00:00:00 2001
-From: Mafari <mafari@local>
-Date: Tue, 17 Nov 2026 19:42:28 +0000
+From 13e34d7a40517468842ce39b2f3b8273dbcd2dc8 Mon Sep 17 00:00:00 2001
+From: mafari <mafari@local>
+Date: Sun, 29 Nov 2026 07:54:51 +0800
 Subject: [PATCH] =?UTF-8?q?build:=20miuix.full=20=E5=BC=80=E5=85=B3?=
  =?UTF-8?q?=E3=80=81=E6=97=A0=20.git=20=E5=9B=9E=E9=80=80=E3=80=81?=
  =?UTF-8?q?=E7=A7=BB=E9=99=A4=20dokka=E3=80=81baselineprofile=20=E6=8C=89?=
@@ -12,24 +12,24 @@ Content-Transfer-Encoding: 8bit
 
 ---
  build-logic/src/main/kotlin/BuildConfig.kt | 21 ++++++++++++------
- build.gradle.kts                           | 16 --------------
+ build.gradle.kts                           | 15 -------------
+ example/android/build.gradle.kts           |  3 ++-
  gradle.properties                          |  3 +++
  miuix-blur/build.gradle.kts                |  1 -
  miuix-core/build.gradle.kts                |  1 -
- miuix-glass-icons/build.gradle.kts         |  1 -
  miuix-glass/build.gradle.kts               |  1 -
- miuix-icons/build.gradle.kts               |  1 -
+ miuix-icons-symbol/build.gradle.kts        |  1 -
  miuix-material/build.gradle.kts            |  1 -
  miuix-nav/build.gradle.kts                 |  1 -
  miuix-preference/build.gradle.kts          |  1 -
  miuix-squircle/build.gradle.kts            |  1 -
- miuix-ui/build.gradle.kts                  |  4 ++--
+ miuix-ui/build.gradle.kts                  |  1 -
  miuix-window/build.gradle.kts              |  1 -
  settings.gradle.kts                        | 25 ++++++++++++----------
- 15 files changed, 34 insertions(+), 45 deletions(-)
+ 15 files changed, 34 insertions(+), 43 deletions(-)
 
 diff --git a/build-logic/src/main/kotlin/BuildConfig.kt b/build-logic/src/main/kotlin/BuildConfig.kt
-index ac20933..16ccee3 100644
+index ac20933b..16ccee32 100644
 --- a/build-logic/src/main/kotlin/BuildConfig.kt
 +++ b/build-logic/src/main/kotlin/BuildConfig.kt
 @@ -17,13 +17,22 @@ object BuildConfig {
@@ -62,10 +62,10 @@ index ac20933..16ccee3 100644
 +    }
  }
 diff --git a/build.gradle.kts b/build.gradle.kts
-index 6c0bb4b..51a11f0 100644
+index 157f206e..51a11f09 100644
 --- a/build.gradle.kts
 +++ b/build.gradle.kts
-@@ -6,25 +6,9 @@ import org.jetbrains.kotlin.gradle.targets.js.yarn.YarnPlugin
+@@ -6,24 +6,9 @@ import org.jetbrains.kotlin.gradle.targets.js.yarn.YarnPlugin
  import org.jetbrains.kotlin.gradle.targets.js.yarn.YarnRootExtension
  
  plugins {
@@ -78,8 +78,7 @@ index 6c0bb4b..51a11f0 100644
 -    dokka(project(":miuix-core"))
 -    dokka(project(":miuix-ui"))
 -    dokka(project(":miuix-preference"))
--    dokka(project(":miuix-icons"))
--    dokka(project(":miuix-glass-icons"))
+-    dokka(project(":miuix-icons-symbol"))
 -    dokka(project(":miuix-material"))
 -    dokka(project(":miuix-blur"))
 -    dokka(project(":miuix-squircle"))
@@ -91,8 +90,22 @@ index 6c0bb4b..51a11f0 100644
  plugins.withType<YarnPlugin> {
      the<YarnRootExtension>().lockFileDirectoryProperty =
          layout.projectDirectory.dir("docs/demo/kotlin-js-store").asFile
+diff --git a/example/android/build.gradle.kts b/example/android/build.gradle.kts
+index 1d01a011..4058a281 100644
+--- a/example/android/build.gradle.kts
++++ b/example/android/build.gradle.kts
+@@ -18,7 +18,8 @@ dependencies {
+     implementation(libs.androidx.activity)
+     implementation(libs.androidx.profileinstaller)
+     implementation(libs.hiddenapibypass)
+-    "baselineProfile"(projects.baselineprofile)
++    // 作为 includeBuild 使用时默认不含 baselineprofile；完整开发（-Pmiuix.full=true）才挂上
++    rootProject.findProject(":baselineprofile")?.let { "baselineProfile"(it) }
+ }
+ 
+ @Suppress("UnstableApiUsage")
 diff --git a/gradle.properties b/gradle.properties
-index 60e8d8c..27cc746 100644
+index 60e8d8c7..27cc7468 100644
 --- a/gradle.properties
 +++ b/gradle.properties
 @@ -5,6 +5,9 @@ org.gradle.configuration-cache=true
@@ -106,7 +119,7 @@ index 60e8d8c..27cc746 100644
  # Kotlin
  kotlin.code.style=official
 diff --git a/miuix-blur/build.gradle.kts b/miuix-blur/build.gradle.kts
-index 1ac617f..b5185f1 100644
+index c866522c..82ff1bdc 100644
 --- a/miuix-blur/build.gradle.kts
 +++ b/miuix-blur/build.gradle.kts
 @@ -7,7 +7,6 @@ plugins {
@@ -118,7 +131,7 @@ index 1ac617f..b5185f1 100644
      id("module.kotlin-jvm-toolchain")
      id("module.publication")
 diff --git a/miuix-core/build.gradle.kts b/miuix-core/build.gradle.kts
-index daaee53..fc671df 100644
+index daaee53c..fc671dfa 100644
 --- a/miuix-core/build.gradle.kts
 +++ b/miuix-core/build.gradle.kts
 @@ -7,7 +7,6 @@ plugins {
@@ -129,20 +142,8 @@ index daaee53..fc671df 100644
      alias(libs.plugins.kotlinMultiplatform)
      id("module.kotlin-jvm-toolchain")
      id("module.publication")
-diff --git a/miuix-glass-icons/build.gradle.kts b/miuix-glass-icons/build.gradle.kts
-index cd27a42..3616a2e 100644
---- a/miuix-glass-icons/build.gradle.kts
-+++ b/miuix-glass-icons/build.gradle.kts
-@@ -7,7 +7,6 @@ plugins {
-     alias(libs.plugins.androidKotlinMultiplatformLibrary)
-     alias(libs.plugins.composeCompiler)
-     alias(libs.plugins.composeMultiplatform)
--    alias(libs.plugins.dokka)
-     alias(libs.plugins.kotlinMultiplatform)
-     id("module.kotlin-jvm-toolchain")
-     id("module.publication")
 diff --git a/miuix-glass/build.gradle.kts b/miuix-glass/build.gradle.kts
-index bd2fb09..49a7e68 100644
+index ec390fe5..349a6d8b 100644
 --- a/miuix-glass/build.gradle.kts
 +++ b/miuix-glass/build.gradle.kts
 @@ -7,7 +7,6 @@ plugins {
@@ -153,10 +154,10 @@ index bd2fb09..49a7e68 100644
      alias(libs.plugins.kotlinMultiplatform)
      id("module.kotlin-jvm-toolchain")
      id("module.publication")
-diff --git a/miuix-icons/build.gradle.kts b/miuix-icons/build.gradle.kts
-index e4c1917..ef72a47 100644
---- a/miuix-icons/build.gradle.kts
-+++ b/miuix-icons/build.gradle.kts
+diff --git a/miuix-icons-symbol/build.gradle.kts b/miuix-icons-symbol/build.gradle.kts
+index 04255c9d..0526d2c4 100644
+--- a/miuix-icons-symbol/build.gradle.kts
++++ b/miuix-icons-symbol/build.gradle.kts
 @@ -7,7 +7,6 @@ plugins {
      alias(libs.plugins.androidKotlinMultiplatformLibrary)
      alias(libs.plugins.composeCompiler)
@@ -166,7 +167,7 @@ index e4c1917..ef72a47 100644
      id("module.kotlin-jvm-toolchain")
      id("module.publication")
 diff --git a/miuix-material/build.gradle.kts b/miuix-material/build.gradle.kts
-index 2850d9c..8380444 100644
+index c8d730da..c3cf8d57 100644
 --- a/miuix-material/build.gradle.kts
 +++ b/miuix-material/build.gradle.kts
 @@ -7,7 +7,6 @@ plugins {
@@ -178,7 +179,7 @@ index 2850d9c..8380444 100644
      id("module.kotlin-jvm-toolchain")
      id("module.publication")
 diff --git a/miuix-nav/build.gradle.kts b/miuix-nav/build.gradle.kts
-index c2f9791..84c4816 100644
+index c2f97918..84c4816e 100644
 --- a/miuix-nav/build.gradle.kts
 +++ b/miuix-nav/build.gradle.kts
 @@ -7,7 +7,6 @@ plugins {
@@ -190,7 +191,7 @@ index c2f9791..84c4816 100644
      alias(libs.plugins.kotlinSerialization)
      id("module.kotlin-jvm-toolchain")
 diff --git a/miuix-preference/build.gradle.kts b/miuix-preference/build.gradle.kts
-index c857c82..9804152 100644
+index b51d88b0..ca74a255 100644
 --- a/miuix-preference/build.gradle.kts
 +++ b/miuix-preference/build.gradle.kts
 @@ -7,7 +7,6 @@ plugins {
@@ -202,7 +203,7 @@ index c857c82..9804152 100644
      id("module.kotlin-jvm-toolchain")
      id("module.publication")
 diff --git a/miuix-squircle/build.gradle.kts b/miuix-squircle/build.gradle.kts
-index 88935bc..8344caf 100644
+index 88935bcb..8344caf7 100644
 --- a/miuix-squircle/build.gradle.kts
 +++ b/miuix-squircle/build.gradle.kts
 @@ -9,7 +9,6 @@ plugins {
@@ -214,7 +215,7 @@ index 88935bc..8344caf 100644
      id("module.kotlin-jvm-toolchain")
      id("module.publication")
 diff --git a/miuix-ui/build.gradle.kts b/miuix-ui/build.gradle.kts
-index 8e2523c..878148f 100644
+index 679cb209..a6e1504c 100644
 --- a/miuix-ui/build.gradle.kts
 +++ b/miuix-ui/build.gradle.kts
 @@ -8,7 +8,6 @@ plugins {
@@ -225,16 +226,8 @@ index 8e2523c..878148f 100644
      alias(libs.plugins.kotlinMultiplatform)
      id("module.kotlin-jvm-toolchain")
      id("module.publication")
-@@ -128,5 +127,6 @@ tasks.matching { it.name == "generateBaselineProfile" }.configureEach {
- }
- 
- dependencies {
--    baselineProfile(projects.baselineprofile)
-+    // 作为 includeBuild 使用时默认不含 baselineprofile；完整开发（-Pmiuix.full=true）才挂上
-+    rootProject.findProject(":baselineprofile")?.let { "baselineProfile"(it) }
- }
 diff --git a/miuix-window/build.gradle.kts b/miuix-window/build.gradle.kts
-index 7a66c97..f37023f 100644
+index 7a66c976..f37023f2 100644
 --- a/miuix-window/build.gradle.kts
 +++ b/miuix-window/build.gradle.kts
 @@ -4,7 +4,6 @@
@@ -246,10 +239,10 @@ index 7a66c97..f37023f 100644
      id("module.kotlin-jvm-toolchain")
      id("module.publication")
 diff --git a/settings.gradle.kts b/settings.gradle.kts
-index 57ed34a..5f7a809 100644
+index b56a592b..bca480de 100644
 --- a/settings.gradle.kts
 +++ b/settings.gradle.kts
-@@ -54,14 +54,17 @@ include(":miuix-icons")
+@@ -53,14 +53,17 @@ include(":miuix-icons-symbol")
  include(":miuix-nav")
  include(":miuix-window")
  

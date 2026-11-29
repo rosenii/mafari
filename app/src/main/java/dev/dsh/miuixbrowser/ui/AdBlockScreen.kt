@@ -81,22 +81,23 @@ import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Add
-import top.yukonga.miuix.kmp.icon.glass.Blocklist
-import top.yukonga.miuix.kmp.icon.glass.Delete
-import top.yukonga.miuix.kmp.icon.glass.More
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.Blocklist
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.glass.GlassPopup
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import top.yukonga.miuix.kmp.icon.glass.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /** 设置 → 高级 → 去广告：总开关、订阅源（可从外部 URL / 本地文件导入）、自定义规则、站点白名单。 */
 @Composable
@@ -183,7 +184,7 @@ fun AdBlockScreen(settings: AppSettings, onBack: () -> Unit, blurEnabled: Boolea
                             .onGloballyPositioned { moreAnchor = it.boundsInRoot() },
                     ) {
                         Icon(
-                            imageVector = MiuixIcons.Glass.More,
+                            imageVector = MiuixIcons.Symbol.More.toImageVector(),
                             contentDescription = tr("更多"),
                             modifier = Modifier.size(22.dp),
                             tint = MiuixTheme.colorScheme.onSurface,
@@ -484,7 +485,7 @@ fun AdBlockScreen(settings: AppSettings, onBack: () -> Unit, blurEnabled: Boolea
                 showMore = false
                 showAdd = true
             },
-            icon = MiuixIcons.Glass.Add,
+            icon = MiuixIcons.Symbol.Add.toImageVector(),
         )
         GlassPopupItem(
             text = if (refreshingAll) tr("更新中…") else tr("全部更新"),
@@ -502,7 +503,7 @@ fun AdBlockScreen(settings: AppSettings, onBack: () -> Unit, blurEnabled: Boolea
                     }
                 }
             },
-            icon = MiuixIcons.Glass.Refresh,
+            icon = MiuixIcons.Symbol.Refresh.toImageVector(),
         )
     }
     }
@@ -522,7 +523,7 @@ private fun RuleIcon() {
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = MiuixIcons.Glass.Blocklist,
+            imageVector = MiuixIcons.Symbol.Blocklist.toImageVector(),
             contentDescription = null,
             tint = MiuixTheme.colorScheme.primary,
             modifier = Modifier.size(18.dp),
@@ -573,10 +574,10 @@ private fun AdSubCard(
             }
             AppSwitch(checked = sub.enabled, onCheckedChange = onToggle)
             IconButton(onClick = onRefresh) {
-                Icon(imageVector = MiuixIcons.Glass.Refresh, contentDescription = tr("更新订阅"))
+                Icon(imageVector = MiuixIcons.Symbol.Refresh.toImageVector(), contentDescription = tr("更新订阅"))
             }
             IconButton(onClick = onDelete) {
-                Icon(imageVector = MiuixIcons.Glass.Delete, contentDescription = tr("删除"))
+                Icon(imageVector = MiuixIcons.Symbol.Delete.toImageVector(), contentDescription = tr("删除"))
             }
         }
     }
@@ -747,7 +748,7 @@ internal fun HostListDialog(
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(h, fontSize = 15.sp, color = MiuixTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                         IconButton(onClick = { onRemove(h) }) {
-                            Icon(imageVector = MiuixIcons.Glass.Delete, contentDescription = tr("移除"))
+                            Icon(imageVector = MiuixIcons.Symbol.Delete.toImageVector(), contentDescription = tr("移除"))
                         }
                     }
                 }

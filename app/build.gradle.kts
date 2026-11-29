@@ -70,7 +70,7 @@ val geckoViewVersion = (project.findProperty("geckoViewVersion") as String?) ?: 
 // Gradle 版本在 gradle/wrapper/gradle-wrapper.properties；升级时请同步这里，仅用于「关于」页展示
 val kotlinVersion = "2.4.21"
 val composeMultiplatformVersion = "1.12.2"
-val agpVersion = "9.5.2"
+val agpVersion = "9.5.3"
 
 // 格式：分组|名称|版本;分组|名称|版本…（分组用 ASCII 标识，界面文案由 AboutScreen 映射）
 // withGecko：无内核版（lite）不带 GeckoView，不在「依赖版本」里展示它
@@ -239,12 +239,11 @@ android {
 dependencies {
     implementation("top.yukonga.miuix.kmp:miuix-ui-android:$miuixVersion")
     implementation("top.yukonga.miuix.kmp:miuix-preference-android:$miuixVersion")
-    implementation("top.yukonga.miuix.kmp:miuix-icons-android:$miuixVersion")
     implementation("top.yukonga.miuix.kmp:miuix-squircle-android:$miuixVersion")
     implementation("top.yukonga.miuix.kmp:miuix-material-android:$miuixVersion")
     implementation("top.yukonga.miuix.kmp:miuix-blur-android:$miuixVersion")
     implementation("top.yukonga.miuix.kmp:miuix-glass-android:$miuixVersion")
-    implementation("top.yukonga.miuix.kmp:miuix-glass-icons-android:$miuixVersion")
+    implementation("top.yukonga.miuix.kmp:miuix-icons-symbol-android:$miuixVersion")
     implementation("top.yukonga.miuix.kmp:miuix-nav-android:$miuixVersion")
     // Kyant0/AndroidLiquidGlass（KMP 版 2.x，Android 变体）
     implementation("io.github.kyant0:backdrop-android:$backdropVersion")

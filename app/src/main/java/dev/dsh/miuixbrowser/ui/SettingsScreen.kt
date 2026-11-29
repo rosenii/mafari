@@ -124,9 +124,10 @@ import top.yukonga.miuix.kmp.glass.GlassPopupVisuals
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.icon.basic.Check
+import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /** 「高级材质」下拉的顺序（下标 ↔ blurMode）。 */
 private val blurModes = listOf(BLUR_MIUIX, BLUR_FROST, BLUR_LIQUID, BLUR_OFF)
@@ -1280,7 +1281,7 @@ private fun AppIconSheet(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (active) {
                                 Icon(
-                                    imageVector = MiuixIcons.Basic.Check,
+                                    imageVector = MiuixIcons.Symbol.Ok.toImageVector(),
                                     contentDescription = tr("已选中"),
                                     tint = MiuixTheme.colorScheme.primary,
                                     modifier = Modifier.size(13.dp),
@@ -1442,7 +1443,7 @@ private fun SearchSheet(
                     if (index == current) {
                         Spacer(Modifier.width(8.dp))
                         Icon(
-                            imageVector = MiuixIcons.Basic.Check,
+                            imageVector = MiuixIcons.Symbol.Ok.toImageVector(),
                             contentDescription = tr("已选中"),
                             tint = MiuixTheme.colorScheme.primary,
                             modifier = Modifier.size(22.dp),

@@ -11,11 +11,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
-import top.yukonga.miuix.kmp.icon.glass.ChevronBackward
+import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.window.WindowCascadingListPopup
 import top.yukonga.miuix.kmp.glass.glassSurface
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import dev.dsh.miuixbrowser.data.BLUR_LIQUID
@@ -79,6 +78,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -104,6 +105,17 @@ import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonDefaults
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.GlassDialogDefaults
+import kotlinx.coroutines.delay
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.window.Popup
+import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorRow
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
+import top.yukonga.miuix.kmp.glass.GlassPopupSizing
+import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
+import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.glass.GlassPopup
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
@@ -111,6 +123,7 @@ import top.yukonga.miuix.kmp.glass.GlassPopupVisuals
 import top.yukonga.miuix.kmp.material.GlassMaterial
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /* ======================================================================
  * 材质抽象层
@@ -191,22 +204,24 @@ interface AppMaterial {
     )
 
     /**
-     * 级联菜单弹层（miuix-preference「WindowIconCascadingDropdownMenu」同款，窗口级渲染，不依赖 Scaffold）：
-     * 一级项带 children 时变成子菜单触发行，点开后在原地级联展开（深度 2）。
-     * 弹层位置跟「调用处所在的布局」走，要放进锚点按钮所在的同一个 Box 里；带按钮的完整用法见 [AppIconCascadingMenu]。
+     * 级联菜单弹层（miuix 最新的 GlassIconDropdownMenu）：从锚点控件形变展开，
+     * 一级项带 children 时变成子菜单触发行，点开后在原位形变成二级菜单（深度 2）。
+     * 必须放进锚点控件所在的根 BoxScope。
      */
     @Composable
-    fun CascadingMenuHost(
+    fun BoxScope.CascadingMenuHost(
         show: Boolean,
         entries: List<DropdownEntry>,
         onDismissRequest: () -> Unit,
+        anchor: GlassPopupAnchor,
+        anchorContent: @Composable () -> Unit,
         backdrop: Backdrop?,
         modifier: Modifier,
-        onDismissFinished: (() -> Unit)?,
         maxHeight: Dp?,
         minWidth: Dp,
         collapseOnSelection: Boolean,
         preBlurred: Boolean,
+        horizontalAlignment: Alignment.Horizontal,
     )
 
     @Composable
@@ -324,8 +339,6 @@ private fun rememberOverlayContent(
     immersive: Boolean = false,
     sheetContentPadding: Dp = 0.dp,
     padInsets: Boolean = true,
-    sheetBackdrop: Backdrop? = null,
-    sheetScrim: Color = Color.Transparent,
     fadeContent: Boolean = true,
 ): @Composable () -> Unit {
     val liquidBackdrop = LocalLiquidBackdrop.current
@@ -333,322 +346,34 @@ private fun rememberOverlayContent(
     val glassParams = LocalGlassParams.current
     val liquidParams = LocalLiquidParams.current
     val latest by rememberUpdatedState(content)
-    return remember(liquidBackdrop, mode, glassParams, liquidParams, immersive, sheetContentPadding, padInsets, sheetBackdrop, sheetScrim, fadeContent) {
-        val bandBase = SheetBandBase(sheetBackdrop, sheetScrim)
+    return remember(liquidBackdrop, mode, glassParams, liquidParams, immersive, sheetContentPadding, padInsets, fadeContent) {
         val wrapped: @Composable () -> Unit = {
             CompositionLocalProvider(
                 LocalLiquidBackdrop provides liquidBackdrop,
                 LocalBlurMode provides mode,
                 LocalGlassParams provides glassParams,
                 LocalLiquidParams provides liquidParams,
-                LocalSheetBandBase provides bandBase,
             ) {
-                if (immersive) SheetImmersiveBody(sheetContentPadding, padInsets, fadeContent) { latest() } else latest()
+                if (immersive) SheetImmersiveBody(sheetContentPadding, padInsets) { latest() } else latest()
             }
         }
         wrapped
     }
 }
 
-/** 顶部渐进模糊带的取样底：sheet 背后的页面录制层（与玻璃面板采样同一层）+ sheet 当前的压暗色。 */
-private class SheetBandBase(val backdrop: Backdrop?, val scrim: Color)
-
-private val LocalSheetBandBase = androidx.compose.runtime.staticCompositionLocalOf<SheetBandBase?> { null }
-
-/** 渐进模糊带比头部多出的高度（头部下沿以下）。 */
-private val SheetBandExtra = 40.dp
-
-/**
- * true：用上游 miuix progressiveTextureBlur 做顶部带（真渐进，半径渐变；需要不透明取样层）；
- * false：改为对内容本身做「清晰 → 模糊」渐变（无底色，但只有单一模糊半径）。
- */
-private const val SheetBandUseMiuix = true
-
-/** 渐进模糊从头部下沿以上多少 dp 开始向下渐隐。 */
-private val SheetBandFadeLead = 8.dp
-
-/** 头部区域内容的模糊半径。 */
-private val SheetBandBlurRadius = 20.dp
-
-/** 纯色材质（无模糊）：头部下沿以上多少 dp 开始渐隐 / 以下多少 dp 完全不透明。 */
-private val SheetFadeTopLead = 16.dp
-private val SheetFadeTopTail = 4.dp
-
-/** 材质颜色层混合模式 → Compose BlendMode（PlusDarker 没有对等项，用 Multiply 近似）。 */
-private fun top.yukonga.miuix.kmp.material.GlassColorBlendMode.toComposeBlendMode(): BlendMode = when (this) {
-    top.yukonga.miuix.kmp.material.GlassColorBlendMode.SrcOver -> BlendMode.SrcOver
-    top.yukonga.miuix.kmp.material.GlassColorBlendMode.PlusDarker -> BlendMode.Multiply
-    top.yukonga.miuix.kmp.material.GlassColorBlendMode.PlusLighter -> BlendMode.Plus
-    top.yukonga.miuix.kmp.material.GlassColorBlendMode.SoftLight -> BlendMode.Softlight
-    top.yukonga.miuix.kmp.material.GlassColorBlendMode.HardLight -> BlendMode.Hardlight
-    top.yukonga.miuix.kmp.material.GlassColorBlendMode.Overlay -> BlendMode.Overlay
-    top.yukonga.miuix.kmp.material.GlassColorBlendMode.Luminosity -> BlendMode.Luminosity
-    top.yukonga.miuix.kmp.material.GlassColorBlendMode.ColorDodge -> BlendMode.ColorDodge
-    top.yukonga.miuix.kmp.material.GlassColorBlendMode.ColorBurn -> BlendMode.ColorBurn
-}
-
-/**
- * 滚动偏移的外部同步入口：渐进模糊带原本只靠 NestedScroll 感知滚动，
- * 程序化滚动（scrollToItem 等）不走 NestedScroll，内容已经滚到头部下面了带子却不出现。
- * 内容里的 LazyList 调用 [SyncSheetBandScroll] 即可让带子跟着列表真实位置走。
- */
-private val LocalSheetBandScroll = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.MutableFloatState?> { null }
-
-@Composable
-fun SyncSheetBandScroll(state: androidx.compose.foundation.lazy.LazyListState) {
-    val target = LocalSheetBandScroll.current ?: return
-    androidx.compose.runtime.LaunchedEffect(state, target) {
-        androidx.compose.runtime.snapshotFlow {
-            if (!state.canScrollBackward) {
-                0f
-            } else {
-                val first = state.layoutInfo.visibleItemsInfo.firstOrNull()
-                (state.firstVisibleItemScrollOffset + (first?.size ?: 0) * state.firstVisibleItemIndex).toFloat()
-            }
-        }.collect { target.floatValue = it }
-    }
-}
-
-/** 带子底色雾化，与上游 GlassTopAppBar 渐进模糊带一致（surface 30%）。 */
-private const val SheetBandTintAlpha = 0.3f
-
-private fun sheetSmootherstep(t: Float): Float = t * t * t * (t * (t * 6f - 15f) + 10f)
-
-private val SheetFadeStops = List(17) { it / 16f }
-
-/** quintic 渐变蒙版（与上游 TopAppBarBandBrush 同一条曲线）：[fadeIn] = true 为 0→1，否则 1→0；[peak] 为不透明端的 alpha。 */
-private fun sheetFadeBrush(startY: Float, endY: Float, fadeIn: Boolean, peak: Float = 1f): Brush =
-    Brush.verticalGradient(
-        *SheetFadeStops.map { t ->
-            val a = sheetSmootherstep(t)
-            t to Color.Black.copy(alpha = peak * (if (fadeIn) a else 1f - a))
-        }.toTypedArray(),
-        startY = startY,
-        endY = endY,
-    )
-
 /**
  * 沉浸 sheet 的内容层（[AppBottomSheet] 统一入口）。
  *
- * 上游 `immersive` 布局下内容铺满整个 sheet，拖动条 / 标题浮在内容上面，头部高度和导航栏高度通过
- * [LocalBottomSheetInsets] 给到内容。导航栏（小白条）直接浮在内容上，底部不做任何渐隐；
- * 只有顶部在内容滚到头部下面时处理：
- * - 柔光 / 磨砂 / 液态玻璃（支持 RuntimeShader）：从 sheet 最顶端（y = 0，覆盖拖动条和标题）开始的渐进模糊带，
- *   随滚动淡入，静止时不出现，按 sheet 顶部圆角裁剪；
- * - 纯色（关闭模糊）或不支持 RuntimeShader：内容在头部下沿做 alpha 渐隐。
- *
- * @param padInsets true：内容整体按头部 / 导航栏高度加上下内边距（不滚动的内容用）；
- *   false：内容自己读 [LocalBottomSheetInsets] 并把内边距交给滚动容器，让滚动内容铺到头部和导航栏下面。
+ * 上游 `GlassBottomSheet(progressiveBlur = true)` 已经把拖动条 / 标题浮在内容上，并自己绘制
+ * 顶部的渐进模糊带；这里只负责把头部 / 导航栏留白交给内容（滚动内容自己读 [LocalBottomSheetInsets]）。
  */
 @Composable
-private fun SheetImmersiveBody(contentPadding: Dp, padInsets: Boolean, fadeContent: Boolean, content: @Composable () -> Unit) {
+private fun SheetImmersiveBody(contentPadding: Dp, padInsets: Boolean, content: @Composable () -> Unit) {
     val insets = LocalBottomSheetInsets.current
-    val blur = LocalBlurMode.current != BLUR_OFF && top.yukonga.miuix.kmp.material.isRuntimeShaderSupported()
     val inner = Modifier
         .padding(horizontal = contentPadding)
         .then(if (padInsets) Modifier.padding(top = insets.top, bottom = insets.bottom) else Modifier)
-    // WebView/AndroidView 可能使用独立硬件渲染 surface；Offscreen + DstIn 会让其内容无法合成，表现为整块白屏。
-    // 这类内容可关闭渐隐蒙版，保留正常的原生视图合成路径。
-    if (!fadeContent) {
-        Box(modifier = inner) { content() }
-        return
-    }
-    if (!blur) {
-        Box(
-            modifier = Modifier
-                // 离屏合成：下面的蒙版用 DstIn，只作用于内容层自己，不能影响 sheet 的玻璃面板
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    val topStart = (insets.top - SheetFadeTopLead).toPx().coerceAtLeast(0f)
-                    val topEnd = (insets.top + SheetFadeTopTail).toPx()
-                    if (topEnd > topStart && size.width > 0f) {
-                        drawRect(
-                            brush = sheetFadeBrush(topStart, topEnd, fadeIn = true),
-                            size = Size(size.width, topEnd.coerceAtMost(size.height)),
-                            blendMode = BlendMode.DstIn,
-                        )
-                    }
-                }
-                .then(inner),
-        ) { content() }
-        return
-    }
-
-    if (SheetBandUseMiuix) {
-        SheetMiuixBandBody(inner, insets.top, content)
-        return
-    }
-
-    // 不再用「垫不透明底色的取样层 + 带子盖在上面」：那样带子是一块独立的不透明面，和 sheet 自己的玻璃面板对不上。
-    // 改成在内容层自己身上做渐进模糊：内容录进 srcLayer，头部附近把清晰内容按渐变擦掉（DstOut），
-    // 同位置叠上同一份内容的模糊副本（同一条渐变做 DstIn）。两层都只带内容自己的 alpha，没有任何底色，
-    // 玻璃面板始终是 sheet 原本的样子，只有滚到头部下面的内容被渐进模糊。
-    val srcLayer = rememberGraphicsLayer()
-    val blurLayer = rememberGraphicsLayer()
-    var scrolled by remember { mutableFloatStateOf(0f) }
-    val connection = remember {
-        object : NestedScrollConnection {
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                scrolled = if (consumed.y == 0f && available.y > 0f) {
-                    0f // 向下拉但子项已无法消费：子项在顶部，修正累计漂移
-                } else {
-                    (scrolled - consumed.y).coerceAtLeast(0f)
-                }
-                return Offset.Zero
-            }
-        }
-    }
-    val rampPx = with(LocalDensity.current) { GlassTopAppBarDefaults.ProgressiveBlurRampDistance.toPx() }
-    Box(modifier = Modifier.nestedScroll(connection)) {
-        Box(
-            modifier = Modifier
-                // 离屏合成：DstOut / DstIn 只作用于内容层自己，不影响 sheet 的玻璃面板
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    val strength = (scrolled / rampPx).coerceIn(0f, 1f)
-                    val bandH = (insets.top + SheetBandExtra).toPx().coerceAtMost(size.height)
-                    if (strength <= 0f || bandH <= 0f || size.width <= 0f) {
-                        drawContent()
-                        return@drawWithContent
-                    }
-                    val fadeStart = (insets.top - SheetBandFadeLead).toPx().coerceIn(0f, bandH)
-                    val contentSize = IntSize(size.width.roundToInt(), size.height.roundToInt())
-                    val bandSize = IntSize(contentSize.width, bandH.roundToInt())
-                    val ramp = sheetFadeBrush(fadeStart, bandH, fadeIn = false, peak = strength)
-                    val contentScope = this
-                    srcLayer.record(this, layoutDirection, contentSize) { contentScope.drawContent() }
-                    blurLayer.compositingStrategy = LayerCompositingStrategy.Offscreen
-                    blurLayer.renderEffect = BlurEffect(SheetBandBlurRadius.toPx(), SheetBandBlurRadius.toPx(), TileMode.Clamp)
-                    blurLayer.record(this, layoutDirection, bandSize) {
-                        drawLayer(srcLayer)
-                        drawRect(brush = ramp, size = Size(size.width, size.height), blendMode = BlendMode.DstIn)
-                    }
-                    // 清晰内容：头部区域按渐变擦掉
-                    drawLayer(srcLayer)
-                    drawRect(brush = ramp, size = Size(size.width, bandH), blendMode = BlendMode.DstOut)
-                    // 模糊副本：按 sheet 顶部圆角裁剪
-                    val r = CornerRadius(BottomSheetDefaults.cornerRadius.toPx())
-                    val bandPath = Path().apply {
-                        addRoundRect(RoundRect(0f, 0f, size.width, bandH, r, r, CornerRadius.Zero, CornerRadius.Zero))
-                    }
-                    clipPath(bandPath) { drawLayer(blurLayer) }
-                }
-                .then(inner),
-        ) { content() }
-    }
-}
-
-/**
- * 用上游 miuix 的 progressiveTextureBlur（半径随位置渐变的真渐进模糊）做 sheet 顶部带。
- *
- * miuix 的模糊着色器要求被采样的层不透明，所以取样层要垫底色；底色取 surface（与页面顶栏一致）。
- * 为了和半透明的玻璃面板衔接，带子自身在离屏层上从头部下沿附近渐隐到 0（DstIn），
- * 不再在底边留硬边；整体 alpha 随滚动淡入，静止时不出现。
- */
-@Composable
-private fun SheetMiuixBandBody(inner: Modifier, headerTop: Dp, content: @Composable () -> Unit) {
-    val surface = MiuixTheme.colorScheme.surface
-    val base = LocalSheetBandBase.current
-    val pageBackdrop = base?.backdrop?.takeIf { top.yukonga.miuix.kmp.material.isRuntimeShaderSupported() }
-    val scrim = base?.scrim ?: Color.Transparent
-    var hostCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    // 取样层 = 玻璃面板同源的页面录制层（先画，按本组件坐标对齐）+ 压暗 + sheet 内容，与上游 GlassTopAppBar 的做法一致。
-    // 页面层先按「sheet 玻璃面板自己的模糊半径」模糊再当取样底：带子底下的背景因此和面板一致（同一份页面、同一个半径），
-    // 衔接自然，也不会像直接采清晰页面那样透出 sheet 下层的文字；不用盖雾，避免和面板对不上。
-    // 没有页面录制层（例如 Gecko 网页态无法采样）时才退回实色底。
-    val panelMaterial = if (GlassLook.custom()) GlassLook.largeMaterial(isAppDarkTheme()) else GlassBottomSheetDefaults.material()
-    val panelBlurPx = with(LocalDensity.current) { panelMaterial.blurRadius.toPx() }
-    val panelLayers = remember(panelMaterial) { listOfNotNull(panelMaterial.first, panelMaterial.second, panelMaterial.third) }
-    val pageLayer = rememberGraphicsLayer()
-    val backdrop = rememberLayerBackdrop {
-        if (pageBackdrop != null) {
-            val coordinates = hostCoordinates?.takeIf { it.isAttached }
-            val layerSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1))
-            if (panelBlurPx > 0f) {
-                pageLayer.compositingStrategy = LayerCompositingStrategy.Offscreen
-                pageLayer.renderEffect = BlurEffect(panelBlurPx, panelBlurPx, TileMode.Clamp)
-            } else {
-                pageLayer.renderEffect = null
-            }
-            pageLayer.record(this, layoutDirection, layerSize) {
-                val layerScope = this
-                with(pageBackdrop) { drawBackdrop(layerScope, coordinates) }
-                // 面板材质的颜色层（磨砂白雾等）也叠进取样底，和面板同一套，带子与面板才没有色差
-                for (layer in panelLayers) {
-                    if (layer.color.alpha > 0f) drawRect(layer.color, size = size, blendMode = layer.mode.toComposeBlendMode())
-                }
-            }
-            drawLayer(pageLayer)
-            if (scrim.alpha > 0f) drawRect(scrim, size = size, blendMode = BlendMode.SrcAtop)
-        } else {
-            drawRect(color = surface.copy(alpha = 1f), size = size)
-        }
-        drawContent()
-    }
-    val scrolledState = remember { mutableFloatStateOf(0f) }
-    var scrolled by scrolledState
-    val connection = remember {
-        object : NestedScrollConnection {
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                scrolled = if (consumed.y == 0f && available.y > 0f) {
-                    0f
-                } else {
-                    (scrolled - consumed.y).coerceAtLeast(0f)
-                }
-                return Offset.Zero
-            }
-        }
-    }
-    val showBand by remember { derivedStateOf { scrolled > 0f } }
-    val rampPx = with(LocalDensity.current) { GlassTopAppBarDefaults.ProgressiveBlurRampDistance.toPx() }
-    val bandShape = remember {
-        RoundedCornerShape(topStart = BottomSheetDefaults.cornerRadius, topEnd = BottomSheetDefaults.cornerRadius)
-    }
-    val blendColors = remember(surface) { listOf(BlendColorEntry(surface.copy(alpha = SheetBandTintAlpha))) }
-    val blurColors = BlurDefaults.blurColors(blendColors = blendColors)
-    Box(modifier = Modifier.nestedScroll(connection)) {
-        Box(
-            modifier = Modifier
-                .onGloballyPositioned { hostCoordinates = it }
-                .layerBackdrop(backdrop)
-                .then(inner),
-        ) {
-            CompositionLocalProvider(LocalSheetBandScroll provides scrolledState) { content() }
-        }
-        if (showBand) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(headerTop + SheetBandExtra)
-                    .graphicsLayer {
-                        alpha = (scrolled / rampPx).coerceIn(0f, 1f)
-                        compositingStrategy = CompositingStrategy.Offscreen
-                    }
-                    // 放在 clip 外层：clip 自己的层不是离屏，DstIn 会误伤下面的像素
-                    .drawWithContent {
-                        drawContent()
-                        val fadeStart = (headerTop - SheetBandFadeLead).toPx().coerceIn(0f, size.height)
-                        if (size.height > fadeStart) {
-                            drawRect(
-                                brush = sheetFadeBrush(fadeStart, size.height, fadeIn = false),
-                                size = size,
-                                blendMode = BlendMode.DstIn,
-                            )
-                        }
-                    }
-                    .clip(bandShape)
-                    .progressiveTextureBlur(
-                        backdrop = backdrop,
-                        shape = RectangleShape,
-                        gradient = ProgressiveBlur.Top.copy(curve = 0.5f),
-                        blurRadius = GlassTopAppBarDefaults.ProgressiveBlurRadius.value,
-                        colors = blurColors,
-                    ),
-            )
-        }
-    }
+    Box(modifier = inner) { content() }
 }
 
 /**
@@ -731,31 +456,17 @@ open class MiuixGlassMaterialBase(private val sampling: Boolean) : AppMaterial {
             material = sheetMaterial,
             shading = shading,
             style = sheetStyle,
-            // 柔光折射：通栏 sheet 的左右边缘也会被当成玻璃边缘折射，露出一条清晰的原页面（边缘错位）。
-            // 把玻璃面板向两侧各多铺一段到屏幕外，让折射边缘落在屏幕之外，只保留顶部边缘（见 fullBleedGlassSurface）
-            surface = if (shading) {
-                fullBleedGlassSurface(
-                    base = glassBottomSheetSurface(
-                        backdrop = bd(backdrop),
-                        material = sheetMaterial,
-                        stroke = GlassBottomSheetDefaults.stroke(),
-                        containerColor = GlassBottomSheetDefaults.containerColor(),
-                        shading = true,
-                        style = sheetStyle,
-                    ),
-                    extend = (sheetStyle.edge.width / GlassDefaults.SourceDensity * 3.5f).dp,
-                )
-            } else null,
+            // 上游已实现底部抽屉顶部的渐进模糊头部：内容铺满整张 sheet，头部浮在内容上，
+            // 滚动时由 miuix 自己绘制渐进模糊带（不再在 AppMaterial 里重复实现）。
+            progressiveBlur = true,
             enableWindowDim = enableWindowDim,
             title = title,
             startAction = startAction,
             endAction = endAction,
             // 取消 sheet 内边距：内容层与背景面板才能铺满整个宽度（左右留白由 AppBottomSheet 加在内容上）
             insideMargin = DpSize.Zero,
-            // 沉浸：内容铺满整个 sheet，拖动条 / 标题浮在上面（见上游补丁 0010）
-            immersive = true,
             onDismissFinished = onDismissFinished,
-            content = content,
+            content = { _ -> content() },
         )
     }
 
@@ -809,25 +520,32 @@ open class MiuixGlassMaterialBase(private val sampling: Boolean) : AppMaterial {
     }
 
     @Composable
-    override fun CascadingMenuHost(
-        show: Boolean, entries: List<DropdownEntry>, onDismissRequest: () -> Unit, backdrop: Backdrop?,
-        modifier: Modifier, onDismissFinished: (() -> Unit)?, maxHeight: Dp?, minWidth: Dp,
+    override fun BoxScope.CascadingMenuHost(
+        show: Boolean, entries: List<DropdownEntry>, onDismissRequest: () -> Unit,
+        anchor: GlassPopupAnchor, anchorContent: @Composable () -> Unit, backdrop: Backdrop?,
+        modifier: Modifier, maxHeight: Dp?, minWidth: Dp,
         collapseOnSelection: Boolean, preBlurred: Boolean,
+        horizontalAlignment: Alignment.Horizontal,
     ) {
         // 同 PopupHost：预模糊取样源上不再叠加实时模糊
         val base = appPopupVisuals(sampling)
         val visuals = if (sampling && preBlurred && backdrop != null && !(sampling && GlassLook.custom())) {
             base.copy(material = base.material?.copy(blurRadius = 0.dp))
         } else base
-        WindowCascadingListPopup(
+        GlassIconDropdownMenu(
             show = show,
-            entries = entries,
             onDismissRequest = onDismissRequest,
-            surface = glassSurface(bd(backdrop), visuals),
-            popupModifier = modifier,
-            onDismissFinished = onDismissFinished,
-            maxHeight = maxHeight,
-            minWidth = minWidth,
+            anchor = anchor,
+            anchorContent = anchorContent,
+            entries = entries,
+            backdrop = bd(backdrop),
+            modifier = modifier,
+            sizing = GlassPopupSizing(
+                minWidth = minWidth,
+                maxHeight = maxHeight ?: GlassPopupDefaults.MaxHeight,
+            ),
+            horizontalAlignment = horizontalAlignment,
+            visuals = visuals,
             collapseOnSelection = collapseOnSelection,
         )
     }
@@ -1034,45 +752,6 @@ fun AppGlassDialog(
     )
 }
 
-/**
- * 通栏 sheet 的玻璃面板向左右各多铺 [extend]：面板节点比 sheet 宽，折射 / 边缘光的「边缘带」落在屏幕外，
- * 屏幕内只剩顶部边缘；顶部两个圆角由外层 clip 按 sheet 本身宽度裁出。
- * 内容仍按 sheet 原宽度布局（里层 layout 把多出的两侧缩回去）。sheet 没有铺满屏幕宽度时（平板 / 横屏有最大宽度）
- * 左右边缘是真实可见的玻璃边，不做处理。
- */
-@Composable
-private fun fullBleedGlassSurface(
-    base: @Composable top.yukonga.miuix.kmp.layout.BottomSheetSurfaceScope.() -> Modifier,
-    extend: Dp,
-): @Composable top.yukonga.miuix.kmp.layout.BottomSheetSurfaceScope.() -> Modifier = {
-    val inner = base(this)
-    val screenPx = LocalContext.current.resources.displayMetrics.widthPixels
-    val extendPx = with(LocalDensity.current) { extend.roundToPx() }
-    val corner = cornerRadius
-    Modifier
-        .clip(RoundedCornerShape(topStart = corner, topEnd = corner))
-        .layout { measurable, constraints ->
-            val e = if (constraints.maxWidth >= screenPx - 1 && constraints.minWidth == constraints.maxWidth) extendPx else 0
-            val w = constraints.maxWidth
-            val p = measurable.measure(
-                constraints.copy(minWidth = constraints.minWidth + 2 * e, maxWidth = constraints.maxWidth + 2 * e),
-            )
-            layout(w, p.height) { p.placeRelative(-e, 0) }
-        }
-        .then(inner)
-        .layout { measurable, constraints ->
-            // 外层放宽过（宽度超出屏幕）才缩回：多出的部分平均分在两侧
-            val e = if (constraints.maxWidth > screenPx) (constraints.maxWidth - screenPx) / 2 else 0
-            val p = measurable.measure(
-                constraints.copy(
-                    minWidth = (constraints.minWidth - 2 * e).coerceAtLeast(0),
-                    maxWidth = (constraints.maxWidth - 2 * e).coerceAtLeast(0),
-                ),
-            )
-            layout(constraints.maxWidth, p.height) { p.placeRelative(e, 0) }
-        }
-}
-
 /** 所有 bottom sheet 标题行左右两侧圆钮的尺寸，以标签列表弹窗头部按钮为准（40dp 圆钮 + 22dp 图标）。 */
 val SheetHeaderButtonSize: Dp = 40.dp
 val SheetHeaderIconSize: Dp = 22.dp
@@ -1121,8 +800,6 @@ fun AppBottomSheet(
             immersive = true,
             sheetContentPadding = contentHorizontalPadding,
             padInsets = !scrollContent,
-            sheetBackdrop = backdrop,
-            sheetScrim = if (enableWindowDim) GlassBottomSheetDefaults.ScrimColor else Color.Transparent,
             fadeContent = fadeContent,
         ),
     )
@@ -1190,28 +867,72 @@ fun AppDropdownPreference(
  * 级联菜单弹层（见 [AppMaterial.CascadingMenuHost]）。弹层锚在「调用处所在的布局」上，所以要和锚点按钮放进同一个 Box；
  * 需要整套「按钮 + 弹层」时直接用 [AppIconCascadingMenu]。
  */
+/**
+ * 级联菜单弹层（见 [AppMaterial.CascadingMenuHost]）。
+ *
+ * 新版 miuix `GlassIconDropdownMenu` 需要和锚点处在同一个根 BoxScope，业务调用点大多在顶栏 /
+ * sheet 的局部布局里，直接用会被布局边界裁掉。这里用一个全屏 [Popup] 承载菜单：
+ * 弹层拿到整屏坐标，锚点仍由 [GlassPopupAnchor] 从主窗口上报，展开 / 子菜单形变都由 miuix 负责。
+ */
 @Composable
 fun AppCascadingPopup(
     show: Boolean,
     entries: List<DropdownEntry>,
     onDismissRequest: () -> Unit,
+    anchor: GlassPopupAnchor,
+    anchorContent: @Composable () -> Unit,
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
-    onDismissFinished: (() -> Unit)? = null,
     maxHeight: Dp? = null,
     minWidth: Dp = 200.dp,
     /** true：点中任意叶子项后收起（默认）。 */
     collapseOnSelection: Boolean = true,
     /** backdrop 是预模糊的壁纸层时传 true（miuix 材质据此跳过实时模糊；液态材质不受影响）。 */
     preBlurred: Boolean = false,
-) = currentMaterial().CascadingMenuHost(
-    show, entries, onDismissRequest, backdrop, modifier, onDismissFinished, maxHeight, minWidth,
-    collapseOnSelection, preBlurred,
-)
+    horizontalAlignment: Alignment.Horizontal = Alignment.End,
+) {
+    var mounted by remember { mutableStateOf(show) }
+    if (show) mounted = true
+    LaunchedEffect(show) {
+        if (!show) {
+            delay(450) // 等 miuix 的收起形变播完，再销毁 Popup
+            mounted = false
+        }
+    }
+    if (!mounted) return
+    Popup(
+        alignment = Alignment.TopStart,
+        properties = PopupProperties(
+            focusable = true,
+            // 外部点击 / 返回由 miuix 的弹层自己处理（含预测性返回动画），避免 Popup 抢先关窗
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+        ),
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            with(currentMaterial()) {
+                CascadingMenuHost(
+                    show = show,
+                    entries = entries,
+                    onDismissRequest = onDismissRequest,
+                    anchor = anchor,
+                    anchorContent = anchorContent,
+                    backdrop = backdrop,
+                    modifier = modifier,
+                    maxHeight = maxHeight,
+                    minWidth = minWidth,
+                    collapseOnSelection = collapseOnSelection,
+                    preBlurred = preBlurred,
+                    horizontalAlignment = horizontalAlignment,
+                )
+            }
+        }
+    }
+}
 
 /**
- * 级联菜单：一个圆形图标按钮（随「高级材质」变化），点开后弹出 miuix 的级联弹层
- * （对应 miuix-preference 的 WindowIconCascadingDropdownMenu）。[entries] 里带 children 的项是子菜单触发行。
+ * 级联菜单：一个圆形图标按钮（随「高级材质」变化），点开后从按钮形变展开 miuix 最新的
+ * [GlassIconDropdownMenu]。[entries] 里带 children 的项是子菜单触发行。
  *
  * @param liquid 圆钮液态材质用的取样层（同 [LiquidGlassButton] 的 backdrop）
  * @param backdrop 弹层玻璃材质用的取样层（同 [AppGlassPopup] 的 backdrop）
@@ -1233,6 +954,7 @@ fun AppIconCascadingMenu(
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val latestExpandedChange by rememberUpdatedState(onExpandedChange)
     val nonEmpty = remember(entries) { entries.filter { it.items.isNotEmpty() } }
+    val anchor = rememberGlassPopupAnchor()
     fun setExpanded(value: Boolean) {
         if (expanded == value) return
         expanded = value
@@ -1247,13 +969,16 @@ fun AppIconCascadingMenu(
             backdrop = liquid,
             enabled = enabled && nonEmpty.isNotEmpty(),
             surfaceVisible = surfaceVisible,
-            content = content,
+            modifier = Modifier.glassPopupAnchor(anchor, cornerRadius = 20.dp, floating = true),
+            content = { Box(Modifier.glassPopupAnchorContent(anchor)) { content() } },
         )
         if (nonEmpty.isNotEmpty()) {
             AppCascadingPopup(
                 show = expanded,
                 entries = nonEmpty,
                 onDismissRequest = { setExpanded(false) },
+                anchor = anchor,
+                anchorContent = content,
                 backdrop = backdrop,
                 maxHeight = maxHeight,
                 collapseOnSelection = collapseOnSelection,
@@ -1263,8 +988,9 @@ fun AppIconCascadingMenu(
 }
 
 /**
- * 级联下拉行：外观同 [AppDropdownPreference]（标题 + 当前值 + 箭头），点开后弹出级联菜单（见 [AppCascadingPopup]）。
- * [entries] 里带 children 的项是子菜单触发行（例如按订阅分组展开）；选中状态由各项的 selected 决定，这里只负责显示 [valueText]。
+ * 级联下拉行：外观同 [AppDropdownPreference]（标题 + 当前值 + 箭头），点开后从整行形变展开
+ * miuix 最新的 [GlassIconDropdownMenu]。[entries] 里带 children 的项是子菜单触发行（例如按订阅分组展开）；
+ * 选中状态由各项的 selected 决定，这里只负责显示 [valueText]。
  */
 @Composable
 fun AppCascadingDropdownPreference(
@@ -1282,11 +1008,13 @@ fun AppCascadingDropdownPreference(
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val nonEmpty = remember(entries) { entries.filter { it.items.isNotEmpty() } }
     val actualEnabled = enabled && nonEmpty.isNotEmpty()
+    val anchor = rememberGlassPopupAnchor()
     Box(modifier = modifier) {
         BasicComponent(
             title = title,
             summary = summary,
             insideMargin = insideMargin,
+            modifier = Modifier.glassPopupAnchorRow(anchor),
             endActions = {
                 Text(
                     text = valueText,
@@ -1298,7 +1026,7 @@ fun AppCascadingDropdownPreference(
                 )
                 Spacer(Modifier.width(6.dp))
                 Icon(
-                    imageVector = MiuixIcons.Glass.ChevronBackward,
+                    imageVector = MiuixIcons.Symbol.ChevronBackward.toImageVector(),
                     contentDescription = null,
                     modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = -90f },
                     tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -1317,6 +1045,8 @@ fun AppCascadingDropdownPreference(
                 show = expanded,
                 entries = nonEmpty,
                 onDismissRequest = { expanded = false },
+                anchor = anchor,
+                anchorContent = {},
                 backdrop = backdrop,
                 maxHeight = maxHeight,
             )

@@ -86,8 +86,8 @@ import dev.dsh.miuixbrowser.MainActivity
 import dev.dsh.miuixbrowser.i18n.tr
 import dev.dsh.miuixbrowser.script.MediaHost
 import org.json.JSONObject
-import top.yukonga.miuix.kmp.icon.glass.Link
-import top.yukonga.miuix.kmp.icon.glass.Download
+import top.yukonga.miuix.kmp.icon.symbol.Link
+import top.yukonga.miuix.kmp.icon.symbol.Download
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import dev.dsh.miuixbrowser.appContainer
 import dev.dsh.miuixbrowser.data.BLUR_OFF
@@ -118,6 +118,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 
 /** 卡片下方快捷菜单 + 视频标题区的底色不透明度（高级材质开启时；关闭时不透明）。越大越不透 */
@@ -477,7 +478,7 @@ class NativePlayerActivity : ComponentActivity() {
                     when (id) {
                         "cast" -> QuickAction(AppIcons.ScreenMirror, tr("投屏"), Modifier.weight(1f), enabled = cast != null) { cast?.openPicker() }
                         "external" -> QuickAction(AppIcons.External, tr("外部播放"), Modifier.weight(1f)) { openExternal(p) }
-                        "download" -> QuickAction(MiuixIcons.Glass.Download, tr("下载"), Modifier.weight(1f), enabled = !p.request.isLocal) {
+                        "download" -> QuickAction(MiuixIcons.Symbol.Download.toImageVector(), tr("下载"), Modifier.weight(1f), enabled = !p.request.isLocal) {
                             download(p)
                             Toast.makeText(this@NativePlayerActivity, tr("已加入下载"), Toast.LENGTH_SHORT).show()
                         }
