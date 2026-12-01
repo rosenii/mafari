@@ -25,7 +25,7 @@ import kotlin.math.roundToInt
  * [scrim] 为 true 表示 [bitmap] 是未压暗的原图（模糊缓存里的图已烘进明暗层），绘制时要另盖一层。
  */
 @Immutable
-internal class GlobalWallpaper(val bitmap: ImageBitmap, val scrim: Boolean)
+internal class GlobalWallpaper(val bitmap: ImageBitmap, val scrim: Boolean, val overlay: Color? = null)
 
 /** 非 null 表示二级页面应该用壁纸当背景；开关关闭或没设置壁纸时为 null。 */
 internal val LocalGlobalWallpaper = staticCompositionLocalOf<GlobalWallpaper?> { null }
@@ -54,6 +54,7 @@ internal fun Modifier.pageBackground(): Modifier {
                 filterQuality = FilterQuality.Medium,
             )
             if (wallpaper.scrim) drawRect(scrimColor)
+            wallpaper.overlay?.let { drawRect(it) }
         }
     }
 }

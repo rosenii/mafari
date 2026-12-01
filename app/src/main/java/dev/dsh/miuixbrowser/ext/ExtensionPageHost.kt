@@ -17,6 +17,7 @@ import android.webkit.WebChromeClient
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.JavascriptInterface
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.ValueCallback
@@ -25,6 +26,7 @@ import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
+import dev.dsh.miuixbrowser.download.Downloader
 import androidx.webkit.WebViewFeature
 import dev.dsh.miuixbrowser.engine.webview.WebViewDebug
 import kotlinx.coroutines.CompletableDeferred
@@ -47,6 +49,36 @@ import java.util.UUID
  * 需要真机验证的点：WebViewAssetLoader 对自定义域名的接管；未挂到窗口的隐藏 WebView 里定时器是否被系统节流。
  */
 /** 只给 popup / options 页面用的最小视口兜底，避免 100svh/100vh 为 0 时内容区坍缩。 */
+/** 拓展页面里的 blob:/data: 下载（file-saver / floccus 导出等）：拦下 <a download>，读成 data URL 交给原生落盘。 */
+private const val EXT_BLOB_DOWNLOAD_JS = """(function(){try{
+  if (window.__mafariBlobDownloadHook) return;
+  window.__mafariBlobDownloadHook = true;
+  function save(name, dataUrl){
+    try { if (window.MafariExtDownload) window.MafariExtDownload.save(name || 'download', dataUrl); } catch (e) {}
+  }
+  function handle(a){
+    var href = a.href || '';
+    var name = a.getAttribute('download') || '';
+    if (/^data:/i.test(href)) {
+      save(name, href);
+      return true;
+    }
+    if (!/^blob:/i.test(href)) return false;
+    fetch(href).then(function(r){ return r.blob(); }).then(function(b){
+      var fr = new FileReader();
+      fr.onload = function(){ save(name, String(fr.result || '')); };
+      fr.readAsDataURL(b);
+    }).catch(function(){});
+    return true;
+  }
+  document.addEventListener('click', function(e){
+    var t = e.target;
+    var a = t && t.closest ? t.closest('a[download]') : null;
+    if (!a) return;
+    if (handle(a)) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+}catch(e){}})()"""
+
 private const val VIEWPORT_FALLBACK_JS = """(function(){try{
   function px(){ return (window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 0); }
   function apply(){
@@ -338,6 +370,10 @@ class ExtensionPageHost(
                 onPageMessage(page, message, sourceOrigin.toString(), isMainFrame, reply)
             }
             WebViewCompat.addDocumentStartJavaScript(webView, plan.script, plan.originRules)
+            webView.addJavascriptInterface(ExtDownloadBridge(), "MafariExtDownload")
+            if (pageKind == PageKind.OPTIONS || pageKind == PageKind.POPUP) {
+                WebViewCompat.addDocumentStartJavaScript(webView, EXT_BLOB_DOWNLOAD_JS, setOf("*"))
+            }
             if (pageKind == PageKind.OPTIONS) {
                 // 管理页常用 100vh/100svh + 绝对定位内容区。部分 WebView 在页面起步时把
                 // svh/vh 算成 0，body 高度坍缩，内容区（position:absolute;top:0;bottom:0）也跟着为 0。
@@ -495,6 +531,17 @@ class ExtensionPageHost(
             // popup 的 WebView 可能还挂在 Sheet 的视图树上：先摘下来再销毁，否则系统会报「destroy while still attached」
             (page.webView.parent as? ViewGroup)?.removeView(page.webView)
             page.webView.destroy()
+        }
+    }
+
+    inner class ExtDownloadBridge {
+        @JavascriptInterface
+        fun save(name: String?, dataUrl: String?) {
+            val data = dataUrl ?: return
+            if (!data.startsWith("data:", ignoreCase = true)) return
+            val fileName = (name ?: "download").replace('/', '_').replace('\\', '_').take(120).ifBlank { "download" }
+            val ok = runCatching { Downloader.saveDataUri(appContext, data, fileName) }.getOrDefault(false)
+            main.post { log("ext blob download: $fileName ok=$ok") }
         }
     }
 

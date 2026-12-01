@@ -115,6 +115,12 @@ internal fun BrowserUiState.performMenuAction(
         MenuAction.Settings -> pushPage(AppRoute.Settings)
         MenuAction.Account -> if (EngineSupport.SYNC_BUNDLED) pushPage(AppRoute.FxaPage)
         MenuAction.CloseTab -> state.closeTab(state.activeIndex)
+        MenuAction.Exit -> {
+            var c: android.content.Context? = context
+            while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+            (c as? android.app.Activity)?.finishAffinity()
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }
         MenuAction.CleanCache -> scope.launch {
             val freed = runCatching { dev.dsh.miuixbrowser.browser.CacheCleaner.cleanAll(context) }.getOrDefault(0L)
             android.widget.Toast.makeText(

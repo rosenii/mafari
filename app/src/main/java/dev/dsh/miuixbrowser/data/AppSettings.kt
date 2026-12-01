@@ -25,6 +25,7 @@ import dev.dsh.miuixbrowser.ui.UpdateChannel
 import dev.dsh.miuixbrowser.ui.WallpaperBlurCache
 import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -656,10 +657,13 @@ class AppSettings(context: Context) {
     var appIcon by mutableStateOf(
         if (prefs.contains(KEY_APP_ICON_V3)) {
             prefs.getInt(KEY_APP_ICON_V3, 0).coerceIn(0, 3)
-        } else {
+        } else if (prefs.contains(KEY_APP_ICON)) {
             migrateLegacyAppIcon(prefs.getInt(KEY_APP_ICON, 0)).also {
                 prefs.edit().putInt(KEY_APP_ICON_V3, it).apply()
             }
+        } else {
+            // 首次安装：用「默认」图标，不能走旧版 0 → 经典的迁移
+            0
         },
     )
         private set
@@ -784,6 +788,14 @@ class AppSettings(context: Context) {
     var wallpaperBlur by mutableStateOf(prefs.getBoolean(KEY_WALL_BLUR, false))
         private set
 
+    /** 壁纸模糊半径（dp），0..40，默认 28 */
+    var wallpaperBlurRadius by mutableFloatStateOf(prefs.getFloat(KEY_WALL_BLUR_RADIUS, 28f).coerceIn(0f, 40f))
+        private set
+
+    /** 壁纸亮度，0.5..1.5；1 = 原图 */
+    var wallpaperBrightness by mutableFloatStateOf(prefs.getFloat(KEY_WALL_BRIGHTNESS, 1f).coerceIn(0.5f, 1.5f))
+        private set
+
     /** 全局应用：壁纸同时作为设置 / 下载 / 书签历史等二级页面的背景（玻璃控件也从它取样） */
     var wallpaperGlobal by mutableStateOf(prefs.getBoolean(KEY_WALL_GLOBAL, false))
         private set
@@ -824,6 +836,21 @@ class AppSettings(context: Context) {
     fun updateWallpaperBlur(enabled: Boolean) {
         wallpaperBlur = enabled
         prefs.edit().putBoolean(KEY_WALL_BLUR, enabled).apply()
+    }
+
+    fun updateWallpaperBlurRadius(radius: Float) {
+        wallpaperBlurRadius = radius.coerceIn(0f, 40f)
+        prefs.edit().putFloat(KEY_WALL_BLUR_RADIUS, wallpaperBlurRadius).apply()
+    }
+
+    /** 拖动结束后再作废旧模糊缓存，避免拖动时反复生成。 */
+    fun bumpWallpaperVersion() {
+        wallpaperVersion++
+    }
+
+    fun updateWallpaperBrightness(value: Float) {
+        wallpaperBrightness = value.coerceIn(0.5f, 1.5f)
+        prefs.edit().putFloat(KEY_WALL_BRIGHTNESS, wallpaperBrightness).apply()
     }
 
     fun updateWallpaperGlobal(enabled: Boolean) {
@@ -1491,6 +1518,8 @@ class AppSettings(context: Context) {
         const val KEY_SEARCH_LIST = "search_custom_list"
         const val KEY_WALL = "wallpaper"
         const val KEY_WALL_BLUR = "wallpaper_blur"
+        const val KEY_WALL_BLUR_RADIUS = "wallpaper_blur_radius"
+        const val KEY_WALL_BRIGHTNESS = "wallpaper_brightness"
         const val KEY_WALL_GLOBAL = "wallpaper_global"
         const val KEY_DEFAULT_BROWSER_PROMPTED = "default_browser_prompted"
         const val KEY_ONBOARDING = "onboarding_version"

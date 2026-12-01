@@ -198,7 +198,12 @@ fun BrowserScreen(
     // 首页「快捷菜单」点击功能时转发给下面的 runMenuAction（它要等脚本菜单等函数声明之后才能定义）
     val quickRunner = remember { MenuActionRunner() }
     // 模糊壁纸：读/写磁盘缓存里已模糊好的小图，不再实时渲染模糊（首帧同步读缓存，命中时没有未模糊→模糊的闪动）
-    val blurredWallpaper = rememberBlurredWallpaper(settings.wallpaper, settings.wallpaperBlur, settings.wallpaperVersion)
+    val blurredWallpaper = rememberBlurredWallpaper(
+        settings.wallpaper,
+        settings.wallpaperBlur,
+        settings.wallpaperVersion,
+        settings.wallpaperBlurRadius,
+    )
     // 模糊图已就绪时屏幕上只会用到它：不再解一份屏幕分辨率的整图（约 10MB），「有壁纸」的判断也直接用模糊图
     val wallpaperFromCache = settings.wallpaperBlur && blurredWallpaper != null
     val fullWallpaper = rememberWallpaper(settings.wallpaper, settings.wallpaperVersion, enabled = !wallpaperFromCache)
@@ -703,8 +708,13 @@ fun BrowserScreen(
         },
     )
     // 「全局应用」：二级页面用壁纸当背景（见 GlobalWallpaper.kt）；没壁纸 / 开关关闭时为 null
-    val globalWallpaper = remember(settings.wallpaperGlobal, wallpaperBitmap, wallpaperFromCache) {
-        if (settings.wallpaperGlobal && wallpaperBitmap != null) GlobalWallpaper(wallpaperBitmap, scrim = !wallpaperFromCache) else null
+    val wallpaperOverlay = remember(settings.wallpaperBrightness) {
+        WallpaperBlurCache.brightnessOverlay(settings.wallpaperBrightness)
+    }
+    val globalWallpaper = remember(settings.wallpaperGlobal, wallpaperBitmap, wallpaperFromCache, wallpaperOverlay) {
+        if (settings.wallpaperGlobal && wallpaperBitmap != null) {
+            GlobalWallpaper(wallpaperBitmap, scrim = !wallpaperFromCache, overlay = wallpaperOverlay)
+        } else null
     }
     Box(modifier = Modifier.fillMaxSize()) {
     CompositionLocalProvider(LocalGlobalWallpaper provides globalWallpaper) {
@@ -770,6 +780,7 @@ fun BrowserScreen(
             wallpaperFromCache = wallpaperFromCache,
             blurredWallpaper = blurredWallpaper,
             wallpaperLayout = wallpaperLayout,
+            wallpaperOverlay = wallpaperOverlay,
             wallpaperBackdrop = wallpaperBackdrop,
             liquidRecord = if (settings.liquidGlass && settings.blurEnabled) Modifier.kyantLayerBackdrop(wallpaperLiquidBackdrop) else Modifier,
         )

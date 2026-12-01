@@ -342,7 +342,9 @@ object Downloader {
     ) {
         // 第三方下载器：带 onComplete 的调用（如应用自更新，要等下载完成后安装）必须走内置下载器。
         // Gecko 的 Cookie 只能在后台线程取，所以先在 IO 取好，再回主线程拉起外部应用；失败回退内置。
-        if (onComplete == null && ExternalDownloader.active(context)) {
+        val blobLike = url.startsWith("blob:", ignoreCase = true) || url.startsWith("data:", ignoreCase = true)
+        // 第三方下载器拿不到 blob:/data:（需要页面上下文），这类请求必须走内置 blob 抽取 / data URI 落盘
+        if (!blobLike && onComplete == null && ExternalDownloader.active(context)) {
             val appCtx = context.applicationContext
             scope.launch {
                 val cookie = if (withCookies) {

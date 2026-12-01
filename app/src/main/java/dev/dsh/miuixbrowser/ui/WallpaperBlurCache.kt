@@ -36,12 +36,19 @@ object WallpaperBlurCache {
     fun scrimColor(dark: Boolean): androidx.compose.ui.graphics.Color =
         if (dark) androidx.compose.ui.graphics.Color.Black.copy(alpha = SCRIM_ALPHA_DARK)
         else androidx.compose.ui.graphics.Color.White.copy(alpha = SCRIM_ALPHA_LIGHT)
+
+    /** 亮度 <1 叠黑、>1 叠白；1 = 不叠。 */
+    fun brightnessOverlay(brightness: Float): androidx.compose.ui.graphics.Color? = when {
+        brightness < 0.99f -> androidx.compose.ui.graphics.Color.Black.copy(alpha = ((1f - brightness) * 0.8f).coerceIn(0f, 0.5f))
+        brightness > 1.01f -> androidx.compose.ui.graphics.Color.White.copy(alpha = ((brightness - 1f) * 0.6f).coerceIn(0f, 0.35f))
+        else -> null
+    }
     private const val MAX_SIDE = 360
     /** 模糊半径占短边的比例，约等于原先 28dp 在手机屏宽上的视觉强度。 */
     private const val RADIUS_RATIO = 0.075f
 
-    private fun cacheFile(context: Context, uri: String, dark: Boolean): File {
-        val md = MessageDigest.getInstance("MD5").digest("$VERSION|${if (dark) 'd' else 'l'}|$uri".toByteArray())
+    private fun cacheFile(context: Context, uri: String, dark: Boolean, radiusDp: Float): File {
+        val md = MessageDigest.getInstance("MD5").digest("$VERSION|${if (dark) 'd' else 'l'}|${"%.1f".format(radiusDp)}|$uri".toByteArray())
         val name = md.joinToString("") { "%02x".format(it) }
         return File(File(context.cacheDir, DIR).apply { mkdirs() }, "$name.jpg")
     }
@@ -65,9 +72,9 @@ object WallpaperBlurCache {
      * 用于首帧直接拿到模糊图，避免「先显示未模糊原图再切换」的闪动。
      * 不拿生成锁：主线程调用时不会被后台正在进行的模糊生成卡住。
      */
-    fun peek(context: Context, uri: String, dark: Boolean): Bitmap? {
+    fun peek(context: Context, uri: String, dark: Boolean, radiusDp: Float = 28f): Bitmap? {
         if (uri.isBlank()) return null
-        val file = cacheFile(context, uri, dark)
+        val file = cacheFile(context, uri, dark, radiusDp)
         memGet(file.name)?.let { return it }
         if (!file.exists() || file.length() <= 0) return null
         val bmp = BitmapFactory.decodeFile(file.absolutePath) ?: return null
@@ -76,21 +83,21 @@ object WallpaperBlurCache {
     }
 
     /** 读取缓存；没有则生成并写入。必须在 IO 线程调用；生成过程串行，但不阻塞 [peek]。 */
-    fun getOrCreate(context: Context, uri: String, dark: Boolean): Bitmap? {
+    fun getOrCreate(context: Context, uri: String, dark: Boolean, radiusDp: Float = 28f): Bitmap? {
         if (uri.isBlank()) return null
-        val file = cacheFile(context, uri, dark)
+        val file = cacheFile(context, uri, dark, radiusDp)
         memGet(file.name)?.let { return it }
         return synchronized(genLock) {
-            memGet(file.name) ?: loadOrGenerate(context, uri, file, dark)?.also { memPut(file.name, it) }
+            memGet(file.name) ?: loadOrGenerate(context, uri, file, dark, radiusDp)?.also { memPut(file.name, it) }
         }
     }
 
-    private fun loadOrGenerate(context: Context, uri: String, file: File, dark: Boolean): Bitmap? {
+    private fun loadOrGenerate(context: Context, uri: String, file: File, dark: Boolean, radiusDp: Float): Bitmap? {
         if (file.exists() && file.length() > 0) {
             BitmapFactory.decodeFile(file.absolutePath)?.let { return it }
             file.delete()
         }
-        val blurred = runCatching { generate(context, uri, dark) }.getOrNull() ?: return null
+        val blurred = runCatching { generate(context, uri, dark, radiusDp) }.getOrNull() ?: return null
         runCatching {
             val tmp = File(file.parentFile, file.name + ".tmp")
             tmp.outputStream().use { blurred.compress(Bitmap.CompressFormat.JPEG, 92, it) }
@@ -106,7 +113,7 @@ object WallpaperBlurCache {
         runCatching { File(context.cacheDir, DIR).listFiles()?.forEach { it.delete() } }
     }
 
-    private fun generate(context: Context, uri: String, dark: Boolean): Bitmap? {
+    private fun generate(context: Context, uri: String, dark: Boolean, radiusDp: Float): Bitmap? {
         val resolver = context.contentResolver
         val parsed = Uri.parse(uri)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -133,7 +140,8 @@ object WallpaperBlurCache {
         val px = IntArray(w * h)
         small.getPixels(px, 0, w, 0, 0, w, h)
         small.recycle()
-        val radius = max(2, (min(w, h) * RADIUS_RATIO).roundToInt())
+        val ratio = RADIUS_RATIO * (radiusDp / 28f).coerceIn(0.05f, 2f)
+        val radius = max(2, (min(w, h) * ratio).roundToInt())
         repeat(3) {
             boxBlurH(px, w, h, radius)
             boxBlurV(px, w, h, radius)

@@ -35,6 +35,7 @@ internal fun BrowserWallpaperLayer(
     wallpaperFromCache: Boolean,
     blurredWallpaper: ImageBitmap?,
     wallpaperLayout: WallpaperLayout,
+    wallpaperOverlay: Color?,
     wallpaperBackdrop: MiuixLayerBackdrop,
     liquidRecord: Modifier,
 ) {
@@ -63,6 +64,10 @@ internal fun BrowserWallpaperLayer(
                     filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium,
                     modifier = Modifier.fillMaxSize(),
                 )
+                // 亮度：叠一层黑/白，缓存图与非缓存图都生效
+                wallpaperOverlay?.let { overlay ->
+                    Box(modifier = Modifier.fillMaxSize().background(overlay))
+                }
                 // 压暗层：缓存图里已烘进，只有显示未模糊原图（模糊关闭 / 缓存未就绪）时才另盖
                 if (!wallpaperFromCache) {
                     Box(modifier = Modifier.fillMaxSize().background(WallpaperBlurCache.scrimColor(isAppDarkTheme())))

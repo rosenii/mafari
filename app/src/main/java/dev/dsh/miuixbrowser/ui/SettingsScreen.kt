@@ -50,6 +50,8 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -115,6 +117,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -193,6 +196,7 @@ fun SettingsScreen(
     var showSearch by remember { mutableStateOf(false) }
     var showAddEngine by remember { mutableStateOf(false) }
     var showWallpaper by remember { mutableStateOf(false) }
+    var showWallpaperEffects by remember { mutableStateOf(false) }
     var showAppIcon by remember { mutableStateOf(false) }
     var showGlassParams by remember { mutableStateOf(false) }
     var showPermSheet by remember { mutableStateOf(false) }
@@ -751,13 +755,17 @@ fun SettingsScreen(
                 },
             )
 
-            AppGlassDialog(
+            AppBottomSheet(
                 show = showWallpaper,
                 title = tr("壁纸"),
                 backdrop = if (glass) backdrop else null,
                 onDismissRequest = { showWallpaper = false },
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
                     WallpaperDialogRow(
                         title = tr("选择壁纸"),
                         onClick = {
@@ -774,15 +782,13 @@ fun SettingsScreen(
                         },
                     )
                     WallpaperDialogRow(
-                        title = tr("模糊壁纸"),
-                        summary = tr("主页壁纸做高斯模糊，减少干扰"),
-                        onClick = { settings.updateWallpaperBlur(!settings.wallpaperBlur) },
-                    ) {
-                        AppSwitch(
-                            checked = settings.wallpaperBlur,
-                            onCheckedChange = { settings.updateWallpaperBlur(it) },
-                        )
-                    }
+                        title = tr("壁纸效果"),
+                        summary = tr("模糊度 {0} · 亮度 {1}", settings.wallpaperBlurRadius.toInt(), "%.2f".format(settings.wallpaperBrightness)),
+                        onClick = {
+                            showWallpaper = false
+                            showWallpaperEffects = true
+                        },
+                    )
                     WallpaperDialogRow(
                         title = tr("全局应用"),
                         summary = tr("壁纸同时作为设置等二级页面的背景"),
@@ -793,14 +799,100 @@ fun SettingsScreen(
                             onCheckedChange = { settings.updateWallpaperGlobal(it) },
                         )
                     }
-                    Spacer(Modifier.height(10.dp))
+                }
+            }
+
+            AppBottomSheet(
+                show = showWallpaperEffects,
+                title = tr("壁纸效果"),
+                backdrop = if (glass) backdrop else null,
+                onDismissRequest = { showWallpaperEffects = false },
+                scrollContent = true,
+            ) {
+                val sheetInsets = LocalBottomSheetInsets.current
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(top = sheetInsets.top, bottom = sheetInsets.bottom + 20.dp, start = 20.dp, end = 20.dp),
+                ) {
+                    val preview = rememberWallpaper(settings.wallpaper, settings.wallpaperVersion)
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .height(220.dp)
+                            .aspectRatio(9f / 16f)
+                            .squircleClip(24.dp)
+                            .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (preview != null) {
+                            Image(
+                                bitmap = preview,
+                                contentDescription = tr("壁纸预览"),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .then(
+                                        if (settings.wallpaperBlur) {
+                                            Modifier.blur(settings.wallpaperBlurRadius.dp)
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
+                            )
+                            WallpaperBlurCache.brightnessOverlay(settings.wallpaperBrightness)?.let { c ->
+                                Box(Modifier.fillMaxSize().background(c))
+                            }
+                        } else {
+                            Text(tr("尚未选择壁纸"), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.weight(1f)) {
+                            Text(tr("模糊壁纸"), fontSize = 16.sp, color = MiuixTheme.colorScheme.onSurface)
+                            Text(
+                                tr("主页壁纸做高斯模糊，减少干扰"),
+                                fontSize = 12.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                        AppSwitch(
+                            checked = settings.wallpaperBlur,
+                            onCheckedChange = { settings.updateWallpaperBlur(it) },
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(tr("模糊度"), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurface)
+                    Slider(
+                        value = settings.wallpaperBlurRadius,
+                        onValueChange = { settings.updateWallpaperBlurRadius(it) },
+                        onValueChangeFinished = { settings.bumpWallpaperVersion() },
+                        valueRange = 0f..40f,
+                        enabled = settings.wallpaperBlur,
+                    )
+                    Text("${settings.wallpaperBlurRadius.toInt()} dp", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    Spacer(Modifier.height(12.dp))
+                    Text(tr("亮度"), fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurface)
+                    Slider(
+                        value = settings.wallpaperBrightness,
+                        onValueChange = { settings.updateWallpaperBrightness(it) },
+                        valueRange = 0.5f..1.5f,
+                    )
+                    Text("%.2f".format(settings.wallpaperBrightness), fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    Spacer(Modifier.height(16.dp))
                     AppDialogButton(
-                        onClick = { showWallpaper = false },
+                        onClick = {
+                            settings.updateWallpaperBlurRadius(28f)
+                            settings.updateWallpaperBrightness(1f)
+                            settings.bumpWallpaperVersion()
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         cornerRadius = 14.dp,
                         minHeight = 44.dp,
                     ) {
-                        Text(text = tr("关闭"), fontSize = 16.sp, style = MiuixTheme.textStyles.button)
+                        Text(tr("恢复默认"), fontSize = 16.sp, style = MiuixTheme.textStyles.button)
                     }
                 }
             }

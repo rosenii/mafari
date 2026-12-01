@@ -81,6 +81,9 @@ enum class MenuAction(
 
     /** Firefox 账户（仅带 Firefox 同步的版本）：点开进入「Firefox账户同步」，登录后图标换成账号头像 */
     Account("account", tr("账户"), AppIcons.Account),
+
+    /** 直接退出浏览器（结束进程，保留已落盘的会话状态） */
+    Exit("exit", tr("退出"), MiuixIcons.Symbol.Close1.toImageVector()),
 }
 
 /** 菜单「同步」是否进行中：更多菜单和首页快捷菜单共用，两处的图标 / 文字一起变化 */
