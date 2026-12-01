@@ -153,6 +153,47 @@ class StorageApiTest {
         assertEquals(ErrorCodes.BAD_REQUEST, badSet.getJSONObject("error").getString("code"))
     }
 
+    @Test fun sessionAccessLevelOpensSessionForContentScripts() {
+        val f = Fixture(tmp.root)
+        try {
+            // 默认只允许受信上下文
+            assertEquals(
+                ErrorCodes.DENIED_PERMISSION,
+                f.call("storage.session.get", "[null]", csSender).getJSONObject("error").getString("code"),
+            )
+            // 内容脚本不能自己放开
+            assertEquals(
+                ErrorCodes.DENIED_PERMISSION,
+                f.call(
+                    "storage.session.setAccessLevel",
+                    """[{"accessLevel":"TRUSTED_AND_UNTRUSTED_CONTEXTS"}]""",
+                    csSender,
+                ).getJSONObject("error").getString("code"),
+            )
+            // 拓展页面放开后 content script 可读写 session
+            assertTrue(
+                f.call(
+                    "storage.session.setAccessLevel",
+                    """[{"accessLevel":"TRUSTED_AND_UNTRUSTED_CONTEXTS"}]""",
+                    pageSender,
+                ).getBoolean("ok"),
+            )
+            assertTrue(f.call("storage.session.set", """[{"a":1}]""", csSender).getBoolean("ok"))
+            assertEquals(1, f.call("storage.session.get", """["a"]""", csSender).getJSONObject("result").getInt("a"))
+            // 收回后立即恢复默认
+            assertTrue(
+                f.call("storage.session.setAccessLevel", """[{"accessLevel":"TRUSTED_CONTEXTS"}]""", pageSender)
+                    .getBoolean("ok"),
+            )
+            assertEquals(
+                ErrorCodes.DENIED_PERMISSION,
+                f.call("storage.session.get", "[null]", csSender).getJSONObject("error").getString("code"),
+            )
+        } finally {
+            SessionAccess.forget(TestExt.ID)
+        }
+    }
+
     @Test fun endToEndRuntime() {
         val f = Fixture(tmp.root)
         assertEquals("Demo", f.call("runtime.getManifest", "[]", csSender).getJSONObject("result").getString("name"))

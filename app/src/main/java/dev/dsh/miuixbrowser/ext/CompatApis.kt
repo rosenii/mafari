@@ -73,6 +73,9 @@ class ManagementApi(private val repo: ExtensionRepository) {
         }
     }
 
+    /** 供 management.* 事件复用同一份 ExtensionInfo 形状。 */
+    internal fun infoFor(ext: InstalledExtension, self: Boolean = false): JSONObject = info(ext, self)
+
     private fun info(ext: InstalledExtension, self: Boolean) = JSONObject()
         .put("id", ext.spec.id)
         .put("name", ext.spec.name)

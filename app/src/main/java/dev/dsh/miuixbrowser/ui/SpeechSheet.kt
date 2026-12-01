@@ -55,7 +55,9 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.icon.symbol.Speaker
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.Download
@@ -138,8 +140,11 @@ internal fun SpeechSheet(
         ).show()
     }
 
-    /** [fileName] 不为空 = 来自本地文件；否则以 http(s) 开头按订阅地址取，其余当作粘贴的 JSON。 */
-    fun importEngines(raw: String, fileName: String? = null): Job {
+    /**
+     * [fileName] 不为空 = 来自本地文件；否则以 http(s) 开头按订阅地址取，其余当作粘贴的 JSON。
+     * [groupName] 用于「更新」：沿用用户改过的订阅名，不要被订阅文件里的标题覆盖。
+     */
+    fun importEngines(raw: String, fileName: String? = null, groupName: String? = null): Job {
         return scope.launch {
             toast(tr("正在读取语音引擎订阅…"))
             val trimmed = raw.trim()
@@ -166,7 +171,12 @@ internal fun SpeechSheet(
                 else -> { groupKey = "paste:$hash"; defaultName = tr("粘贴导入") + " " + hash.takeLast(4) }
             }
             runCatching { SpeechEngineImport.parse(text) }.onSuccess { res ->
-                val added = SpeechEngineStore.importAll(context, res.engines, groupKey, res.title.ifBlank { defaultName })
+                // 更新既有订阅：优先用用户重命名后的名字，其次才是订阅文件里的标题
+                val existing = SpeechEngineStore.engines.firstOrNull { it.groupKey == groupKey }?.groupName.orEmpty()
+                val name = groupName?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: existing.takeIf { it.isNotBlank() }
+                    ?: res.title.ifBlank { defaultName }
+                val added = SpeechEngineStore.importAll(context, res.engines, groupKey, name)
                 groupOpen[groupKey] = true
                 val sb = StringBuilder(tr("已导入 {0} 个语音引擎（新增 {1} 个）", res.engines.size, added))
                 if (res.skipped > 0) sb.append(tr("，跳过 {0} 个", res.skipped))
@@ -186,14 +196,14 @@ internal fun SpeechSheet(
     val updating = remember { mutableStateMapOf<String, Boolean>() }
 
     /** 更新订阅：URL 订阅按原地址重新拉取（同一 groupKey，只更新 / 新增，不会新建文件夹）；本地文件 / 粘贴导入没有来源可拉。 */
-    fun updateGroup(key: String) {
+    fun updateGroup(key: String, currentName: String = "") {
         if (!key.startsWith("url:")) {
             toast(tr("本地文件 / 粘贴导入的订阅无法在线更新，请重新导入"))
             return
         }
         if (updating[key] == true) return
         updating[key] = true
-        importEngines(key.removePrefix("url:")).invokeOnCompletion { updating.remove(key) }
+        importEngines(key.removePrefix("url:"), groupName = currentName).invokeOnCompletion { updating.remove(key) }
     }
 
     val engineFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -305,6 +315,7 @@ internal fun SpeechSheet(
                     val current = engines.firstOrNull { it.id == SpeechEngineStore.selectedId } ?: engines.firstOrNull()
                     fun leaf(e: SpeechEngine) = DropdownItem(
                         text = e.displayName,
+                        icon = menuIcon(MiuixIcons.Symbol.Speaker.toImageVector()),
                         selected = e.id == current?.id,
                         onClick = { SpeechEngineStore.select(context, e.id) },
                     )
@@ -315,6 +326,7 @@ internal fun SpeechSheet(
                             engines.filter { it.groupKey.isNotEmpty() }.groupBy { it.groupKey }.values.map { list ->
                                 DropdownItem(
                                     text = list.first().groupName.ifBlank { tr("语音订阅") },
+                                    icon = menuIcon(MiuixIcons.Symbol.Folder.toImageVector()),
                                     summary = list.firstOrNull { it.id == current?.id }?.displayName,
                                     children = list.map(::leaf),
                                 )
@@ -373,7 +385,7 @@ internal fun SpeechSheet(
                                 editGroupName = gName
                                 editGroupUrl = if (key.startsWith("url:")) key.removePrefix("url:") else ""
                             },
-                            onUpdate = { updateGroup(key) },
+                            onUpdate = { updateGroup(key, gName) },
                             updating = updating[key] == true,
                         )
                         if (open) {

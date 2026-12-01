@@ -882,12 +882,14 @@ fun AppDropdownPreference(
 private const val CascadePageSize = 20
 
 /**
- * 给级联菜单做懒加载：每层首屏只放 [CascadePageSize] 条，底部追加「加载更多」。
+ * 给级联菜单做懒加载，并让菜单打开时能定位到当前选中项。
  *
  * Miuix 的 GlassIconDropdownMenu 会把 children 一次性全部组合出来；书源订阅动辄上百条，
- * 展开时会卡很久。这里只把当前页交给它，点「加载更多」再加一页。
+ * 展开时会卡很久，所以每层只放一页（[CascadePageSize] 条）。初始窗口不是固定从第 0 条开始，
+ * 而是**选中项所在的那一页**：选中项在窗口里，miuix 的 bringIntoView 才能把它滚进视野；
+ * 窗口上方 / 下方各补一条「加载更早 / 加载更多」，可以继续往两头翻。
  * 同时把叶子项的点击包一层收起：菜单本身用 collapseOnSelection = false 运行，
- * 否则点「加载更多」也会被当成选中而关闭菜单。
+ * 否则点「加载更早 / 更多」也会被当成选中而关闭菜单。
  */
 @Composable
 private fun paginateCascadeEntries(
@@ -895,13 +897,22 @@ private fun paginateCascadeEntries(
     collapseOnSelection: Boolean,
     onDismissRequest: () -> Unit,
 ): List<DropdownEntry> {
-    val limits = remember { mutableStateMapOf<String, Int>() }
+    // key -> (向前多加载的页数, 向后多加载的页数)；初始窗口由选中项位置决定，不计入这里
+    val extra = remember { mutableStateMapOf<String, Pair<Int, Int>>() }
 
-    fun visibleCount(key: String, total: Int): Int =
-        (limits[key] ?: CascadePageSize).coerceIn(0, total)
+    fun initialRange(items: List<DropdownItem>): IntRange {
+        val selected = items.indexOfFirst { it.selected || it.children.orEmpty().any { c -> c.selected } }
+        val start = if (selected >= 0) (selected / CascadePageSize) * CascadePageSize else 0
+        return start until (start + CascadePageSize).coerceAtMost(items.size)
+    }
 
-    fun loadMore(key: String, total: Int) {
-        limits[key] = (visibleCount(key, total) + CascadePageSize).coerceAtMost(total)
+    fun window(key: String, items: List<DropdownItem>): IntRange {
+        if (items.isEmpty()) return IntRange.EMPTY
+        val (earlier, more) = extra[key] ?: (0 to 0)
+        val base = initialRange(items)
+        val start = (base.first - earlier * CascadePageSize).coerceAtLeast(0)
+        val end = (base.last + 1 + more * CascadePageSize).coerceAtMost(items.size)
+        return start until end
     }
 
     fun leaf(item: DropdownItem): DropdownItem {
@@ -916,9 +927,20 @@ private fun paginateCascadeEntries(
     }
 
     fun page(items: List<DropdownItem>, key: String): List<DropdownItem> {
-        val shown = visibleCount(key, items.size)
-        val result = ArrayList<DropdownItem>(shown + 1)
-        items.take(shown).forEachIndexed { index, item ->
+        if (items.isEmpty()) return emptyList()
+        val range = window(key, items)
+        val result = ArrayList<DropdownItem>(range.count() + 2)
+        if (range.first > 0) {
+            result += DropdownItem(
+                text = tr("加载更早（还有 {0} 项）", range.first),
+                onClick = {
+                    val (earlier, more) = extra[key] ?: (0 to 0)
+                    extra[key] = (earlier + 1) to more
+                },
+            )
+        }
+        for (index in range) {
+            val item = items[index]
             val children = item.children
             if (!children.isNullOrEmpty()) {
                 result += item.copy(children = page(children, "$key/i$index"))
@@ -926,11 +948,14 @@ private fun paginateCascadeEntries(
                 result += leaf(item)
             }
         }
-        val remaining = items.size - shown
+        val remaining = items.size - (range.last + 1)
         if (remaining > 0) {
             result += DropdownItem(
                 text = tr("加载更多（还有 {0} 项）", remaining),
-                onClick = { loadMore(key, items.size) },
+                onClick = {
+                    val (earlier, more) = extra[key] ?: (0 to 0)
+                    extra[key] = earlier to (more + 1)
+                },
             )
         }
         return result

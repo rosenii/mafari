@@ -78,6 +78,28 @@ class TabsApiTest {
         return (0 until arr.length()).map { arr.getJSONObject(it).getInt("id") }
     }
 
+    @Test fun detectLanguageUsesDocumentLang() {
+        install()
+        bridge.evalHandler = { _, _ -> JSONObject.quote("zh-CN") }
+        assertEquals("zh", call("tabs.detectLanguage", tabA).getString("result"))
+
+        bridge.evalHandler = { _, _ -> JSONObject.quote("") }
+        assertEquals("und", call("tabs.detectLanguage", tabA).getString("result"))
+
+        // 页面不可执行 / 返回 null
+        bridge.evalHandler = { _, _ -> null }
+        assertEquals("und", call("tabs.detectLanguage", tabA).getString("result"))
+    }
+
+    @Test fun normalizeLanguage() {
+        assertEquals("zh", TabsApi.normalizeLanguage("zh-CN"))
+        assertEquals("en", TabsApi.normalizeLanguage("en_US"))
+        assertEquals("fr", TabsApi.normalizeLanguage("fr"))
+        assertEquals("und", TabsApi.normalizeLanguage(""))
+        assertEquals("und", TabsApi.normalizeLanguage("C"))
+        assertEquals("und", TabsApi.normalizeLanguage("und"))
+    }
+
     // ───── 权限裁剪 ─────
 
     @Test fun queryHidesDetailsWithoutPermission() {

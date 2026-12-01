@@ -6,6 +6,7 @@
 package dev.dsh.miuixbrowser.ext
 
 import androidx.compose.runtime.mutableStateMapOf
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Runtime state consumed by Mafari's extension shortcut sheet, not merely stored in JS. */
@@ -13,6 +14,9 @@ data class WebExtActionState(val title: String = "", val badgeText: String = "",
 
 class ActionApi {
     val states = mutableStateMapOf<String, WebExtActionState>()
+
+    /** pageAction.show/hide 的按标签可见状态：Chrome 里这是 per-tab 的。 */
+    private val pageActionHidden = HashMap<String, MutableSet<Int>>()
     fun state(ext: InstalledExtension) = states.getOrPut(ext.spec.id) { WebExtActionState(
         title = ext.spec.action?.title.orEmpty(), popup = ext.spec.action?.popup) }
 
@@ -29,9 +33,33 @@ class ActionApi {
         registerPrefix("browserAction")
         // pageAction 复用同一份状态；显示槽位仍由 Mafari 拓展菜单承担
         registerPrefix("pageAction")
-        router.register("pageAction.show") { _, _ -> null }
-        router.register("pageAction.hide") { _, _ -> null }
-        router.register("pageAction.isShown") { _, _ -> true }
+        router.register("pageAction.show") { c, a -> setPageActionShown(c.ext.spec.id, tabIdOf(a), true); null }
+        router.register("pageAction.hide") { c, a -> setPageActionShown(c.ext.spec.id, tabIdOf(a), false); null }
+        router.register("pageAction.isShown") { c, a -> isPageActionShown(c.ext.spec.id, tabIdOf(a)) }
+    }
+
+    /** 没有 tabId 时按 0 处理（Chrome 要求传 tabId；这里不为了这个参数直接报错）。 */
+    private fun tabIdOf(a: JSONArray): Int {
+        val v = a.argOrNull(0)
+        return when (v) {
+            is Number -> v.toInt()
+            is String -> v.toIntOrNull() ?: 0
+            else -> 0
+        }
+    }
+
+    private fun setPageActionShown(extId: String, tabId: Int, shown: Boolean) {
+        val hidden = pageActionHidden.getOrPut(extId) { HashSet() }
+        if (shown) hidden.remove(tabId) else hidden.add(tabId)
+    }
+
+    private fun isPageActionShown(extId: String, tabId: Int): Boolean =
+        pageActionHidden[extId]?.contains(tabId) != true
+
+    /** 卸载 / 停用时清掉状态，避免 extId 复用时继承旧状态。 */
+    fun forget(extId: String) {
+        states.remove(extId)
+        pageActionHidden.remove(extId)
     }
     private fun normalizeColor(value: Any?): String? = when (value) {
         is org.json.JSONArray -> if (value.length() >= 3) runCatching {

@@ -81,6 +81,37 @@ object Downloader {
 
     val tasks = mutableStateListOf<DownloadTask>()
 
+    /** 任务状态变化监听（扩展 downloads.onChanged 等）。回调可能在 IO 线程，调用方自己切线程。 */
+    fun interface TaskListener {
+        fun onTaskChanged(task: DownloadTask, previous: DownloadTask?)
+    }
+
+    /** 任务从列表里消失（删除、文件丢失清理）。[DownloadTask] 是删除前的快照。 */
+    fun interface TaskRemovedListener {
+        fun onTaskRemoved(task: DownloadTask)
+    }
+
+    private val taskListeners = java.util.concurrent.CopyOnWriteArrayList<TaskListener>()
+    private val removedListeners = java.util.concurrent.CopyOnWriteArrayList<TaskRemovedListener>()
+
+    fun addTaskListener(listener: TaskListener) { taskListeners.addIfAbsent(listener) }
+
+    fun removeTaskListener(listener: TaskListener) { taskListeners.remove(listener) }
+
+    fun addTaskRemovedListener(listener: TaskRemovedListener) { removedListeners.addIfAbsent(listener) }
+
+    fun removeTaskRemovedListener(listener: TaskRemovedListener) { removedListeners.remove(listener) }
+
+    private fun notifyTask(task: DownloadTask, previous: DownloadTask?) {
+        if (taskListeners.isEmpty()) return
+        for (l in taskListeners) runCatching { l.onTaskChanged(task, previous) }
+    }
+
+    private fun notifyRemoved(task: DownloadTask) {
+        if (removedListeners.isEmpty()) return
+        for (l in removedListeners) runCatching { l.onTaskRemoved(task) }
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = ConcurrentHashMap<Long, Job>()
     private val numberFormat = DecimalFormat("0.0")
@@ -209,6 +240,7 @@ object Downloader {
                     }.getOrDefault(true)
                     if (!exists) {
                         tasks.removeAll { it.id == t.id }
+                        notifyRemoved(t)
                         forget(t.id)
                     }
                 }
@@ -274,10 +306,20 @@ object Downloader {
     }
 
     internal fun update(id: Long, transform: (DownloadTask) -> DownloadTask) {
+        var before: DownloadTask? = null
+        var after: DownloadTask? = null
         synchronized(tasks) {
             val index = tasks.indexOfFirst { it.id == id }
-            if (index >= 0) tasks[index] = transform(tasks[index])
+            if (index >= 0) {
+                val old = tasks[index]
+                val next = transform(old)
+                before = old
+                after = next
+                tasks[index] = next
+            }
         }
+        val changed = after
+        if (changed != null) notifyTask(changed, before)
     }
 
     internal fun updateAndPersist(id: Long, transform: (DownloadTask) -> DownloadTask) {
@@ -388,6 +430,7 @@ object Downloader {
         )
         if (onComplete != null) completions[task.id] = onComplete
         tasks.add(0, task)
+        notifyTask(task, null)
         persist(task.id)
         DownloadService.start(context)
         DownloadService.instance?.showStart(fileName, task.id)
@@ -425,6 +468,7 @@ object Downloader {
             task?.uri?.let { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
         }
         synchronized(tasks) { tasks.removeAll { it.id == id } }
+        if (task != null) notifyRemoved(task)
         segSaved.remove(id)
         forget(id)
         settle(id, false, "cancelled")

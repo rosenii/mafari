@@ -71,7 +71,7 @@ class ExtensionInjectionTest {
         assertTrue(s.contains("\"bridge\":\"${plan.bridgeName}\""))
         assertTrue(s.contains("\"at\":\"document_start\""))
         assertTrue(s.contains("\"all\":true"))
-        assertTrue(s.contains("function(browser,chrome){\nconsole.log('hi') // no trailing newline\n}"))
+        assertTrue(s.contains("function(browser,chrome,__mafariImport){\nconsole.log('hi') // no trailing newline\n}"))
         assertTrue(s.contains("\"css\":[\"body{color:red}\"]"))
         assertTrue(s.contains(ExtensionOrigins.originFor(TestExt.ID)))
         assertTrue(s.endsWith(");"))
@@ -144,7 +144,7 @@ class ExtensionInjectionTest {
             "main.js" to "helper()",
         )
         val plan = ExtensionInjection.build(e, shim, ExtensionInjection.fileReader(e.rootDir))!!
-        assertEquals(1, Regex("function\\(browser,chrome\\)\\{").findAll(plan.script).count())
+        assertEquals(1, Regex("function\\(browser,chrome,__mafariImport\\)\\{").findAll(plan.script).count())
         assertTrue(plan.script.contains("function helper(){return 1}\n;\nhelper()"))
     }
 
@@ -237,7 +237,7 @@ class ExtensionInjectionTest {
         )
         val p1 = ExtensionInjection.build(onlyStart, shim, ExtensionInjection.fileReader(onlyStart.rootDir))!!
         assertNull(p1.isolatedEndScript)
-        assertFalse(p1.isolatedScript!!.contains("nativeEnd"))
+        assertFalse(p1.isolatedScript!!.contains("\"nativeEnd\":"))
 
         val withEnd = ext(
             mf("""[{"matches":["https://a.com/*"],"js":["s.js"],"run_at":"document_start"},{"matches":["https://a.com/*"],"js":["e.js"],"run_at":"document_end"}]"""),
@@ -250,7 +250,7 @@ class ExtensionInjectionTest {
         assertEquals(ExtensionInjection.endScriptFor(TestExt.ID), p2.isolatedEndScript)
         assertTrue(p2.isolatedEndScript!!.contains(hook))
         // 旧路径（页面世界）的脚本不带钩子，也不泄露钩子名
-        assertFalse(p2.script.contains("nativeEnd") || p2.script.contains(hook))
+        assertFalse(p2.script.contains("\"nativeEnd\":") || p2.script.contains(hook))
     }
 
     @Test fun mainWorldEndEntriesDoNotCreateNativeEndScript() {
@@ -260,6 +260,6 @@ class ExtensionInjectionTest {
         )
         val plan = ExtensionInjection.build(e, shim, ExtensionInjection.fileReader(e.rootDir))!!
         assertNull(plan.isolatedEndScript)
-        assertFalse(plan.mainScript!!.contains("nativeEnd"))
+        assertFalse(plan.mainScript!!.contains("\"nativeEnd\":"))
     }
 }

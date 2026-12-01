@@ -182,10 +182,12 @@ fun AdBlockScreen(settings: AppSettings, onBack: () -> Unit, blurEnabled: Boolea
                                 listOf(
                                     DropdownItem(
                                         text = tr("添加订阅"),
+                                        icon = menuIcon(MiuixIcons.Symbol.Add.toImageVector()),
                                         onClick = { showAdd = true },
                                     ),
                                     DropdownItem(
                                         text = if (refreshingAll) tr("更新中…") else tr("全部更新"),
+                                        icon = menuIcon(MiuixIcons.Symbol.Refresh.toImageVector()),
                                         enabled = !refreshingAll,
                                         onClick = {
                                             if (AdBlock.subs.none { it.enabled && it.url.isNotBlank() }) {

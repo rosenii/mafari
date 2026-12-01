@@ -7,6 +7,7 @@ package dev.dsh.miuixbrowser.ext
 
 import android.content.Context
 import android.webkit.WebResourceResponse
+import dev.dsh.miuixbrowser.adblock.AdBlock
 import dev.dsh.miuixbrowser.data.HistoryStore
 import dev.dsh.miuixbrowser.script.ExtensionStore
 import kotlinx.coroutines.CoroutineScope
@@ -75,8 +76,22 @@ class ExtensionSystem(
         val prefix = ExtensionOrigins.originFor(ext.spec.id) + "/"
         if (!url.startsWith(prefix, ignoreCase = true)) return false
         val path = url.substring(prefix.length)
+        // 管理页优先用全屏 Activity（与 Gecko 的「新标签页」行为对齐），避免 sheet 的内容高度 / 视口测量影响布局。
+        val launched = runCatching {
+            context.startActivity(
+                android.content.Intent(context, dev.dsh.miuixbrowser.ExtensionPageActivity::class.java)
+                    .putExtra(dev.dsh.miuixbrowser.ExtensionPageActivity.EXTRA_EXT_ID, ext.spec.id)
+                    .putExtra(dev.dsh.miuixbrowser.ExtensionPageActivity.EXTRA_PATH, path)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            true
+        }.getOrDefault(false)
+        if (launched) {
+            log("ext ${ext.spec.id}: 打开自己的页面 path=$path -> 全屏拓展页面")
+            return true
+        }
         val handler = pages.openOptionsHandler
-        log("ext ${ext.spec.id}: 打开自己的页面 path=$path -> " + if (handler != null) "拓展页面 Sheet" else "无 UI 处理器，退回标签")
+        log("ext ${ext.spec.id}: 全屏页面启动失败 path=$path -> " + if (handler != null) "退回拓展页面 Sheet" else "无 UI 处理器，退回标签")
         if (handler == null) return false
         android.os.Handler(android.os.Looper.getMainLooper()).post { handler(ext.spec.id, path) }
         return true
@@ -84,6 +99,7 @@ class ExtensionSystem(
     private val webNavigation = WebNavigationApi(pages, { webViewExtensions() }) { tabs.bridgeOrNull() }
     val contextMenus = ContextMenusApi(pages)
     val actionApi = ActionApi()
+    private val management = ManagementApi(repo)
     private val webRequest = WebRequestApi(pages, { webViewExtensions() })
     private val declarativeNetRequest = DeclarativeNetRequestApi({ id -> repo.dataDir(id) }) { webViewExtensions() }
 
@@ -139,7 +155,7 @@ class ExtensionSystem(
         permissions.register(router)
         ClipboardApi(context.applicationContext).register(router)
         CommandsApi().register(router)
-        ManagementApi(repo).register(router)
+        management.register(router)
         IdleApi(context).register(router)
         DnsApi().register(router)
         TopSitesApi { historyStore }.register(router)
@@ -147,8 +163,8 @@ class ExtensionSystem(
         NotificationsApi(context.applicationContext, pages).register(router)
         BookmarksApi(context.applicationContext, pages).register(router)
         HistoryApi(historyStore).register(router)
-        DownloadsApi(context.applicationContext, pages).register(router)
-        CookiesApi().register(router)
+        DownloadsApi(context.applicationContext, pages, { webViewExtensions() }).register(router)
+        CookiesApi(pages, { webViewExtensions() }).register(router)
         NativeScriptsApi(nativeScripts).register(router)
         pages.backgroundListener = lifecycle
         sinks.add(tabHost)
@@ -186,8 +202,12 @@ class ExtensionSystem(
     fun contextMenuItems(context: String, documentUrl: String, targetUrl: String? = null): List<Pair<InstalledExtension, List<ContextMenusApi.Item>>> =
         webViewExtensions().mapNotNull { ext -> contextMenus.matching(ext, context, documentUrl, targetUrl).takeIf { it.isNotEmpty() }?.let { ext to it } }
 
-    fun onWebRequestBefore(tabId: Int, request: android.webkit.WebResourceRequest): WebResourceResponse? =
-        declarativeNetRequest.intercept(tabId, request) ?: webRequest.beforeRequest(tabId, request)
+    fun onWebRequestBefore(
+        tabId: Int,
+        request: android.webkit.WebResourceRequest,
+        initiatorUrl: String? = null,
+    ): WebResourceResponse? =
+        declarativeNetRequest.intercept(tabId, request, initiatorUrl) ?: webRequest.beforeRequest(tabId, request)
     // 以下两个 WebViewClient 近似事件，在由 NavigationListener 驱动的标签上让位给 [navigationSink]（真实状态码 / 响应头）
     fun onWebRequestMainFrameResponseStarted(tabId: Int, url: String) {
         if (!webNavigation.isListenerDriven(tabId)) webRequest.mainFrameResponseStarted(tabId, url)
@@ -203,7 +223,10 @@ class ExtensionSystem(
         if (!webNavigation.isListenerDriven(tabId)) webNavigation.committed(tabId, url)
     }
     fun onWebNavigationError(tabId: Int, url: String, error: String) = webNavigation.errorOccurred(tabId, url, error)
-    fun onWebNavigationForgetTab(tabId: Int) = webNavigation.forgetTab(tabId)
+    fun onWebNavigationForgetTab(tabId: Int) {
+        webNavigation.forgetTab(tabId)
+        declarativeNetRequest.forgetTab(tabId)
+    }
     fun onWebNavigationCompleted(tabId: Int, url: String) {
         if (!webNavigation.isListenerDriven(tabId)) webNavigation.completed(tabId, url)
     }
@@ -252,6 +275,32 @@ class ExtensionSystem(
         return activeTab.grant(extId, tab)
     }
 
+    /**
+     * 用户点击了没有 `default_popup` 的拓展图标：给该拓展自己的页面发 `action.onClicked` /
+     * `browserAction.onClicked`（payload 是当前前台标签）。没有后台页 / 没有监听器时是空操作，与 Chrome 一致。
+     */
+    fun onActionClicked(extId: String) {
+        uiScope.launch {
+            val ext = repo.get(extId)?.takeIf { it.enabled && EngineKind.WEBVIEW in it.engines } ?: return@launch
+            val tab = tabs.bridgeOrNull()?.list()?.firstOrNull { it.active } ?: return@launch
+            // 点击图标就是用户手势：和 Chrome 一样顺带授予 activeTab
+            if ("activeTab" in PermissionChecker.effectivePermissions(ext)) activeTab.grant(extId, tab)
+            val payload = TabsApi.toJson(ext, tab, activeTab.isGranted(extId, tab.id, tab.url))
+            pages.emitEvent(extId, "action.onClicked", payload)
+            pages.emitEvent(extId, "browserAction.onClicked", payload)
+            pages.emitEvent(extId, "pageAction.onClicked", payload)
+        }
+    }
+
+    /** management.onInstalled / onEnabled / onDisabled / onUninstalled：只发给声明 management 权限的拓展页面。 */
+    private fun emitManagement(event: String, payload: org.json.JSONObject) {
+        for (ext in webViewExtensions()) {
+            if ("management" in PermissionChecker.effectivePermissions(ext)) {
+                pages.emitEvent(ext.spec.id, event, payload)
+            }
+        }
+    }
+
     /** 拓展页面里的外链：交给普通标签打开。网址过 [TabUrlPolicy]（只放行 http / https，且不能是别的拓展的页面） */
     private fun openExternalLink(extId: String, url: String) {
         val bridge = tabs.bridgeOrNull() ?: return
@@ -281,6 +330,22 @@ class ExtensionSystem(
             "Cache-Control" to "no-cache",
         )
         return WebResourceResponse(res.mime, if (textual) "utf-8" else null, 200, "OK", headers, stream)
+    }
+
+    /**
+     * uBlock Origin 接管原生去广告：两套规则同时跑会重复拦截、重复隐藏元素，还会让请求日志出现双份。
+     * 只关闭「原生去广告」，不动网页增强 / 脚本 / 其它拓展。
+     */
+    fun syncNativeAdBlockPolicy() {
+        val ubo = runCatching {
+            repo.list().any {
+                it.enabled && (it.spec.id.contains("uBlock0", true) || it.spec.name.contains("uBlock Origin", true))
+            }
+        }.getOrDefault(false)
+        if (ubo && AdBlock.enabled) {
+            AdBlock.updateEnabled(false)
+            log("adblock: 检测到 uBlock Origin，自动关闭原生去广告（避免重复拦截 / 隐藏）")
+        }
     }
 
     /** 已启用、能在 WebView 上运行的拓展：标签页注入、后台页、菜单角标都用它（无痕范围由调用方过滤） */
@@ -321,6 +386,7 @@ class ExtensionSystem(
      */
     fun startAll(staggerMs: Long = 0L) {
         if (!active) return
+        syncNativeAdBlockPolicy()
         var delay = 0L
         for (ext in webViewExtensions()) {
             val id = ext.spec.id
@@ -362,37 +428,43 @@ class ExtensionSystem(
      * 后台页就绪后收到 runtime.onInstalled（reason = install / update）；更新会清掉旧闹钟，与 Chrome 一致。
      */
     fun onInstalled(ext: InstalledExtension, previous: InstalledExtension? = null) {
+        syncNativeAdBlockPolicy()
         val id = ext.spec.id
         activeTab.revokeExtension(id)
         lifecycle.cancel(id)
         pages.shutdown(id)
         tabHost.forget(id)
-        actionApi.states.remove(id)
+        actionApi.forget(id)
         webRequest.forget(id)
         storage.forget(id)
         bgExecutor.execute { alarms.reset(id) } // 与就绪 / 消失事件同一个线程，保证顺序
         if (active && ext.enabled && EngineKind.WEBVIEW in ext.engines) {
             if (pages.startBackground(ext) != null) lifecycle.expectInstalled(id, previous?.spec?.version)
         }
+        emitManagement("management.onInstalled", management.infoFor(ext))
     }
 
     /** 重新启用（主线程）：拉起后台页，不触发 onInstalled / onStartup；闹钟保留，就绪后补发错过的 */
     fun onEnabled(ext: InstalledExtension) {
+        syncNativeAdBlockPolicy()
         val id = ext.spec.id
         lifecycle.cancel(id)
         pages.shutdown(id)
         tabHost.forget(id)
         if (active && ext.enabled && EngineKind.WEBVIEW in ext.engines) pages.startBackground(ext)
+        emitManagement("management.onEnabled", management.infoFor(ext))
     }
 
     /** 停用（主线程）：关掉页面与连接；已打开标签里的 content script 要等页面重新加载才会消失。闹钟留在磁盘上 */
     fun onDisabled(extId: String) {
+        syncNativeAdBlockPolicy()
         activeTab.revokeExtension(extId)
         lifecycle.cancel(extId)
         pages.shutdown(extId)
         tabHost.forget(extId)
         webRequest.forget(extId)
         bgExecutor.execute { alarms.forget(extId) }
+        emitManagement("management.onDisabled", org.json.JSONObject().put("id", extId))
     }
 
     /** 卸载（主线程）：先关页面再删仓库，避免页面还在读已删除的文件 */
@@ -402,9 +474,10 @@ class ExtensionSystem(
         if (installed != null) dynamicScripts.clearAll(installed) else dynamicScripts.clearSession(extId)
         storage.forget(extId)
         contextMenus.forget(extId)
-        actionApi.states.remove(extId)
+        actionApi.forget(extId)
         declarativeNetRequest.forget(extId)
         ExtensionProfiles.delete(extId)
         repo.remove(extId)
+        emitManagement("management.onUninstalled", org.json.JSONObject().put("id", extId))
     }
 }

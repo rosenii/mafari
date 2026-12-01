@@ -564,7 +564,7 @@ open class WebAppActivity : ComponentActivity() {
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 progress.visibility = View.VISIBLE
                 onLoadingChanged(true)
-                if (!cosmeticDocStart) view.evaluateJavascript(AdBlock.COSMETIC_JS, null)
+                if (!cosmeticDocStart) view.evaluateJavascript(AdBlock.documentStartScript(), null)
                 fpInjector.onPageStarted(url)
             }
 
@@ -572,7 +572,7 @@ open class WebAppActivity : ComponentActivity() {
                 progress.visibility = View.GONE
                 onLoadingChanged(false)
                 injectMissingUserScripts(view)
-                if (!cosmeticDocStart) view.evaluateJavascript(AdBlock.COSMETIC_JS, null)
+                if (!cosmeticDocStart) view.evaluateJavascript(AdBlock.documentStartScript(), null)
                 syncThemeColor()
                 view.postDelayed({ syncThemeColor() }, 600)
             }
@@ -746,8 +746,8 @@ open class WebAppActivity : ComponentActivity() {
     private var cosmeticDocStart = false
 
     /**
-     * 与浏览器一致：装上 MafariAdblock 桥，把 COSMETIC_JS 作为 document-start 脚本注入所有框架，
-     * 页面里的脚本向桥取本站点的隐藏 CSS。开关、规则订阅与站点白名单都在 AdBlock.cosmeticCss 里判断。
+     * 与浏览器一致：装上 MafariAdblock 桥，把 AdBlock.documentStartScript() 作为 document-start 脚本注入所有框架，
+     * 页面里的脚本向桥取本站点的隐藏 CSS / 扩展规则。开关、规则订阅与站点白名单都在 AdBlock 里判断。
      * 必须在首次加载网页之前调用。
      */
     private fun setupCosmeticFilter() {
@@ -762,7 +762,7 @@ open class WebAppActivity : ComponentActivity() {
         }
         runCatching {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-                androidx.webkit.WebViewCompat.addDocumentStartJavaScript(webView, AdBlock.COSMETIC_JS, setOf("*"))
+                androidx.webkit.WebViewCompat.addDocumentStartJavaScript(webView, AdBlock.documentStartScript(), setOf("*"))
                 cosmeticDocStart = true
             }
         }.onFailure { Diag.log("webapp adblock: document-start install failed ${it.message}") }

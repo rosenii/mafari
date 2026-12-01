@@ -146,7 +146,7 @@ internal fun BrowserTab.setupWebView() {
                 val cacheJs = InjectAssets.read(appContext, "mafari_blob_cache.js") ?: error("mafari_blob_cache.js missing")
                 androidx.webkit.WebViewCompat.addDocumentStartJavaScript(webView, cacheJs, setOf("*"))
             }.onFailure { Diag.log("blob cache install failed: ${it.message}") }
-            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(webView, AdBlock.COSMETIC_JS, setOf("*"))
+            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(webView, AdBlock.documentStartScript(), setOf("*"))
             // 指纹保护不在这里注册：它按 origin 注册（fpInjector?.prepare），配置内联在各 origin 自己的脚本里
             adblockDocStart = true
         }
@@ -272,7 +272,7 @@ internal fun BrowserTab.setupWebView() {
             errorText = null
             syncNav()
             syncUserScripts()
-            if (!adblockDocStart) view.evaluateJavascript(AdBlock.COSMETIC_JS, null)
+            if (!adblockDocStart) view.evaluateJavascript(AdBlock.documentStartScript(), null)
             // 主路径：补注册（只对之后的加载生效）；降级路径：补跑脚本
             fpInjector?.onPageStarted(pageUrl)
         }
@@ -324,7 +324,7 @@ internal fun BrowserTab.setupWebView() {
             if (!parked && !visited.isNullOrEmpty()) onVisited?.invoke(visited, title)
 
             scripts.injectMissing(view)
-            if (!adblockDocStart) view.evaluateJavascript(AdBlock.COSMETIC_JS, null)
+            if (!adblockDocStart) view.evaluateJavascript(AdBlock.documentStartScript(), null)
             // 重定向 / 跳转后以最终地址为准更新页面主机名，去广告的第三方判定、白名单、$domain 都依赖它
             updatePageHost(pageUrl)
             inspector.install(view)
@@ -368,7 +368,10 @@ internal fun BrowserTab.setupWebView() {
                 return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
             }
             if (dev.dsh.miuixbrowser.sniff.MediaSniff.enabled && !request.isForMainFrame) sniffRequest(request)
-            val extensionBlocking = if (!incognito) appContext.appContainer.webExtensionsOrNull?.onWebRequestBefore(id, request) else null
+            // 顶层页面地址给 DNR 的 initiatorDomains / topDomains 用；取标签自己记录的 url，不信任页面自报
+            val extensionBlocking = if (!incognito) {
+                appContext.appContainer.webExtensionsOrNull?.onWebRequestBefore(id, request, if (request.isForMainFrame) null else url)
+            } else null
             return extensionBlocking ?: webExtensionResource(request) ?:
             if (incognito && !adblockInIncognito) null
             else AdBlock.intercept(request, pageHost, blockTrackers, if (incognito || !AdBlock.requestLogOn) null else requestLog)

@@ -369,11 +369,50 @@ class WebViewExtBackend(
             else -> tr("不支持")
         }
         when {
-            f.startsWith("permission:") -> "${f.removePrefix("permission:")}：$state"
+            f.startsWith("permission:") -> {
+                val api = f.removePrefix("permission:")
+                // 部分支持的能力补一句「实际能做什么」，比只写「部分支持」有用；不支持 / 未实现的只写状态
+                val note = if (c.level == SupportLevel.PARTIAL) apiSupportNote(api) else null
+                if (note != null) "$api：$state（$note）" else "$api：$state"
+            }
             f.startsWith("manifest:") -> "${f.removePrefix("manifest:")}：$state"
             f == "background.service_worker" -> tr("后台 service worker：用隐藏页面模拟，不会休眠")
             else -> "$f：$state"
         }
+    }
+
+    /** 每项 API 在 WebView 适配层里「实际能做什么」的一句话说明（与 [ApiSupport] 的支持级别对应）。 */
+    private fun apiSupportNote(api: String): String? = when (api) {
+        "storage" -> tr("本地存储可用；sync 只保存在本机")
+        "runtime" -> tr("消息与 Port 可用；不支持跨拓展、外部连接")
+        "offscreen" -> tr("用隐藏页面模拟，生命周期与 Chrome 不同")
+        "permissions" -> tr("可查询、申请、移除；host 规则覆盖有限")
+        "tabs" -> tr("标签操作、消息、截图可用；单窗口")
+        "activeTab" -> tr("点击拓展后临时授权当前标签")
+        "scripting" -> tr("可执行脚本、注入 CSS；frameId 只支持 0")
+        "action" -> tr("图标、徽标、标题可用；没有独立工具栏")
+        "browserAction" -> tr("与 action 共用状态")
+        "contextMenus", "menus" -> tr("可添加右键菜单；部分页面不生效")
+        "alarms" -> tr("定时任务可用；进程被杀后启动时补发")
+        "declarativeNetRequest", "declarativeNetRequestWithHostAccess" -> tr("动态规则可用；无静态规则集")
+        "bookmarks" -> tr("映射到 Mafari 收藏夹")
+        "history" -> tr("搜索、删除可用；无逐条访问记录")
+        "notifications" -> tr("基础通知可用；受系统通知权限限制")
+        "downloads" -> tr("复用 Mafari 下载器；字段与事件为子集")
+        "webNavigation" -> tr("主框架导航事件可用；无子框架")
+        "webRequest" -> tr("可观察主框架请求；无响应头")
+        "webRequestBlocking" -> tr("可取消、重定向；不能改请求头")
+        "userScripts" -> tr("注册、更新、注销可用；注入世界受限")
+        "mafariScripts" -> tr("Mafari 原生脚本的增删改查")
+        "cookies" -> tr("按网址读写；无全局枚举与变更事件")
+        "clipboardWrite", "clipboardRead" -> tr("仅拓展页面；受系统剪贴板限制")
+        "commands" -> tr("可读取命令；没有快捷键设置")
+        "pageAction" -> tr("与 action 共用状态；无独立图标槽位")
+        "management" -> tr("只读查询；启停与卸载走 Mafari 管理页")
+        "idle" -> tr("屏幕点亮、锁屏状态可用；检测间隔不生效")
+        "dns" -> tr("系统解析器 A、AAAA 查询")
+        "topSites" -> tr("最近浏览按域名去重")
+        else -> null
     }
 
     // ------------------------------------------------------------------ 图标

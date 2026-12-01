@@ -173,7 +173,7 @@ internal fun BrowserUiState.BindTabCallbacks(
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             tab.refresh()
         }
-        tab.onUserScriptLink = { url -> pendingScript = url }
+        tab.onUserScriptLink = { url -> if (settings.autoCaptureUserScripts) pendingScript = url }
         tab.onBookImportLink = { req ->
             if (req.kind == BookImportLink.Kind.TTS) {
                 // legado://import/httpTTS?src=…：直接导入朗读引擎订阅，不跳书架

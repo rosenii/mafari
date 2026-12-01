@@ -16,6 +16,13 @@ class DeclarativeNetRequestApiTest {
         assertFalse(DeclarativeNetRequestApi.matchesUrlFilter("||ads.example^", "https://ads.example.evil.test/banner.js"))
     }
 
+    @Test fun upgradeSchemeTarget() {
+        assertEquals("https://granted.com/a", DeclarativeNetRequestApi.upgradeTarget("http://granted.com/a"))
+        assertEquals("https://granted.com:8080/a?x=1", DeclarativeNetRequestApi.upgradeTarget("http://granted.com:8080/a?x=1"))
+        org.junit.Assert.assertNull(DeclarativeNetRequestApi.upgradeTarget("https://granted.com/a"))
+        org.junit.Assert.assertNull(DeclarativeNetRequestApi.upgradeTarget("ftp://granted.com/a"))
+    }
+
     @Test fun urlFilterSupportsStartAndEndAnchors() {
         assertTrue(DeclarativeNetRequestApi.matchesUrlFilter("|https://example.com/path|", "https://example.com/path"))
         assertFalse(DeclarativeNetRequestApi.matchesUrlFilter("|https://example.com/path|", "https://example.com/path/extra"))

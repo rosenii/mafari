@@ -12,6 +12,7 @@ import dev.dsh.miuixbrowser.browser.ShortcutHelper
 import dev.dsh.miuixbrowser.data.FavoritesStore
 import dev.dsh.miuixbrowser.engine.EngineSupport
 import dev.dsh.miuixbrowser.engine.gecko.GeckoDebug
+import dev.dsh.miuixbrowser.ext.ExtPageFileChooser
 import dev.dsh.miuixbrowser.engine.gecko.GeckoViewLifecycle
 import dev.dsh.miuixbrowser.script.ExtensionStore
 import dev.dsh.miuixbrowser.ui.AppIconManager
@@ -53,6 +54,11 @@ class MainActivity : ComponentActivity() {
         val cb = localNetCallback
         localNetCallback = null
         cb?.invoke(ok)
+    }
+
+    /** 拓展页面（floccus 的「导入配置」等）拉起的系统文件选择器 */
+    private val extFileLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        ExtPageFileChooser.deliver(uris?.toTypedArray())
     }
 
     fun withLocalNetworkPermission(onResult: (Boolean) -> Unit) {
@@ -218,6 +224,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         installCrashLogger()
+        // 拓展页面里的 <input type="file">：没有 launcher 时点按没有任何反应（floccus 导入配置）
+        ExtPageFileChooser.install { types ->
+            runCatching { extFileLauncher.launch(filePickerMimes(types)) }.isSuccess
+        }
         // 系统重建 Activity（savedInstanceState != null）时 intent 还是当初那条，不能再重复打开一次链接
         if (savedInstanceState == null) {
             consumeOpenDownloads(intent)
@@ -333,5 +343,31 @@ class MainActivity : ComponentActivity() {
             }
             previous?.uncaughtException(thread, error)
         }
+    }
+
+    override fun onDestroy() {
+        ExtPageFileChooser.install(null)
+        super.onDestroy()
+    }
+
+    /** 拓展给的 accept 类型可能是扩展名或 MIME；统一成系统选择器认识的 MIME。 */
+    private fun filePickerMimes(accept: Array<String>): Array<String> {
+        val mapped = accept.mapNotNull { raw ->
+            val t = raw.trim().lowercase()
+            when {
+                t.isEmpty() || t == "*/*" -> null
+                t.startsWith(".") -> when (t) {
+                    ".json" -> "application/json"
+                    ".txt" -> "text/plain"
+                    ".html", ".htm" -> "text/html"
+                    ".xml" -> "text/xml"
+                    ".zip" -> "application/zip"
+                    else -> null
+                }
+                '/' in t -> t
+                else -> null
+            }
+        }.distinct()
+        return mapped.toTypedArray().ifEmpty { arrayOf("*/*") }
     }
 }

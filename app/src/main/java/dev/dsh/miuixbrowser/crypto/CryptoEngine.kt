@@ -134,7 +134,8 @@ class EncryptionEngine(
         fun needsUpgrade(stored: String, targetSuiteId: Int = CipherSuites.DEVICE_DEFAULT_ID): Boolean {
             if (!isEncryptedString(stored)) return true
             return try {
-                !isCurrentEnvelope(decodeString(stored, prefixOnly = true), targetSuiteId)
+                // 前缀损坏时不能判定为“需要升级”，否则会把读不出来的旧数据重写掉
+                Envelope.parsePrefix(decodeString(stored, prefixOnly = true)).suiteId != targetSuiteId
             } catch (_: CryptoException) {
                 false
             }

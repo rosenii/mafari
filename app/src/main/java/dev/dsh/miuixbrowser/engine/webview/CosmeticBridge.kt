@@ -51,7 +51,7 @@ object CosmeticBridge {
         // 来源必须是 http(s)；host 取系统给出的来源，不取页面自报的
         val originHost = WebOrigin.parse(sourceOrigin)?.host ?: return null
         val (host, top) = parseRequest(isString, data, originHost) ?: return null
-        return AdBlock.cosmeticCss(host, top)
+        return AdBlock.cosmeticPayload(host, top)
     }
 
     /** 与 Android 无关的校验：[originHost] 是已校验过的来源 host。通过返回 (本框架 host, 顶层站点 host)，否则 null。 */

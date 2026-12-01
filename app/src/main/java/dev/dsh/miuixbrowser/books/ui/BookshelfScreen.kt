@@ -128,7 +128,20 @@ import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import dev.dsh.miuixbrowser.ui.AppIcons
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import dev.dsh.miuixbrowser.ui.menuIcon
+import top.yukonga.miuix.kmp.icon.symbol.AddFolder
+import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Document
 import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.GridView
+import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.Import
+import top.yukonga.miuix.kmp.icon.symbol.Link
+import top.yukonga.miuix.kmp.icon.symbol.ListView
+import top.yukonga.miuix.kmp.icon.symbol.Rename
+import top.yukonga.miuix.kmp.icon.symbol.SelectAll
+import top.yukonga.miuix.kmp.icon.symbol.Sort1
 import top.yukonga.miuix.kmp.icon.symbol.File
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Search
@@ -247,14 +260,23 @@ fun BookshelfScreen(
     val sortEntries = listOf(
         DropdownEntry(
             listOf(
-                DropdownItem(text = tr("网格"), selected = grid, onClick = { settings.updateBookshelfGrid(true) }),
-                DropdownItem(text = tr("列表"), selected = !grid, onClick = { settings.updateBookshelfGrid(false) }),
+                DropdownItem(
+                    text = tr("网格"), selected = grid,
+                    icon = menuIcon(MiuixIcons.Symbol.GridView.toImageVector()),
+                    onClick = { settings.updateBookshelfGrid(true) },
+                ),
+                DropdownItem(
+                    text = tr("列表"), selected = !grid,
+                    icon = menuIcon(MiuixIcons.Symbol.ListView.toImageVector()),
+                    onClick = { settings.updateBookshelfGrid(false) },
+                ),
             ),
         ),
         DropdownEntry(
             listOf(
                 DropdownItem(
                     text = tr("按{0}排序", sortLabel(sort)),
+                    icon = menuIcon(MiuixIcons.Symbol.Sort1.toImageVector()),
                     children = BookSort.entries.map { opt ->
                         DropdownItem(text = sortLabel(opt), selected = opt == sort, onClick = { settings.updateBookshelfSort(opt, desc) })
                     },
@@ -263,8 +285,16 @@ fun BookshelfScreen(
         ),
         DropdownEntry(
             listOf(
-                DropdownItem(text = tr("升序"), selected = !desc, onClick = { settings.updateBookshelfSort(sort, false) }),
-                DropdownItem(text = tr("降序"), selected = desc, onClick = { settings.updateBookshelfSort(sort, true) }),
+                DropdownItem(
+                    text = tr("升序"), selected = !desc,
+                    icon = menuIcon(MiuixIcons.Symbol.ArrowDown.toImageVector(), rotation = 180f),
+                    onClick = { settings.updateBookshelfSort(sort, false) },
+                ),
+                DropdownItem(
+                    text = tr("降序"), selected = desc,
+                    icon = menuIcon(MiuixIcons.Symbol.ArrowDown.toImageVector()),
+                    onClick = { settings.updateBookshelfSort(sort, true) },
+                ),
             ),
         ),
     )
@@ -473,7 +503,7 @@ fun BookshelfScreen(
     }
 
     /** 更新书源订阅：URL 订阅按原地址重新拉取（同订阅只更新 / 新增书源）；本地文件导入的没有来源可拉。 */
-    fun updateSourceSub(key: String) {
+    fun updateSourceSub(key: String, currentName: String = "") {
         if (!key.startsWith("url:")) {
             toast(tr("本地文件导入的书源订阅无法在线更新，请重新导入"))
             return
@@ -481,7 +511,9 @@ fun BookshelfScreen(
         if (updatingSubs[key] == true) return
         updatingSubs[key] = true
         val url = key.removePrefix("url:")
-        val name = LegadoSourceStore.subs.values.firstOrNull { it.key == key }?.name.orEmpty()
+        val name = currentName.trim().ifBlank {
+            LegadoSourceStore.subs.values.firstOrNull { it.key == key }?.name.orEmpty()
+        }
         toast(tr("正在更新书源订阅…"))
         scope.launch {
             val r = withContext(Dispatchers.IO) {
@@ -677,6 +709,7 @@ fun BookshelfScreen(
                         buildList {
                             add(DropdownItem(
                                 text = tr("选择"),
+                                icon = menuIcon(MiuixIcons.Symbol.SelectAll.toImageVector()),
                                 enabled = books.isNotEmpty(),
                                 onClick = {
                                                                         selected = emptySet()
@@ -685,6 +718,7 @@ fun BookshelfScreen(
                             ))
                             add(DropdownItem(
                                 text = tr("创建分组"),
+                                icon = menuIcon(MiuixIcons.Symbol.AddFolder.toImageVector()),
                                 onClick = {
                                                                         moveAfterCreate = false
                                     nameRename = false
@@ -695,6 +729,7 @@ fun BookshelfScreen(
                             if (activeCategory != null) {
                                 add(DropdownItem(
                                     text = tr("重命名当前分组"),
+                                    icon = menuIcon(MiuixIcons.Symbol.Rename.toImageVector()),
                                     onClick = {
                                                                                 nameRename = true
                                         nameText = activeCategoryName
@@ -703,6 +738,7 @@ fun BookshelfScreen(
                                 ))
                                 add(DropdownItem(
                                     text = tr("删除当前分组"),
+                                    icon = menuIcon(MiuixIcons.Symbol.Delete.toImageVector()),
                                     onClick = {
                                                                                 deleteCatShow = true
                                     },
@@ -710,6 +746,7 @@ fun BookshelfScreen(
                             }
                             add(DropdownItem(
                                 text = tr("订阅源"),
+                                icon = menuIcon(MiuixIcons.Symbol.Link.toImageVector()),
                                 enabled = !importing && !feedLoading,
                                 onClick = {
                                                                         feedMgrShow = true
@@ -718,6 +755,7 @@ fun BookshelfScreen(
                             if (legadoSources.any { it.enabled }) {
                                 add(DropdownItem(
                                     text = tr("书源搜索 / 发现"),
+                                    icon = menuIcon(MiuixIcons.Symbol.Search.toImageVector()),
                                     enabled = !importing && !feedLoading,
                                     onClick = {
                                                                                 legadoFocus = null
@@ -728,6 +766,7 @@ fun BookshelfScreen(
                             if (rssSources.any { it.enabled }) {
                                 add(DropdownItem(
                                     text = tr("Legado 订阅文章"),
+                                    icon = menuIcon(MiuixIcons.Symbol.Document.toImageVector()),
                                     enabled = !importing && !feedLoading,
                                     onClick = {
                                                                                 rssFocus = null
@@ -737,10 +776,12 @@ fun BookshelfScreen(
                             }
                             add(DropdownItem(
                                 text = tr("添加书架至桌面"),
+                                icon = menuIcon(MiuixIcons.Symbol.HomeScreen.toImageVector()),
                                 onClick = { ShortcutHelper.addBookshelfToDesktop(context, scope) },
                             ))
                             add(DropdownItem(
                                 text = if (importing) tr("正在导入…") else tr("从本地导入"),
+                                icon = menuIcon(MiuixIcons.Symbol.Import.toImageVector()),
                                 enabled = !importing,
                                 onClick = {
                                                                         importPicker.launch(arrayOf("text/plain", "application/epub+zip", "*/*"))
@@ -1259,7 +1300,7 @@ fun BookshelfScreen(
                                                     editSubName = gName
                                                     editSubUrl = if (key.startsWith("url:")) key.removePrefix("url:") else ""
                                                 },
-                                                onUpdate = { updateSourceSub(key) },
+                                                onUpdate = { updateSourceSub(key, gName) },
                                                 updating = updatingSubs[key] == true,
                                             )
                                         }

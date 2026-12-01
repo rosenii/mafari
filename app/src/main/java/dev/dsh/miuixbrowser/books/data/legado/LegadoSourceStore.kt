@@ -87,7 +87,12 @@ object LegadoSourceStore {
                 added++
             }
             sources = merged
-            if (subKey.isNotEmpty()) subs = subs + list.associate { it.url to SourceSub(subKey, subName) }
+            if (subKey.isNotEmpty()) {
+                // 更新既有订阅时沿用已有显示名，避免被本次调用的空名字 / 默认名覆盖（用户重命名后点「更新」会变回去）
+                val existing = subs.values.firstOrNull { it.key == subKey }?.name.orEmpty()
+                val finalName = subName.ifBlank { existing }
+                subs = subs + list.associate { it.url to SourceSub(subKey, finalName) }
+            }
             write(context)
             writeSubs(context)
             return added

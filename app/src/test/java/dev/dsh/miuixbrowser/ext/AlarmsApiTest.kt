@@ -123,8 +123,10 @@ class AlarmsApiTest {
     }
 
     @Test fun alarmsAreIsolatedPerExtension() {
-        svc.create(id, "a", info("""{"delayInMinutes":1}"""))
-        assertNull(svc.get("other@x.org", "a"))
+        // 每个拓展一个数据目录；用独立 service 验证状态不会串
+        val perExt = AlarmService({ File(dir, it) }, sink, timer, { clock })
+        perExt.create(id, "a", info("""{"delayInMinutes":1}"""))
+        assertNull(perExt.get("other@x.org", "a"))
     }
 
     // ───── 就绪 / 排期 ─────
@@ -322,7 +324,7 @@ class AlarmsApiTest {
             granted = setOf("alarms"))
         val page = Sender(SenderKind.EXTENSION_PAGE, ExtensionOrigins.originFor(ext.spec.id), true)
         PermissionChecker.require(ext, "alarms.create", page)
-        val cs = Sender(SenderKind.CONTENT_SCRIPT, "https://a.com", true, 1)
+        val cs = Sender(SenderKind.CONTENT_SCRIPT, "https://granted.com", true, 1)
         assertEquals(ErrorCodes.DENIED_PERMISSION, code { PermissionChecker.require(ext, "alarms.create", cs) })
         val noPerm = TestExt.make(tmp.newFolder("ext3"), granted = setOf("storage"))
         assertEquals(ErrorCodes.DENIED_PERMISSION, code { PermissionChecker.require(noPerm, "alarms.create", page) })

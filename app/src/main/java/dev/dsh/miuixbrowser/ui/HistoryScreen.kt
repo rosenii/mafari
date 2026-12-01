@@ -126,7 +126,10 @@ import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassTabRow
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.AddBookmark
 import top.yukonga.miuix.kmp.icon.symbol.File
+import top.yukonga.miuix.kmp.icon.symbol.Import
+import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
 import top.yukonga.miuix.kmp.icon.symbol.Download
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Delete
@@ -329,15 +332,18 @@ fun LibraryScreen(
                                 listOf(
                                     DropdownItem(
                                         text = tr("新建书签"),
+                                        icon = menuIcon(MiuixIcons.Symbol.AddBookmark.toImageVector()),
                                         onClick = { creatingFav = true },
                                     ),
                                     DropdownItem(
                                         text = tr("导入"),
+                                        icon = menuIcon(MiuixIcons.Symbol.Import.toImageVector()),
                                         summary = tr("Chrome / Edge / Firefox 书签（HTML / JSON）"),
                                         onClick = { importLauncher.launch(arrayOf("*/*")) },
                                     ),
                                     DropdownItem(
                                         text = tr("导出"),
+                                        icon = menuIcon(MiuixIcons.Symbol.UploadCloud.toImageVector()),
                                         summary = tr("保存到 Download/mafari"),
                                         onClick = { exportBookmarks(context, favorites.exportNetscapeHtml()) },
                                     ),
@@ -373,6 +379,7 @@ fun LibraryScreen(
                                 ClearRange.entries.map { range ->
                                     DropdownItem(
                                         text = range.label,
+                                        icon = menuIcon(MiuixIcons.Symbol.Delete.toImageVector()),
                                         onClick = {
                                             clearRange = range
                                             showClearConfirm = true

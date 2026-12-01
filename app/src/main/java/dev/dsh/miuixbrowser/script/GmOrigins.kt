@@ -75,6 +75,11 @@ internal class GmOriginScope private constructor(
             val t = raw.trim()
             if (t.isEmpty() || t == "*" || t == "<all_urls>") return Parsed.Anything
             if (t.length >= 2 && t.startsWith("/") && t.lastIndexOf('/') > 0) return Parsed.Anything // /正则/flags
+            // 非 Web scheme（file / ftp / …）即使 host 写法不完整也不能放宽成 Anything
+            val schemePrefix = Regex("^([a-zA-Z][a-zA-Z0-9+.\\-]*)://").find(t)
+            if (schemePrefix != null && schemePrefix.groupValues[1].lowercase() !in setOf("http", "https", "*")) {
+                return Parsed.Nowhere
+            }
             val m = ENTRY.find(t) ?: return Parsed.Anything
             val schemes = when (val s = m.groupValues[1].lowercase()) {
                 "*" -> setOf("http", "https")

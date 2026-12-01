@@ -167,15 +167,41 @@ class ScriptingApiTest {
             .put("matches", JSONArray(listOf("https://granted.com/*")))
             .put("js", JSONArray(listOf(JSONObject().put("file", "dynamic.js"))))
             .put("runAt", "document_start")
-        val register = callArgs("scripting.registerContentScripts", JSONArray().put(entry))
+        val register = callArgs("scripting.registerContentScripts", JSONArray().put(JSONArray().put(entry)))
         assertTrue(register.toString(), register.getBoolean("ok"))
         val get = callArgs("scripting.getRegisteredContentScripts", JSONArray())
         assertEquals("dynamic-1", get.getJSONArray("result").getJSONObject(0).getString("id"))
         val update = JSONObject().put("id", "dynamic-1").put("runAt", "document_end")
-        assertTrue(callArgs("scripting.updateContentScripts", JSONArray().put(update)).getBoolean("ok"))
+        assertTrue(callArgs("scripting.updateContentScripts", JSONArray().put(JSONArray().put(update))).getBoolean("ok"))
         assertEquals("document_end", callArgs("scripting.getRegisteredContentScripts", JSONArray()).getJSONArray("result").getJSONObject(0).getString("runAt"))
         assertTrue(callArgs("scripting.unregisterContentScripts", JSONArray().put(JSONObject().put("ids", JSONArray(listOf("dynamic-1"))))).getBoolean("ok"))
         assertEquals(0, callArgs("scripting.getRegisteredContentScripts", JSONArray()).getJSONArray("result").length())
+    }
+
+    @Test fun dynamicContentScriptsHonorMainWorld() {
+        File(extDir, "main.js").writeText("window.mainWorld = true;")
+        val entry = JSONObject()
+            .put("id", "main-world")
+            .put("matches", JSONArray(listOf("https://granted.com/*")))
+            .put("js", JSONArray(listOf("main.js")))
+            .put("world", "MAIN")
+        val registered = callArgs("scripting.registerContentScripts", JSONArray().put(JSONArray().put(entry)))
+        assertTrue(registered.toString(), registered.getBoolean("ok"))
+        val got = callArgs("scripting.getRegisteredContentScripts", JSONArray())
+            .getJSONArray("result").getJSONObject(0)
+        assertEquals("MAIN", got.getString("world"))
+
+        // 更新时不带 world：沿用已注册的世界，不能被重置成 ISOLATED
+        val update = JSONObject().put("id", "main-world").put("runAt", "document_start")
+        assertTrue(callArgs("scripting.updateContentScripts", JSONArray().put(JSONArray().put(update))).getBoolean("ok"))
+        val after = callArgs("scripting.getRegisteredContentScripts", JSONArray())
+            .getJSONArray("result").getJSONObject(0)
+        assertEquals("MAIN", after.getString("world"))
+        assertEquals("document_start", after.getString("runAt"))
+
+        // 无效 world 必须显式拒绝
+        val badWorld = JSONObject(entry.toString()).put("id", "bad-world").put("world", "SIDEWAYS")
+        assertEquals(ErrorCodes.BAD_REQUEST, code(callArgs("scripting.registerContentScripts", JSONArray().put(JSONArray().put(badWorld)))))
     }
 
     @Test fun dynamicContentScriptsCannotExceedGrantedHostPermissions() {
@@ -183,7 +209,7 @@ class ScriptingApiTest {
             .put("id", "bad")
             .put("matches", JSONArray(listOf("https://other.com/*")))
             .put("js", JSONArray(listOf("dynamic.js")))
-        val result = callArgs("scripting.registerContentScripts", JSONArray().put(entry))
+        val result = callArgs("scripting.registerContentScripts", JSONArray().put(JSONArray().put(entry)))
         assertEquals(ErrorCodes.DENIED_PERMISSION, code(result))
     }
 
@@ -193,7 +219,7 @@ class ScriptingApiTest {
             .put("id", "persisted")
             .put("matches", JSONArray(listOf("https://granted.com/*")))
             .put("js", JSONArray(listOf("dynamic.js")))
-        assertTrue(callArgs("scripting.registerContentScripts", JSONArray().put(entry)).getBoolean("ok"))
+        assertTrue(callArgs("scripting.registerContentScripts", JSONArray().put(JSONArray().put(entry))).getBoolean("ok"))
         val reloadedStore = DynamicContentScriptStore()
         assertEquals("persisted", reloadedStore.all(repo.get(TestExt.ID)!!).single().id)
     }

@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -44,10 +45,12 @@ internal fun WebViewExtPageSheet(
     var page by remember { mutableStateOf<ExtensionPageHost.ExtensionPage?>(null) }
     var title by remember { mutableStateOf("") }
     var kind by remember { mutableStateOf(ExtPageRequest.Kind.POPUP) }
+    var contentHeight by remember { mutableStateOf(0) }
 
     fun closePage() {
         val old = page
         page = null
+        contentHeight = 0
         old?.destroy()
     }
 
@@ -83,6 +86,7 @@ internal fun WebViewExtPageSheet(
             return@LaunchedEffect
         }
         created.onCloseRequested = { onDismiss() } // window.close()
+        created.onContentHeight = { h -> contentHeight = maxOf(contentHeight, h) }
         title = r.name
         kind = r.kind
         page = created
@@ -99,13 +103,26 @@ internal fun WebViewExtPageSheet(
         fadeContent = false,
     ) {
         val insets = LocalBottomSheetInsets.current
+        val screenHeight = LocalConfiguration.current.screenHeightDp
+        // 宽度始终填满 sheet；高度取 max(默认 sheet 高度, 页面内容高度)并夹到上限。
+        val defaultHeight = if (kind == ExtPageRequest.Kind.OPTIONS) 560.dp else 460.dp
+        val maxPageHeight = if (kind == ExtPageRequest.Kind.OPTIONS) {
+            (screenHeight * 0.8f).dp.coerceIn(560.dp, 760.dp)
+        } else {
+            (screenHeight * 0.66f).dp.coerceIn(460.dp, 640.dp)
+        }
         val p = page ?: return@AppBottomSheet
+        val height = if (contentHeight > 0) {
+            contentHeight.dp.coerceIn(defaultHeight, maxPageHeight)
+        } else {
+            defaultHeight
+        }
         AndroidView(
             factory = { p.webView.apply { onResume(); resumeTimers() } },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = insets.top)
-                .height(if (kind == ExtPageRequest.Kind.OPTIONS) 560.dp else 460.dp)
+                .height(height)
                 .padding(bottom = insets.bottom),
         )
     }

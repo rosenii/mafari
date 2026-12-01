@@ -42,6 +42,13 @@ data class ActionSpec(
     val icons: Map<Int, String>,
 )
 
+/** manifest 的 `declarative_net_request.rule_resources` 一项；[path] 可以是 .json 文件或目录。 */
+data class DnrRulesetSpec(
+    val id: String,
+    val enabled: Boolean,
+    val path: String,
+)
+
 data class WebAccessibleSpec(
     val resources: List<String>,
     /** 空表示 MV2 写法：对所有页面开放 */
@@ -69,6 +76,8 @@ data class ExtensionSpec(
     val geckoId: String?,
     /** 解析时发现的、当前运行时不支持或只部分支持的特性，用于安装时的兼容性报告 */
     val compat: List<CompatIssue>,
+    /** MV3 静态 DNR 规则集（manifest 声明，包内 JSON） */
+    val dnrRulesets: List<DnrRulesetSpec> = emptyList(),
 )
 
 enum class SupportLevel { FULL, PARTIAL, PLANNED, NONE }

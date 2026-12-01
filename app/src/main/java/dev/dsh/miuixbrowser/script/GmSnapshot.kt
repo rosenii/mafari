@@ -54,9 +54,11 @@ internal object GmSnapshot {
      * 与 GeckoGm.buildSource 的包装完全相同。
      */
     fun wrapWithShim(runtime: String, shimTemplate: String, snapshot: String): String {
-        val at = shimTemplate.lastIndexOf(SNAPSHOT_MARK)
+        // 去掉模板末尾换行：拼接后的 `})($snapshot);` 要紧挨着，避免 `)\n;` 这种松散结尾
+        val tpl = shimTemplate.trimEnd()
+        val at = tpl.lastIndexOf(SNAPSHOT_MARK)
         require(at >= 0) { "shim 缺少 $SNAPSHOT_MARK 占位符" }
-        val shim = shimTemplate.substring(0, at) + snapshot + shimTemplate.substring(at + SNAPSHOT_MARK.length)
+        val shim = tpl.substring(0, at) + snapshot + tpl.substring(at + SNAPSHOT_MARK.length)
         return "(function(__mafariBridge){\n$runtime\n})($shim);"
     }
 }

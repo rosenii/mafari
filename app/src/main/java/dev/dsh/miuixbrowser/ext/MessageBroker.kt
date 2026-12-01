@@ -8,6 +8,7 @@ package dev.dsh.miuixbrowser.ext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -332,7 +333,24 @@ class MessageBroker(
         if (pending.remove(cid) == null) return
         pendingOwner.remove(cid)
         synchronized(state) { state.cids.remove(cid) }
+        log("ext $extId runtime.reply delivered ${replyShapeOf(value)}")
         state.result.complete(Reply(value))
+    }
+
+    /** 只记录返回值的形状，不记录内容（可能含脚本源码 / 书签等用户数据）。 */
+    private fun replyShapeOf(v: Any?): String = when (v) {
+        null -> "null"
+        is JSONObject -> {
+            val keys = v.keys().asSequence().take(8).joinToString(",")
+            val items = v.optJSONArray("items")
+            val firstKeys = items?.optJSONObject(0)?.keys()?.asSequence()?.take(10)?.joinToString(",")
+            "object[$keys] size=${v.toString().length}" +
+                (if (items != null) " items=${items.length()}" + (firstKeys?.let { " first[$it]" } ?: "") else "")
+        }
+        is JSONArray -> "array size=${v.length()}"
+        is String -> "string len=${v.length}"
+        is Number, is Boolean -> v.toString()
+        else -> v.javaClass.simpleName
     }
 
     private fun settleWithoutReply(cid: String, hadListener: Boolean = false) {
@@ -476,7 +494,8 @@ class MessageBroker(
     private fun senderJson(ctx: CallContext): JSONObject {
         val s = ctx.sender
         val url = s.url ?: (s.origin.trimEnd('/') + "/")
-        val o = JSONObject().put("id", ctx.ext.spec.id).put("origin", s.origin).put("url", url)
+        val o = JSONObject().put("id", ctx.ext.spec.id).put("origin", s.origin)
+            .put("url", visibleSenderUrl(ctx.ext, s, url))
         if (s.kind == SenderKind.CONTENT_SCRIPT) {
             // 只有 content script 来自网页：帧编号取不到具体值，主框架是 0，其余统一记为 1
             o.put("frameId", if (s.isMainFrame) 0 else 1)
@@ -489,6 +508,28 @@ class MessageBroker(
             }
         }
         return o
+    }
+
+    /**
+     * 拓展页面看到的消息来源网址（[sender.url]）。
+     *
+     * 从 AMO 装的 Firefox 包（id 就是 browser_specific_settings.gecko.id）会硬编码 `moz-extension://` 前缀
+     * 判断「这条消息是不是来自我自己的页面」——篡改猴的 vp() 就是 `sender.url.indexOf("moz-extension://") === 0`，
+     * 不满足时它把 loadTree 请求当无权限静默拒绝，popup 只剩一块白屏（控制台报 "unable to load tree"）。
+     * CRX 包对应的是 `chrome-extension://`，但 Chromium 的 getURL() 返回值也是同一个前缀，改掉会破坏
+     * 「sender.url == getURL('...')」这类精确比较（Dark Reader 就用它决定是否处理 popup 消息），所以这里只动 Firefox 包。
+     *
+     * 只替换协议和主机，路径与 origin 保持原样：origin 仍等于页面自己的 location.origin（拓展拿它和
+     * `self.location.origin` 比较时不受影响），资源加载也仍然走原来的 https 虚拟 origin。
+     */
+    private fun visibleSenderUrl(ext: InstalledExtension, s: Sender, url: String): String {
+        if (s.kind != SenderKind.EXTENSION_PAGE) return url
+        val id = ext.spec.id
+        // 只有 Firefox 包满足「id == gecko id」；CRX 的 id 由公钥推导，两者不同
+        if (ext.spec.geckoId == null || ext.spec.geckoId != id) return url
+        val origin = ExtensionOrigins.originFor(id)
+        if (!url.startsWith(origin)) return url
+        return "moz-extension://" + ExtensionOrigins.hostFor(id) + url.removePrefix(origin)
     }
 }
 

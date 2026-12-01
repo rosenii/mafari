@@ -22,3 +22,6 @@ _mafari_extract/
 # miuix 上游源码（tools/miuix-sync.sh 生成）
 third_party/
 node_modules/
+
+# Kotlin 增量编译缓存
+.kotlin/

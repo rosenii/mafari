@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,6 +73,8 @@ internal fun WebViewExtMenuSheet(
     var refreshKey by remember { mutableStateOf(0) }
     var popupPage by remember { mutableStateOf<ExtensionPageHost.ExtensionPage?>(null) }
     var popupTitle by remember { mutableStateOf<String?>(null) }
+    // popup 的内容高度（CSS px = dp）：高度取 max(默认 sheet 高度, 内容高度)，宽度始终填满 sheet
+    var contentHeight by remember { mutableStateOf(0) }
     var bulkBusy by remember { mutableStateOf(false) }
     var opening by remember { mutableStateOf(false) } // 防止连点开出多个 popup WebView
 
@@ -90,6 +93,7 @@ internal fun WebViewExtMenuSheet(
         val old = popupPage
         popupPage = null
         popupTitle = null
+        contentHeight = 0
         old?.destroy()
     }
 
@@ -108,14 +112,24 @@ internal fun WebViewExtMenuSheet(
         fadeContent = false,
     ) {
         val insets = LocalBottomSheetInsets.current
+        val screenHeight = LocalConfiguration.current.screenHeightDp
+        // 宽度始终填满 sheet；高度取 max(默认 sheet 高度, 页面内容高度)并夹到上限：
+        // 短 popup 不会把 sheet 缩成一小条（露出后面的网页），长 popup 能多展开一些。
+        val defaultHeight = 460.dp
+        val maxPopupHeight = (screenHeight * 0.66f).dp.coerceIn(460.dp, 640.dp)
         val page = popupPage
         if (page != null) {
+            val height = if (contentHeight > 0) {
+                contentHeight.dp.coerceIn(defaultHeight, maxPopupHeight)
+            } else {
+                defaultHeight
+            }
             AndroidView(
                 factory = { page.webView.apply { onResume(); resumeTimers() } },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = insets.top)
-                    .height(460.dp)
+                    .height(height)
                     .padding(bottom = insets.bottom),
             )
             return@AppBottomSheet
@@ -204,8 +218,13 @@ internal fun WebViewExtMenuSheet(
                             modifier = Modifier.fillMaxWidth().squircleClip(14.dp)
                                 .alpha(if (item.enabled) 1f else 0.45f)
                                 .clickable(enabled = item.enabled && !incognito && !opening) {
-                                    if (popup == null || ext == null) {
+                                    if (ext == null) {
                                         Toast.makeText(context, tr("该拓展没有快捷菜单"), Toast.LENGTH_SHORT).show()
+                                    } else if (popup == null) {
+                                        // 没有 popup：Chrome 的语义是触发 action.onClicked，而不是弹「没有快捷菜单」
+                                        closePopup()
+                                        onDismiss()
+                                        system.onActionClicked(ext.spec.id)
                                     } else {
                                         closePopup()
                                         opening = true
@@ -220,6 +239,7 @@ internal fun WebViewExtMenuSheet(
                                                     Toast.makeText(context, tr("无法打开拓展快捷菜单"), Toast.LENGTH_SHORT).show()
                                                 } else {
                                                     created.onCloseRequested = { closePopup() } // window.close()
+                                                    created.onContentHeight = { h -> contentHeight = maxOf(contentHeight, h) }
                                                     popupTitle = item.name
                                                     popupPage = created
                                                 }

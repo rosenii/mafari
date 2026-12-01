@@ -2615,3 +2615,33 @@ AI 语音	AI voice
 书源、订阅源、朗读引擎及来自书源的书籍链接	Book source, feed and TTS subscription links, and source-backed books
 正在导入朗读引擎…	Importing TTS engines…
 已导入 {0} 个朗读引擎（新增 {1} 个）	Imported {0} TTS engines ({1} new)
+本地存储可用；sync 只保存在本机	Local storage works; sync is stored on this device only
+消息与 Port 可用；不支持跨拓展、外部连接	Messages and ports work; no cross-extension or external connections
+用隐藏页面模拟，生命周期与 Chrome 不同	Simulated with a hidden page; lifetime differs from Chrome
+可查询、申请、移除；host 规则覆盖有限	Query, request and remove work; host pattern coverage is limited
+标签操作、消息、截图可用；单窗口	Tab operations, messaging and capture work; single window
+点击拓展后临时授权当前标签	Grants the current tab after the user taps the extension
+可执行脚本、注入 CSS；frameId 只支持 0	Script and CSS injection work; frameId 0 only
+图标、徽标、标题可用；没有独立工具栏	Icon, badge and title work; no separate toolbar
+与 action 共用状态	Shares state with action
+可添加右键菜单；部分页面不生效	Context menus work; some page types are not covered
+定时任务可用；进程被杀后启动时补发	Alarms work; missed alarms fire on the next start
+动态规则可用；无静态规则集	Dynamic rules work; no static rulesets
+映射到 Mafari 收藏夹	Mapped to Mafari favorites
+搜索、删除可用；无逐条访问记录	Search and delete work; no per-visit records
+基础通知可用；受系统通知权限限制	Basic notifications work; subject to the system notification permission
+复用 Mafari 下载器；字段与事件为子集	Uses Mafari's downloader; fields and events are a subset
+主框架导航事件可用；无子框架	Main-frame navigation events work; no subframes
+可观察主框架请求；无响应头	Can observe main-frame requests; no response headers
+可取消、重定向；不能改请求头	Can cancel and redirect; request headers cannot be changed
+注册、更新、注销可用；注入世界受限	Register, update and unregister work; injection world is limited
+Mafari 原生脚本的增删改查	Create, read, update and delete Mafari native scripts
+按网址读写；无全局枚举与变更事件	Per-URL read and write; no global enumeration or change events
+仅拓展页面；受系统剪贴板限制	Extension pages only; limited by the Android clipboard
+可读取命令；没有快捷键设置	Commands can be read; no shortcut settings
+与 action 共用状态；无独立图标槽位	Shares state with action; no separate icon slot
+只读查询；启停与卸载走 Mafari 管理页	Read-only queries; enable and remove from the Mafari manager
+屏幕点亮、锁屏状态可用；检测间隔不生效	Screen-on and locked states work; the detection interval is ignored
+系统解析器 A、AAAA 查询	System resolver A and AAAA lookups
+最近浏览按域名去重	Recent history deduplicated by domain
+加载更早（还有 {0} 项）	Load earlier ({0} more)

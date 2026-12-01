@@ -7,6 +7,7 @@ package dev.dsh.miuixbrowser.ext
 
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 import kotlin.math.abs
 
 /**
@@ -83,6 +84,18 @@ class TabsApi(
         }
         // 拓展页面不是标签页，Chrome 里同样返回 undefined
         router.register("tabs.getCurrent") { _, _ -> null }
+        router.register("tabs.detectLanguage") { ctx, a ->
+            val id = toInt(a.argOrNull(0), "tabId")
+            val b = bridge()
+            val tab = b.get(id) ?: throw noTab(id)
+            val granted = activeGranted(ctx.ext, tab)
+            val can = "tabs" in PermissionChecker.effectivePermissions(ctx.ext) ||
+                PermissionChecker.hasHostAccess(ctx.ext, tab.url) || granted
+            if (!can) return@register "und"
+            val raw = b.evaluate(id, DETECT_LANGUAGE_JS)
+            val value = raw?.let { runCatching { JSONTokener(it).nextValue() }.getOrNull() as? String } ?: "und"
+            normalizeLanguage(value)
+        }
         router.register("tabs.captureVisibleTab") { ctx, a ->
             val first = a.argOrNull(0)
             val windowId: Int?
@@ -326,6 +339,16 @@ class TabsApi(
         }
 
         /** JSON 数字 → Int；小数、超范围、非数字都算参数错误 */
+        private const val DETECT_LANGUAGE_JS =
+            "(function(){try{return document.documentElement.lang||navigator.language||'und'}catch(e){return 'und'}})()"
+
+        /** "zh-CN" / "en_US" → "zh" / "en"；无法识别时 "und"（与 Chrome 一致）。 */
+        internal fun normalizeLanguage(raw: String): String {
+            val s = raw.trim().lowercase()
+            val base = s.substringBefore('-').substringBefore('_')
+            return if (base.length in 2..3 && base.all { it in 'a'..'z' }) base else "und"
+        }
+
         internal fun toInt(v: Any?, what: String): Int {
             val n = v as? Number ?: throw ApiException(ErrorCodes.BAD_REQUEST, "$what 必须是整数")
             val d = n.toDouble()

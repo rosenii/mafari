@@ -39,7 +39,7 @@ class ContentModuleBundlerTest {
         assertTrue(js.contains("const {h:help}=(await __req(\"a/util.js\"))"))
         assertTrue(js.contains("const d=(await __req(\"d.js\")).default"))
         assertTrue(js.contains("__d(\"run\",()=>help)"))
-        assertTrue(js.contains("__exp.default=1"))
+        assertTrue(Regex("__exp\\.default\\s*=\\s*1").containsMatchIn(js))
         assertTrue(js.contains("\"a/util.js\":") && js.contains("\"d.js\":"))
         assertTrue(js.contains("__d(\"h\",()=>h)"))
     }

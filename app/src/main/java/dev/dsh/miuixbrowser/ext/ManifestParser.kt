@@ -134,8 +134,28 @@ object ManifestParser {
             if (legacy.isNotEmpty()) war.add(WebAccessibleSpec(legacy, emptyList()))
         }
 
+        // —— declarative_net_request 静态规则集 ——
+        val dnrRulesets = mutableListOf<DnrRulesetSpec>()
+        m.optJSONObject("declarative_net_request")?.optJSONArray("rule_resources")?.let { arr ->
+            val seen = HashSet<String>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val setId = o.optString("id").trim()
+                val path = o.optString("path").trim()
+                when {
+                    !DNR_ID.matches(setId) -> compat.add(CompatIssue("declarative_net_request.rule_resources[$i].id", SupportLevel.NONE))
+                    !isSafeRelativePath(path) -> compat.add(CompatIssue("declarative_net_request.rule_resources[$i].path", SupportLevel.NONE))
+                    !seen.add(setId) -> compat.add(CompatIssue("declarative_net_request.rule_resources[$i]", SupportLevel.PARTIAL, "重复的 ruleset id"))
+                    else -> dnrRulesets.add(DnrRulesetSpec(setId, o.optBoolean("enabled", true), path))
+                }
+            }
+        }
+        if (dnrRulesets.isNotEmpty()) {
+            compat.add(CompatIssue("declarative_net_request.rule_resources", SupportLevel.PARTIAL, "静态 block / redirect / allow 子集"))
+        }
+
         for (k in UNSUPPORTED_KEYS) if (m.has(k)) compat.add(CompatIssue("manifest:$k", SupportLevel.NONE))
-        if (m.has("declarative_net_request")) compat.add(CompatIssue("manifest:declarative_net_request", SupportLevel.PARTIAL, "动态规则 API 已支持；静态规则集暂未加载"))
+        if (m.has("declarative_net_request")) compat.add(CompatIssue("manifest:declarative_net_request", SupportLevel.PARTIAL, "动态规则完整；静态规则集只加载支持的子集"))
 
         val gecko = (m.optJSONObject("browser_specific_settings") ?: m.optJSONObject("applications"))
             ?.optJSONObject("gecko")?.optString("id")?.ifEmpty { null }
@@ -158,7 +178,16 @@ object ManifestParser {
             icons = parseIcons(m.optJSONObject("icons")),
             geckoId = gecko,
             compat = compat,
+            dnrRulesets = dnrRulesets,
         )
+    }
+
+    private val DNR_ID = Regex("^[A-Za-z0-9_]{1,64}$")
+
+    /** 包内相对路径：不允许绝对路径、`..`、反斜杠或空段。 */
+    private fun isSafeRelativePath(path: String): Boolean {
+        if (path.isBlank() || path.startsWith("/") || '\\' in path || path.length > 256) return false
+        return path.split('/').none { it.isEmpty() || it == "." || it == ".." }
     }
 
     private fun JSONObject.strings(key: String): List<String> {

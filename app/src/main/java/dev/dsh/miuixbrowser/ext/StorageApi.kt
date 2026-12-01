@@ -158,6 +158,22 @@ class JsonStorageArea(
  * sync 目前与 local 同样落本地，只是按 Chrome 的 sync 配额（总量 100KB、单项 8KB）限制，保证拓展行为一致；将来可接账号同步。
  * 每次修改后向 [events] 推送 `storage.onChanged`。
  */
+/**
+ * `storage.session.setAccessLevel()` 的运行时状态：Chrome 默认只允许受信上下文（拓展页面）访问 session，
+ * 拓展可以显式放开到 content script。只存内存，重启后恢复默认（与 Chrome 一致）。
+ */
+object SessionAccess {
+    private val untrusted = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    fun setAllowed(extId: String, allowed: Boolean) {
+        if (allowed) untrusted.add(extId) else untrusted.remove(extId)
+    }
+
+    fun allowed(extId: String): Boolean = extId in untrusted
+
+    fun forget(extId: String) { untrusted.remove(extId) }
+}
+
 class StorageApi(
     private val dataDir: (extId: String) -> File,
     private val events: EventSink,
@@ -190,10 +206,29 @@ class StorageApi(
     /** 拓展卸载 / 停用重置时调用：丢掉内存里的区（磁盘文件随 data 目录删除） */
     fun forget(extId: String) = synchronized(areas) {
         areas.keys.removeAll { it.startsWith("$extId/") }
+        SessionAccess.forget(extId)
         Unit
     }
 
     fun register(router: ApiRouter) {
+        // Chrome MV3：session 默认只对受信上下文开放，拓展页可以显式放开给 content script（TM / 脚本猫会调用）
+        router.register("storage.session.setAccessLevel") { ctx, a ->
+            val o = a.argOrNull(0) as? JSONObject
+                ?: throw ApiException(ErrorCodes.BAD_REQUEST, "setAccessLevel 需要一个对象")
+            if (ctx.sender.kind != SenderKind.EXTENSION_PAGE) {
+                throw ApiException(ErrorCodes.DENIED_PERMISSION, "setAccessLevel 只能由拓展页面调用")
+            }
+            val level = o.optString("accessLevel")
+            SessionAccess.setAllowed(
+                ctx.ext.spec.id,
+                when (level) {
+                    "TRUSTED_CONTEXTS", "" -> false
+                    "TRUSTED_AND_UNTRUSTED_CONTEXTS" -> true
+                    else -> throw ApiException(ErrorCodes.BAD_REQUEST, "无效的 accessLevel：$level")
+                },
+            )
+            null
+        }
         for (name in listOf("local", "session", "sync")) {
             router.register("storage.$name.get") { ctx, a -> area(ctx, name).get(a.argOrNull(0)) }
             router.register("storage.$name.getBytesInUse") { ctx, a -> area(ctx, name).getBytesInUse(a.argOrNull(0)) }

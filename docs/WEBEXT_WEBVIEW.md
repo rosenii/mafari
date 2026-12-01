@@ -1,6 +1,7 @@
 # WebView WebExtensions 适配进度
 
 本文对应 Mafari `dual.zip` 当前代码。它描述的是 WebView 适配器，不代表 GeckoView 的原生 WebExtensions 能力。
+常用拓展（uBlock Origin / 篡改猴 / 脚本猫）的逐项结论见 [WEBEXT_COMMON_EXTENSIONS.md](WEBEXT_COMMON_EXTENSIONS.md)。
 
 ## 当前实现链路
 
@@ -36,16 +37,16 @@ manifest.json
 | `tabs.query/get/getCurrent/create/update/duplicate/move/remove/reload/goBack/goForward` | 部分实现 | 单窗口；URL / 标题等字段按权限裁剪；duplicate 复制当前 URL，不复制完整会话历史 |
 | `tabs.sendMessage` | 部分实现 | 按扩展 + 标签路由到已注入的主框架 content script；暂不支持子框架 frameId / documentId |
 | `tabs.onMoved` | 已实现 | 标签排序变化时推送 fromIndex / toIndex |
-| `tabs.captureVisibleTab` 等 | 未实现 | 截图、缩放、分组和多窗口等宿主能力仍未接线 |
-| `scripting.executeScript/insertCSS/removeCSS` | 部分实现 | 仅主框架；执行在页面世界，不是真正隔离世界 |
+| `tabs.captureVisibleTab` | 部分实现 | 活动 WebView 视口截图（PNG/JPEG，上限 4MP）；缩放、分组、多窗口未接线 |
+| `scripting.executeScript/insertCSS/removeCSS` | 部分实现 | 仅主框架；系统支持 `JS_INJECTION_IN_FRAME_AND_WORLD` 时 ISOLATED 执行在每拓展独立隔离世界，否则降级页面世界；动态注册尊重 `world: MAIN / ISOLATED` |
 | `scripting.registerContentScripts` 系列 | 部分实现 | 支持注册、查询、更新、注销及持久化；只支持扩展包内 file，不支持内联 code；动态注册 / 更新 / 注销会刷新受影响标签的 document-start handler，当前已加载文档不会回溯执行 |
 | `i18n.*` | 已实现 | 本地化消息表在注入前生成 |
-| `contextMenus/menus` | 未实现 | 需接入 Mafari 长按菜单与菜单命令 UI |
-| `notifications` | 未实现 | 需接入 Android 通知渠道、权限与点击回调 |
-| `cookies` | 未实现 | 需设计跨站点 Cookie 权限与安全边界 |
+| `contextMenus/menus` | 部分实现 | create/update/remove/removeAll、onClicked 与常用 URL/context 过滤已接入 Mafari 长按菜单 |
+| `notifications` | 部分实现 | basic 文本通知 create/update/clear/getAll 与点击/关闭事件；按钮与图片不支持 |
+| `cookies` | 部分实现 | URL 范围 get/getAll/set/remove；`cookies.onChanged` 只覆盖通过本 API 的 set/remove（页面 Set-Cookie 观测不到）；无全局枚举，storeId 仅 "0" |
 | `webNavigation` | 部分实现 | 主框架 beforeNavigate/committed/completed/historyStateUpdated/referenceFragmentUpdated 事件与 getFrame/getAllFrames 已接入；仅 frameId=0，不支持子框架、documentId 与完整错误阶段 |
-| `declarativeNetRequest` | 未实现 | 不能直接等同现有广告拦截器，需规则模型与权限适配 |
-| `action/browserAction` | 部分实现 | 底栏「更多」→「拓展」打开运行列表；点击声明 `default_popup` 的拓展可在 Sheet 内打开 popup。扩展按钮、徽标、title 更新与 `onClicked` 事件尚未实现 |
+| `declarativeNetRequest` | 部分实现 | 动态 block/redirect/allow（5000 条上限）+ manifest 静态 `rule_resources`（文件或目录，不支持的 condition 单条跳过）+ session rules（内存态）；支持 `requestDomains` / `initiatorDomains` / `topDomains` 及排除项、`regexFilter`（安全子集）、`isUrlFilterCaseSensitive` 与 `allowAllRequests` 整页白名单、`upgradeScheme` 升 HTTPS（仅 main_frame / sub_frame）；`getMatchedRules` 返回最近匹配（需 `declarativeNetRequestFeedback`）；调试事件未实现 |
+| `action/browserAction` | 部分实现 | 底栏「更多」→「拓展」打开运行列表；有 `default_popup` 的拓展在 Sheet 内打开 popup，没有 popup 的触发 `action.onClicked` / `browserAction.onClicked`（payload 当前标签）。徽标 / title / popup 更新已接入；badge 背景色只在菜单里展示 |
 
 ### Port 当前行为
 
@@ -61,7 +62,7 @@ manifest.json
 - 底栏「更多」菜单中单击「拓展」会打开 WebView 拓展快捷 Sheet；长按仍进入拓展管理页。Gecko 的原有快捷菜单不变。
 - 列表包含所有安装到 WebView 引擎的拓展，启用项视为运行中；可单独启停，也可使用右上角总开关。
 - 拓展声明 `action.default_popup`（MV2 `browser_action.default_popup`）时，点击列表项会在同一 Sheet 中加载其 popup 页面。
-- 尚未声明 popup 的拓展显示「没有快捷菜单」；由于 `action.onClicked` / `browserAction.onClicked` 尚未实现，纯后台型 action 暂不能从此菜单触发。
+- 未声明 popup 的拓展点击后触发 `action.onClicked` / `browserAction.onClicked`，与 Chrome 一致；没有监听器时是空操作。
 - 无痕标签不运行 WebView 拓展，快捷菜单会显示对应提示。
 
 ## 必须明确的 WebView 限制
@@ -74,13 +75,13 @@ manifest.json
 
 ## 下一步建议顺序
 
-1. 完善 Port：支持 `tabs.connect`、多接收端 / 多 frame 语义与页面导航清理。
-2. 完善动态脚本：补充 Firefox 可表达的注入时机与匹配选项；隔离世界仍受 WebView 平台限制。
-3. 完善 `tabs`：截图、语言检测、缩放和更多标签事件；多窗口能力在单窗口产品模型下保持明确不支持。
-4. `storage.sync`：需要账号同步后端与冲突合并策略，不能仅靠本地文件宣称云同步。
-5. `permissions.contains`：继续完善复杂通配符路径的子集判定与 Firefox 边界行为。
-6. `action` / `contextMenus`：补齐按钮点击、badge、title 与网页长按菜单项。
-7. `webNavigation` 已接入主框架事件；下一步完善导航错误 / 子框架边界，再接入 `notifications`、`cookies`。
+1. `declarativeNetRequest`：补静态规则的安装期校验报告，以及 `transform` / `regexSubstitution` 等剩余 action。
+2. `webRequest` 响应头阶段：只在能拿到真实头的导航回调上暴露；子资源继续明确不支持，不要合成空数组冒充成功。
+3. `cookies.onChanged`：WebView 的 CookieManager 没有变更回调，只对通过 `cookies.set/remove` 的改动广播（cause 固定 "explicit"）；页面 Set-Cookie 无法观测，不要把它当成 Chrome 的完整事件。
+4. `scripting`：子框架注入依赖 document-start 脚本路径，优先补 `allFrames` 的稳定语义，而不是伪造 frameId。
+5. `storage.sync`：需要账号同步后端与冲突合并策略，不能仅靠本地文件宣称云同步。
+6. `permissions.contains`：继续完善复杂通配符路径的子集判定与 Firefox 边界行为。
+7. `tabs.setZoom` / `getZoom`：没有独立页面缩放宿主，保持明确不支持。
 
 不要为了兼容检测而把未实现的 API 返回空成功；保持 `UNSUPPORTED`，并在扩展安装兼容性报告里显示 PARTIAL / NONE。
 
@@ -89,7 +90,7 @@ manifest.json
 
 - 系统 WebView 支持时，主文档会发真实的 `onBeforeRedirect`（含 `redirectUrl`、`statusCode`）、`onHeadersReceived`（只读，不支持 `blocking`）、`onResponseStarted` 与 `onCompleted`，均带 `statusCode`；
   listener 声明 `extraInfoSpec: ["responseHeaders"]` 时附带 `responseHeaders: [{name, value}]`。
-- 不合成 `statusLine`（WebView 只给状态码）；子资源仍然没有响应阶段；`onBeforeSendHeaders` / `onSendHeaders` / `onAuthRequired` 仍是空事件。
+- 不合成 `statusLine`（WebView 只给状态码）；子资源仍然没有响应阶段；`onBeforeSendHeaders` / `onSendHeaders` 是只读事件，`onAuthRequired` 仍是空事件。
 
 ### webNavigation 主框架支持
 

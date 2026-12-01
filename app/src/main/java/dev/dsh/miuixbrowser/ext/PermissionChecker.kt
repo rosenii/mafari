@@ -62,6 +62,8 @@ object PermissionChecker {
         "webNavigation." to setOf("webNavigation"),
         "webRequest." to setOf("webRequest"),
         "declarativeNetRequest." to setOf("declarativeNetRequest", "declarativeNetRequestWithHostAccess"),
+        // 匹配记录属于调试能力，Chrome 要求单独的 feedback 权限
+        "declarativeNetRequest.getMatchedRules" to setOf("declarativeNetRequestFeedback"),
         "mafari.userscripts." to setOf("mafariScripts"),
         "userScripts." to setOf("userScripts"),
         "offscreen." to setOf("offscreen"),
@@ -94,7 +96,8 @@ object PermissionChecker {
                 if (!originAllowedForContentScripts(ext, sender.origin)) {
                     throw ApiException(ErrorCodes.DENIED_ORIGIN, "拓展无权在该来源上运行")
                 }
-                if (CONTENT_SCRIPT_ALLOWED.none { api.startsWith(it) } || api.startsWith(SESSION_PREFIX)) {
+                val sessionBlocked = api.startsWith(SESSION_PREFIX) && !SessionAccess.allowed(ext.spec.id)
+                if (CONTENT_SCRIPT_ALLOWED.none { api.startsWith(it) } || sessionBlocked) {
                     throw ApiException(ErrorCodes.DENIED_PERMISSION, "content script 不能调用 $api")
                 }
             }

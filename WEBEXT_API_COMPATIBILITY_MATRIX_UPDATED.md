@@ -2,7 +2,7 @@
 
 > 基准：Firefox WebExtensions（MDN JavaScript APIs 与 manifest permissions 文档）  
 > 审查对象：`dual_webext_api_update2.zip` 中的 WebView 拓展适配器  
-> 审查日期：2026-11-19  
+> 审查日期：2026-11-19；最近复核：2026-11-30（v2.1.123，见 `docs/WEBEXT_API_AUDIT.md` 与 `docs/WEBEXT_WEBVIEW.md` 的当前状态）  
 > 范围：仅评估 Mafari 自研 WebView 适配层；GeckoView 使用 Gecko 原生 WebExtensions，不计入本矩阵。
 
 ## 1. 状态定义
@@ -26,8 +26,8 @@
 | `storage` | PARTIAL | local/session CRUD 与事件已实现；sync 是独立本地持久化，不是真正跨设备同步 |
 | `alarms` | PARTIAL（本轮不修改） | 有 create/get/getAll/clear/clearAll；进程被杀期间不能准点执行，启动后补发 |
 | `permissions` | PARTIAL | getAll/contains/request/remove、用户确认、持久化与权限事件已实现；复杂 host pattern 子集边界仍有限 |
-| `tabs` | PARTIAL | query/get/create/update（含 `loadReplace`，走 `WebViewCompat.navigate`）/remove/reload/history/sendMessage/move/duplicate/captureVisibleTab 与基础事件已实现；单窗口、主框架限制及 WebView 截图精度限制 |
-| `scripting` | PARTIAL | executeScript/insertCSS/removeCSS 与动态注册系列已实现；无真正 isolated world，frameId 仅支持 0；拒绝 allFrames/documentIds 与 USER CSS origin |
+| `tabs` | PARTIAL | query/get/create/update（含 `loadReplace`，走 `WebViewCompat.navigate`）/remove/reload/history/sendMessage/move/duplicate/captureVisibleTab/detectLanguage 与基础事件已实现；单窗口、主框架限制及 WebView 截图精度限制 |
+| `scripting` | PARTIAL | executeScript/insertCSS/removeCSS 与动态注册系列已实现；系统支持 `JS_INJECTION_IN_FRAME_AND_WORLD` 时 ISOLATED 在每拓展独立 `JavaScriptExecutionWorld` 执行，否则降级页面世界；frameId 仅支持 0，拒绝 allFrames/documentIds 与 USER CSS origin |
 | 存储隔离 | 已实现 | 每个拓展页面使用独立原生 `Profile`（`WebViewCompat.setProfile`，MULTI_PROFILE），与标签页及其他拓展互不可见；不支持时退回默认 Profile |
 | `i18n` | FULL（需边界测试） | 已有本地化消息表和 manifest 本地化 |
 | 其余 Firefox API | NONE 或 MANIFEST | 尚未接入原生 API handler / 浏览器宿主 |
@@ -38,10 +38,10 @@
 
 | API 命名空间 | 状态 | 代码证据 / 说明 | 优先级 |
 |---|---|---|---|
-| `action` | PARTIAL | `action` / `browserAction` 共用原生状态；setBadgeText/setBadgeBackgroundColor/setTitle/setPopup 已接入 Mafari 拓展快捷菜单与 popup 宿主，仍缺部分 Firefox 工具栏事件 / 行为 | P1 |
+| `action` | PARTIAL | `action` / `browserAction` 共用原生状态；setBadgeText/setBadgeBackgroundColor/setTitle/setPopup 与 `onClicked`（无 popup 时点击触发）已接入 Mafari 拓展快捷菜单与 popup 宿主 | P1 |
 | `alarms` | PARTIAL | create/get/getAll/clear/clearAll 已接入；进程死亡时延后补发，不等同常驻浏览器调度 | P1 |
 | `bookmarks` | PARTIAL | `getTree/getSubTree/get/getChildren/search/create/update/move/remove/removeTree` 接入现有 FavoritesStore；四个 Firefox 根容器映射 Mafari 分组，文件夹路径模拟嵌套树；缺少 getRecent / import 事件等语义 | P2 |
-| `browserAction` | PARTIAL | 兼容入口已接入，与 `action` 共用原生状态；仍有工具栏事件 / 行为差异 | P1 |
+| `browserAction` | PARTIAL | 兼容入口已接入，与 `action` 共用原生状态，`onClicked` 同样可用 | P1 |
 | `browserSettings` | NONE | 无扩展可调用的浏览器设置 API | P3 |
 | `browsingData` | NONE | 无按扩展权限清理浏览数据 API | P3 |
 | `captivePortal` | NONE | 无网络门户状态 API | P4 |
@@ -49,12 +49,12 @@
 | `commands` | PARTIAL | 读取 manifest 的 `commands` 与 `suggested_key` 返回给 `getAll`；Android 没有桌面快捷键，`update/reset` 与 `onCommand` 不触发 | P2 |
 | `contentScripts` | MANIFEST | 静态 `content_scripts` 可由注入器处理；动态 API `register/unregister/update/getRegisteredContentScripts` 在 shim 有入口，但原生 router 没有 handler | P1 |
 | `contextualIdentities` | NONE | 无容器身份 API；Android 标签隐私模式不等同 Firefox Containers | P4 |
-| `cookies` | PARTIAL | URL 范围 get/getAll/set/remove；需要 cookies + 对应 host permission；系统 WebView 支持 GET_COOKIE_INFO（CookieManagerCompat 1.6）时 get/getAll 返回真实 domain/hostOnly/path/secure/httpOnly/sameSite/过期时间，不支持时只有 name/value；getAll 必须带 url（不带返回 unsupported）；WebView 不提供全局枚举、storeId（仅 "0"）和变更事件 | P1 |
-| `declarativeNetRequest` | PARTIAL | 动态 block/redirect/allow 规则已接入；静态 ruleset、session rules、高级条件与调试 API 缺失 | P1 |
+| `cookies` | PARTIAL | URL 范围 get/getAll/set/remove；需要 cookies + 对应 host permission；系统 WebView 支持 GET_COOKIE_INFO（CookieManagerCompat 1.6）时 get/getAll 返回真实 domain/hostOnly/path/secure/httpOnly/sameSite/过期时间，不支持时只有 name/value；getAll 必须带 url（不带返回 unsupported）；WebView 不提供全局枚举与 storeId（仅 "0"）；cookies.onChanged 只覆盖 API 自身的 set/remove，页面 Set-Cookie 不可观测 | P1 |
+| `declarativeNetRequest` | PARTIAL | 动态 / 静态 / session 的 block/redirect/allow/allowAllRequests/upgradeScheme 与 getMatchedRules 已接入；高级条件与调试事件缺失 | P1 |
 | `devtools` | NONE | 无扩展 DevTools 页面及面板宿主 | P4 |
 | `dns` | PARTIAL | `resolve` 用系统解析器返回 A/AAAA 地址；不支持 flags、cname 等扩展字段 | P2 |
 | `dom` | NONE | 无 Firefox 扩展专用 DOM 扩展接口 | P4 |
-| `downloads` | PARTIAL | 支持内置下载器的 download/search/pause/resume/cancel/erase；暂不支持完整 Chrome 下载字段、过滤条件及 onChanged 等事件 | P2 |
+| `downloads` | PARTIAL | 支持内置下载器的 download/search/pause/resume/cancel/erase，以及真实的 onCreated / onChanged（状态、暂停、文件名、错误、字节进度，最多每秒一次）/ onErased（所有删除路径）广播；完整 Chrome 字段与更多过滤条件仍缺 | P2 |
 | `events` | N/A | 公共事件模型/类型；具体事件需由各 API 实现，不单独算已支持 | — |
 | `extension` | NONE | 未实现 legacy `extension.*` 命名空间；部分通用能力由 `runtime` 提供 | P3 |
 | `extensionTypes` | N/A | 公共类型定义，不是独立运行时服务 | — |
@@ -63,32 +63,32 @@
 | `i18n` | FULL* | `I18nMessages` 提供消息表和 manifest 本地化；需补齐 Firefox 全部 locale/复数/占位符边界测试 | P2 |
 | `identity` | NONE | 无 OAuth 身份授权 API | P4 |
 | `idle` | PARTIAL | `queryState` 按屏幕点亮 / 锁屏返回 active / idle / locked；`setDetectionInterval` 仅校验参数，不做定时器 | P4 |
-| `management` | PARTIAL | `getSelf/getAll/get/getPermissionWarnings*` 只读；启停 / 卸载仍走 Mafari 管理页并返回 UNSUPPORTED | P3 |
+| `management` | PARTIAL | `getSelf/getAll/get/getPermissionWarnings*` 只读；`onInstalled/onEnabled/onDisabled/onUninstalled` 已广播；启停 / 卸载仍走 Mafari 管理页并返回 UNSUPPORTED | P3 |
 | `mafari`（Mafari 专有） | PARTIAL | `browser.mafari.userscripts` / `chrome.mafari.userscripts` 管理原生 Userscript 库；需 `mafariScripts` 权限，仅拓展页面可用；不等同 Firefox 标准 `userScripts` | P2 |
 | `menus` | PARTIAL | contextMenus.create/update/remove/removeAll、onClicked 与常用 URL/context 过滤已接入；WebView 菜单宿主入口与 Firefox 全部上下文仍有边界 | P1 |
 | `notifications` | PARTIAL | basic 文本通知 create/update/clear/getAll 与点击/关闭事件；Android 系统授权和渠道由用户控制 | P2 |
 | `omnibox` | NONE | Android 地址栏没有扩展建议提供者接口 | P4 |
-| `pageAction` | PARTIAL | 能解析 MV2 `page_action` 配置，JS 入口与 action 共用状态；没有独立地址栏图标槽位，`show/hide` 不产生可见变化 | P2 |
+| `pageAction` | PARTIAL | 能解析 MV2 `page_action` 配置，JS 入口与 action 共用状态；`show/hide/isShown` 按 `(extId, tabId)` 记录真实状态；没有独立地址栏图标槽位，不产生可见变化 | P2 |
 | `permissions` | PARTIAL | getAll/contains/request/remove 与原生授权弹窗、持久化授权、onAdded/onRemoved 已实现；复杂 match pattern 子集判断仍有限 | P1 |
 | `pkcs11` | NONE | 不提供 PKCS#11 模块管理 | P4 |
 | `privacy` | NONE | 无扩展隐私设置读取/修改 API | P1 |
 | `proxy` | NONE | 无扩展代理配置和按请求代理事件 API | P2 |
 | `publicSuffix` | NONE | 无 Public Suffix List 查询 API | P2 |
 | `runtime` | PARTIAL | getManifest/getURL/getPlatformInfo/getBackgroundPage（MV2 descriptor）/openOptionsPage/sendMessage/connect/Port 已实现；MV3 getContexts 支持 context/document/url/tab/frame/window/incognito 过滤；documentId 为宿主标识近似；跨扩展与外部连接不支持 | P1 |
-| `scripting` | PARTIAL | executeScript/insertCSS/removeCSS 与动态 content scripts 注册/查询/更新/注销已接入；仅主框架、无真正 isolated world | P1 |
+| `scripting` | PARTIAL | executeScript/insertCSS/removeCSS 与动态 content scripts 注册/查询/更新/注销已接入；仅主框架；ISOLATED 走每拓展独立隔离世界；动态注册支持 `world: MAIN / ISOLATED` | P1 |
 | `search` | NONE | 无扩展搜索引擎枚举/执行 API | P3 |
 | `sessions` | NONE | 无最近关闭标签/窗口恢复 API | P3 |
 | `sidebarAction` | NONE | 无侧边栏宿主 | P4 |
 | `storage` | PARTIAL | local/sync/session CRUD、配额与 onChanged 已接入；`sync` 仅本地持久化，不是 Firefox Sync；session 默认只对受信上下文开放 | P1 |
 | `tabGroups` | NONE | 无扩展标签组 API | P3 |
-| `tabs` | PARTIAL | query/get/getCurrent/create/update/duplicate/move/remove/reload/goBack/goForward/sendMessage/captureVisibleTab 与 onActivated/onHighlighted/onUpdated/onRemoved/onMoved 等基础事件已接入；截图仅活动 WebView viewport，单窗口且 sendMessage 仅主框架；`update({muted})` / `mutedInfo` / `query({muted})` / onUpdated 的 mutedInfo 在支持 MUTE_AUDIO（WebViewCompat 1.11）的系统 WebView 上为真实静音，不支持时空操作且恒为未静音；`audible` 无对应 API，恒为 false | P1 |
+| `tabs` | PARTIAL | query/get/getCurrent/create/update/duplicate/move/remove/reload/goBack/goForward/sendMessage/captureVisibleTab/detectLanguage 与 onActivated/onHighlighted/onUpdated/onRemoved/onMoved 等基础事件已接入；截图仅活动 WebView viewport，单窗口且 sendMessage 仅主框架；`update({muted})` / `mutedInfo` / `query({muted})` / onUpdated 的 mutedInfo 在支持 MUTE_AUDIO（WebViewCompat 1.11）的系统 WebView 上为真实静音，不支持时空操作且恒为未静音；`audible` 无对应 API，恒为 false | P1 |
 | `theme` | NONE | 无扩展主题读取/应用 API | P4 |
 | `topSites` | PARTIAL | `get` 从 Mafari 浏览历史按域名去重取最近 20 条，不是 Firefox 的独立常访算法 | P3 |
 | `types` | N/A | 公共类型命名空间，不是独立运行时服务 | — |
 | `userScripts` | PARTIAL | 标准 register/getScripts/update/unregister 已接入动态脚本注入器；MAIN/ISOLATED 仍受 WebView 世界隔离限制，frame 支持不完整 | P2 |
 | `userScripts (Legacy)` | NONE | MV2 legacy userScripts API 未实现 | P4 |
 | `webNavigation` | PARTIAL | 主框架 before/commit/complete/error 与 SPA History/Fragment 近似事件；系统 WebView 支持 NavigationListener（1.15 起；有 NavigationState 特性为档 2，只有旧版为档 1）时 committed（真实 transitionType / qualifiers）、DOMContentLoaded、completed 为真实回调；子框架、documentId 仍缺 | P1 |
-| `webRequest` | PARTIAL | `onBeforeRequest` blocking cancel/redirect、拓展重定向 `onBeforeRedirect`、主文档的真实 `onBeforeRedirect` / `onHeadersReceived`（只读）/ `onResponseStarted` / `onCompleted`（NavigationListener：statusCode 两档都有，responseHeaders 与重定向响应仅 NavigationState 档有；响应头不含 Set-Cookie，同名多值头只给一条；不支持时退回 onPageCommitVisible 近似）、error；请求头和子资源阶段缺失 | P0 |
+| `webRequest` | PARTIAL | `onBeforeRequest` blocking cancel/redirect、拓展重定向 `onBeforeRedirect`、主文档的真实 `onBeforeRedirect` / `onHeadersReceived`（只读）/ `onResponseStarted` / `onCompleted`（NavigationListener：statusCode 两档都有，responseHeaders 与重定向响应仅 NavigationState 档有；响应头不含 Set-Cookie，同名多值头只给一条；不支持时退回 onPageCommitVisible 近似）、error；`onBeforeSendHeaders` / `onSendHeaders` 只读（附带 WebView 能给的请求头，不能改写），子资源终态仍缺 | P0 |
 | `windows` | NONE | 当前标签桥接按单窗口模型设计，无扩展窗口管理 API | P3 |
 
 `FULL*` 表示源码已有完整主路径，但仍需更广泛的 Firefox 行为兼容测试；不代表已经证明 100% 一致。
@@ -132,10 +132,11 @@
 - `onResponseStarted` 只对主文档触发，以 `onPageCommitVisible` 作为近似时点；WebView 不提供可信的状态码和响应头。
 - `filter.urls` 必须提供至少一个有效 Match Pattern；支持 `types`、`tabId`、`excludedUrls`。
 - `blocking` 必须同时声明并获授 `webRequest`、`webRequestBlocking`，且原始 URL 必须具有 host access。
+- `onBeforeSendHeaders` / `onSendHeaders` 已接入为**只读**事件（未 block / redirect 的请求才发；`blocking` 明确拒绝）。
 - listener 必须同步返回 `{ cancel: true }` 或 `{ redirectUrl: "https://…" }`；Promise / 异步回调不用于 blocking 决策。
 - IO 线程最多等待 350ms；无响应、宿主销毁或超时均 fail-open（放行）。取消通过空 204 响应近似实现；重定向通过 302 + Location 近似实现。
 - 重定向目标还要通过响应拓展的已授予 host permission 检查。
-- `onBeforeSendHeaders`、`onSendHeaders`、`onHeadersReceived`、`onAuthRequired` 仍为惰性事件；`requestBody`、`extraHeaders`、请求/响应头修改及子资源响应阶段暂不支持，不能标记为 Firefox 完整兼容。
+- `onBeforeSendHeaders` / `onSendHeaders` / `onHeadersReceived` 为只读事件；`onAuthRequired` 仍为惰性事件。`requestBody`、`extraHeaders`、请求/响应头修改及子资源响应阶段不支持，不能标记为 Firefox 完整兼容。
 
 ### Mafari 原生 Userscript API
 
@@ -157,12 +158,14 @@ await browser.mafari.userscripts.remove(installed.id);
 
 ## 5.2 本轮增量：DNR、标准 userScripts 与消息生命周期
 
-### declarativeNetRequest（动态规则子集）
+### declarativeNetRequest（动态 + 静态子集）
 
-- 已接入 `getDynamicRules`、`updateDynamicRules`、`getEnabledRulesets`、`updateEnabledRulesets`。
+- 已接入 `getDynamicRules`、`updateDynamicRules`、`getSessionRules`、`updateSessionRules`、`getEnabledRulesets`、`updateEnabledRulesets`。
 - 动态规则持久化在每个拓展的数据目录；最多 5000 条；更新先整体校验再提交。
-- 支持 `block`、`redirect.url`、`allow`，以及 `urlFilter`、`resourceTypes`、`excludedResourceTypes`、`tabIds`、`excludedTabIds`、`requestMethods` 条件。
-- 不支持的条件会返回 `UNSUPPORTED`，不会被忽略；静态 ruleset、session rules、header 条件、allowAllRequests、upgradeScheme、transform、regexSubstitution、getMatchedRules 和调试事件尚未实现。
+- 静态规则读取 manifest `declarative_net_request.rule_resources`，`path` 可以是包内 JSON 文件或目录（目录按文件名合并）；启用状态持久化在拓展数据目录，`updateEnabledRulesets` 可覆盖 manifest 默认值。
+- 支持 `block`、`redirect.url`、`allow`、`allowAllRequests`（整页白名单，要求 resourceTypes 恰好为 `["main_frame"]`）、`upgradeScheme`（http→https，仅 main_frame / sub_frame，需 host 权限），以及 `urlFilter`、`resourceTypes`、`excludedResourceTypes`、`tabIds`、`excludedTabIds`、`requestMethods`、`requestDomains`、`initiatorDomains`、`topDomains` 与对应排除条件，以及安全子集内的 `regexFilter` / `isUrlFilterCaseSensitive`。`allow` / `allowAllRequests` 要求目标站点 host 权限。
+- 动态规则遇到不支持的条件返回 `UNSUPPORTED`；静态规则逐条跳过不支持的 condition，避免一个高级规则让整个 ruleset 失效（安装报告会标注 PARTIAL）。
+- session rules 为内存态（停用 / 进程结束即清空）；`getMatchedRules`（需 `declarativeNetRequestFeedback`）、`getAvailableRulesets` 与 `isRegexSupported` 已接入；header 条件、`transform`、`regexSubstitution` 与调试事件仍未实现。
 - 规则执行发生在 `shouldInterceptRequest`；block 以空 204 近似，redirect 以 302 + Location 近似。WebView 重定向和缓存语义与 Chromium 网络服务不完全一致。
 
 ### Firefox 标准 userScripts（部分）
@@ -170,7 +173,7 @@ await browser.mafari.userscripts.remove(installed.id);
 - 已接入 `browser.userScripts` / `chrome.userScripts` 的 `register`、`getScripts`、`update`、`unregister`。
 - 支持 `js: [{code}]`（写入拓展私有目录）和 `js: [{file}]`，并支持 matches、excludeMatches、runAt、allFrames、world、persistAcrossSessions。
 - 注册结果复用 `DynamicContentScriptStore`，更新后通知标签宿主刷新动态注入脚本；已加载文档不回溯执行。
-- `onBeforeScript` / `onAfterScript` 目前只提供惰性事件；没有真正隔离世界，WebView 当前只可靠支持主框架。
+- `onBeforeScript` / `onAfterScript` 目前只提供惰性事件；`userScripts` 的 MAIN / ISOLATED world 已接入，但仍只可靠支持主框架。
 
 ### runtime 消息清理
 
@@ -188,10 +191,10 @@ await browser.mafari.userscripts.remove(installed.id);
 
 ## 6. 兼容性边界（不是简单补 API 名称就能解决）
 
-1. **没有真正的 isolated world。** 当前 WebView content script 运行在页面 JS 世界，闭包和桥对象隐藏只能降低冲突，不能提供 Firefox 的安全隔离保证。
+1. **隔离世界取决于系统 WebView。** 支持 `JS_INJECTION_IN_FRAME_AND_WORLD`（androidx.webkit ≥ 1.16、系统 WebView 对应版本）时，每个拓展有独立 `JavaScriptExecutionWorld`，桥与 content script 只在其中；不支持时退回页面世界，仅靠闭包隐藏，安全性不等同 Firefox。
 2. **MV3 service worker 是隐藏页面模拟。** 生命周期、休眠/唤醒、事件持久化、启动时序与 Firefox 不等价。
 3. **frame 模型不完整。** WebView 不能直接提供 Firefox 的完整 frame/documentId 语义；当前 frameId 对子框架只能粗略表示。
-4. **网络拦截需要原生网络层。** 当前 `webRequestBlocking` 仅借助 WebView `shouldInterceptRequest` 对请求发出前做有限决策；无法修改请求头 / 响应头，也不能完全替代 Chromium / Firefox 网络栈。DNR 仅支持动态 block/redirect/allow 子集，静态规则集与高级条件仍未实现。
+4. **网络拦截需要原生网络层。** 当前 `webRequestBlocking` 仅借助 WebView `shouldInterceptRequest` 对请求发出前做有限决策；无法修改请求头 / 响应头，也不能完全替代 Chromium / Firefox 网络栈。DNR 支持动态与静态 rule_resources 的 block/redirect/allow 子集，`regexFilter` 只放行安全子集（拒绝反向引用 / 环视 / 嵌套量词，长度 ≤ 512，URL ≤ 4096）；`transform` / `regexSubstitution` 等 action 仍未实现。
 5. **浏览器专属 UI API 需要宿主。** action、menus、sidebar、omnibox、devtools 等必须接入 Mafari 原生 UI，不是返回空对象即可兼容。
 6. **权限声明不等于权限能力。** 安装器可以识别权限名，但只有 API handler、host 权限校验、授权生命周期和真实底层能力都存在，才能标记为支持。
 
@@ -205,7 +208,7 @@ await browser.mafari.userscripts.remove(installed.id);
 | P1 | `webNavigation` | 让扩展可靠感知导航、frame 和页面状态 |
 | P1 | `permissions.contains` 复杂匹配边界 | 继续核对通配符路径及 Firefox 权限语义 |
 | P2 | `cookies`、`history`、`bookmarks` | 常见浏览器集成能力 |
-| P2 | `declarativeNetRequest` | 动态 block/redirect/allow 已接入；继续补齐静态 ruleset、session rules、更多条件与规则优先级兼容 |
+| P2 | `declarativeNetRequest` | 动态与静态 block/redirect/allow 已接入；继续补齐 session rules、更多条件与规则优先级兼容 |
 | P2 | `dns`、`publicSuffix`、`privacy`、`proxy` | 对 uBlock 等复杂拓展及隐私工具有较高价值 |
 | P3 | `sessions`、`windows`、`tabGroups`、`topSites`、`search` | 完善浏览器管理类拓展 |
 | P4 | `devtools`、`pkcs11`、`contextualIdentities`、`sidebarAction`、`omnibox` | Android WebView 宿主成本高或不适用，可明确标注平台限制 |
@@ -399,5 +402,5 @@ await browser.mafari.userscripts.remove(installed.id);
 - Offscreen `reasons` 按 Chrome 枚举校验，但 Mafari 不按 reason 实施 Chrome 的专属生命周期策略（尤其 AUDIO_PLAYBACK 静音 30 秒自动关闭）。
 - `tabs.captureVisibleTab()` 返回活动 WebView 视口的 PNG/JPEG data URL，要求活动页 host access 或当前 activeTab 授权；通过 View.draw 截图，限制 4MP，不保证捕获硬件覆盖层、DRM 视频或系统合成效果。
 - `tabs.sendMessage` sender 补充目标 tab/frame/window 信息；按 documentId 路由仍不支持。
-- `scripting.executeScript` 对 allFrames、非 0 frameIds、documentIds 显式返回 UNSUPPORTED；`insertCSS/removeCSS` 的 USER cascade origin 显式返回 UNSUPPORTED。当前 WebView 注入仍不提供真正的 Chrome isolated world。
+- `scripting.executeScript` 对 allFrames、非 0 frameIds、documentIds 显式返回 UNSUPPORTED；`insertCSS/removeCSS` 的 USER cascade origin 显式返回 UNSUPPORTED。ISOLATED 在系统支持时进入每拓展独立隔离世界，不再降级到页面世界。
 - `runtime.onMessage` 只有同步 sendResponse、return true 或 Promise 才视为响应；仅接收但不回复的监听器不会伪造成功 undefined。

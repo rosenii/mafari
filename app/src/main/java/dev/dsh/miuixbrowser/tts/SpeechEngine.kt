@@ -176,7 +176,8 @@ object SpeechEngineStore {
                     val old = next[idx]
                     next[idx] = SpeechEngine(
                         id = old.id,
-                        name = e.name.ifBlank { old.name },
+                        // 用户可能重命名过引擎：更新订阅时保留本地名字，只有本地为空才用订阅里的
+                        name = old.name.ifBlank { e.name },
                         url = e.url,
                         method = e.method,
                         headers = e.headers,

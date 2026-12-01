@@ -115,7 +115,9 @@ import dev.dsh.miuixbrowser.tts.SpeechEngineStore
 import dev.dsh.miuixbrowser.tts.SpeechPlayer
 import dev.dsh.miuixbrowser.tts.SpeechState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Filter
 import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.icon.symbol.Speaker
 import top.yukonga.miuix.kmp.icon.symbol.Earphones
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Pause
@@ -671,14 +673,17 @@ private fun ReaderBody(
                         listOf(
                             DropdownItem(
                                 text = tr("重新拉取"),
+                                icon = menuIcon(MiuixIcons.Symbol.Refresh.toImageVector()),
                                 onClick = { showMenu = false; onRefetch(ctl.chapter) },
                             ),
                             DropdownItem(
                                 text = tr("增强净化"),
+                                icon = menuIcon(MiuixIcons.Symbol.Filter.toImageVector()),
                                 onClick = { showMenu = false; onEnhance(ctl.chapter) },
                             ),
                             DropdownItem(
                                 text = tr("听书引擎"),
+                                icon = menuIcon(MiuixIcons.Symbol.Speaker.toImageVector()),
                                 onClick = { showMenu = false; speechPage = 1; showSpeech = true },
                             ),
                         ),

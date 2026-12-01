@@ -5,13 +5,18 @@
 
 package dev.dsh.miuixbrowser.ui
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 自绘 SVG 图标：24×24 视口，描边风格，与 miuix 图标同尺寸，颜色由 Icon 的 tint 决定。 */
 object AppIcons {
@@ -379,4 +384,17 @@ object AppIcons {
             width = 2.0f,
         )
     }
+}
+
+/**
+ * 级联菜单 / 弹出菜单的一行图标：[DropdownItem.icon] 的类型就是「接收菜单给的尺寸 Modifier 的 composable」。
+ * 尺寸由菜单统一决定（口径跟随 miuix），颜色跟随次要文字；[rotation] 用于「升序」这类复用同一枚箭头的情况。
+ */
+fun menuIcon(icon: ImageVector, rotation: Float = 0f): @Composable (Modifier) -> Unit = { modifier ->
+    Icon(
+        imageVector = icon,
+        contentDescription = null,
+        modifier = if (rotation == 0f) modifier else modifier.graphicsLayer { rotationZ = rotation },
+        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+    )
 }

@@ -7,6 +7,7 @@ package dev.dsh.miuixbrowser.ext
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.View
@@ -18,12 +19,14 @@ import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
+import android.webkit.ValueCallback
 import android.webkit.WebViewClient
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import dev.dsh.miuixbrowser.engine.webview.WebViewDebug
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +46,50 @@ import java.util.UUID
  * 所有 WebView 操作都在主线程；调用方负责在主线程调用 [createPage] / [startBackground] 等。
  * 需要真机验证的点：WebViewAssetLoader 对自定义域名的接管；未挂到窗口的隐藏 WebView 里定时器是否被系统节流。
  */
+/** 只给 popup / options 页面用的最小视口兜底，避免 100svh/100vh 为 0 时内容区坍缩。 */
+private const val VIEWPORT_FALLBACK_JS = """(function(){try{
+  function px(){ return (window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 0); }
+  function apply(){
+    var h = px();
+    if (h <= 0) return;
+    try { document.documentElement.style.setProperty('height', h + 'px', 'important'); } catch (e) {}
+    if (document.body) {
+      try { document.body.style.setProperty('min-height', h + 'px', 'important'); } catch (e) {}
+    }
+    var st = document.getElementById('__mafari_vp');
+    if (!st) {
+      st = document.createElement('style');
+      st.id = '__mafari_vp';
+      st.textContent = 'html{height:' + h + 'px !important}html,body{min-height:' + h + 'px !important}';
+      (document.head || document.documentElement).appendChild(st);
+    } else {
+      st.textContent = 'html{height:' + h + 'px !important}html,body{min-height:' + h + 'px !important}';
+    }
+  }
+  apply();
+  setTimeout(apply, 0);
+  setTimeout(apply, 200);
+  document.addEventListener('DOMContentLoaded', apply, {once:true});
+  window.addEventListener('load', apply, {once:true});
+  window.addEventListener('resize', apply);
+  // 诊断：只记点击目标的 id/class 与页签容器状态，不记页面文本
+  setTimeout(function(){
+    try { console.log('[mafari] frame top=' + (window === window.top) + ' api=' + ((typeof browser !== 'undefined') || (typeof chrome !== 'undefined'))); } catch (e) {}
+  }, 300);
+  document.addEventListener('click', function(e){
+    var t = e.target || {};
+    setTimeout(function(){
+      try {
+        var b = document.body;
+        console.log('[mafari] click ' + (t.id || t.className || t.tagName) +
+          ' cur=' + document.querySelectorAll('.curouter').length +
+          ' block=' + document.querySelectorAll('.curouter.block').length +
+          ' bodyH=' + (b ? Math.round(b.getBoundingClientRect().height) : 0));
+      } catch (x) {}
+    }, 300);
+  }, true);
+}catch(e){}})()"""
+
 class ExtensionPageHost(
     private val appContext: Context,
     private val repo: ExtensionRepository,
@@ -61,6 +108,7 @@ class ExtensionPageHost(
     private val backgrounds = HashMap<String, ExtensionPage>() // extId → 后台页（主线程访问）
     private val offscreenPages = HashMap<String, ExtensionPage>() // extId → 单个 offscreen document（主线程访问）
     private val pagesSnapshot = java.util.concurrent.CopyOnWriteArrayList<ExtensionPage>() // emit 用，任意线程读
+
 
     /** 后台页就绪 / 消失的通知（主线程回调）。就绪 = onPageFinished 且握手完成，缺一不可：只有握手后才有回复通道可投递 */
     @Volatile var backgroundListener: BackgroundListener? = null
@@ -111,9 +159,20 @@ class ExtensionPageHost(
         override val documentOrigin: String get() = ExtensionOrigins.originFor(extId)
 
         @Volatile internal var reply: JavaScriptReplyProxy? = null
+        /** 这个页面里出现过的所有 frame（主框架 + iframe）的回复通道，事件广播用；有上限避免异常页面堆积 */
+        internal val frameReplies = java.util.concurrent.CopyOnWriteArrayList<JavaScriptReplyProxy>()
+        /** 本页面的 Port 消息回复通道：portId 在 caller / target 两侧相同，必须按页面分开存，不能全局共用 */
+        internal val portReplies = java.util.concurrent.ConcurrentHashMap<String, JavaScriptReplyProxy>()
 
         /** 页面调用 `window.close()`（popup 常用来关闭自己）时在主线程回调；后台页不设置，等于忽略 */
         @Volatile var onCloseRequested: (() -> Unit)? = null
+
+        /**
+         * popup / options 加载后报告内容高度（CSS px，1 CSS px = 1 dp，未计双指缩放）。
+         * 面板宽度始终填满 sheet；高度取「内容高度」和 sheet 默认高度里较大的一个（UI 侧再夹到上限），
+         * 这样短 popup 不会把 sheet 缩到只剩一小条，长 popup 又能完整展开。
+         */
+        @Volatile var onContentHeight: ((heightDp: Int) -> Unit)? = null
         internal var registered = false
         internal var finished = false // 主框架 onPageFinished 过（主线程访问）
         internal val readySignal = CompletableDeferred<Unit>()
@@ -132,10 +191,17 @@ class ExtensionPageHost(
         }
 
         override fun deliverPort(type: String, portId: String, name: String, sender: JSONObject, message: Any?): Boolean {
-            val r = reply ?: return false
             val payload = JSONObject().put("type", type).put("portId", portId).put("name", name).put("sender", sender)
             if (type == "portMessage") payload.put("message", message ?: JSONObject.NULL)
-            post(r, payload.toString())
+            val text = payload.toString()
+            // portId 在 caller / target 两侧相同；页面可能有 iframe，消息必须让所有 frame 都尝试一次，
+            // 没有该 port 的 frame 会忽略（只打一条 unknown port 日志），有 port 的 frame 正常处理。
+            val receivers = LinkedHashSet<JavaScriptReplyProxy>()
+            reply?.let { receivers.add(it) }
+            frameReplies.forEach { receivers.add(it) }
+            if (receivers.isEmpty()) return false
+            if (type == "portConnect") portReplies[portId] = reply ?: return false
+            for (r in receivers) post(r, text)
             return true
         }
 
@@ -167,6 +233,14 @@ class ExtensionPageHost(
                 allowFileAccess = false
                 allowContentAccess = false
                 setSupportMultipleWindows(false)
+                // 和普通标签页用同一套排版 / 缩放设置：popup 的 viewport 生效、内容比面板宽时按
+                // overview 缩放，并允许双指 / 双击缩放（拓展的功能菜单是给人看的页面，不是后台页）。
+                useWideViewPort = true
+                loadWithOverviewMode = true
+                setSupportZoom(true)
+                builtInZoomControls = true
+                displayZoomControls = false
+                textZoom = WebViewDebug.pageZoom
             }
             val loader = loaderFor(ext)
             val origin = ExtensionOrigins.originFor(id)
@@ -213,14 +287,36 @@ class ExtensionPageHost(
                         log("ext $id ${pageKind.name.lowercase()} page-finished url=$url viewport=${view.width}x${view.height}")
                         // 记录 DOM 与 Resource Timing 摘要，帮助区分资源加载失败和拓展自身初始化卡住。
                         // 不读取页面正文，不改变页面状态。
-                        view.evaluateJavascript("(function(){try{var e=performance.getEntriesByType('resource')||[];var bad=e.filter(function(x){return x.responseStatus>=400});return JSON.stringify({state:document.readyState,body:!!document.body,bodyChildren:document.body?document.body.children.length:0,resources:e.length,failed:bad.slice(0,20).map(function(x){return {name:x.name,status:x.responseStatus||0}})});}catch(x){return JSON.stringify({probeError:String(x)})}})()") { result ->
+                        view.evaluateJavascript(
+                            "(function(){try{var e=performance.getEntriesByType('resource')||[];var bad=e.filter(function(x){return x.responseStatus>=400});" +
+                                "var b=document.body,k=[];if(b){for(var i=0;i<b.children.length&&i<8;i++){var c=b.children[i],r=c.getBoundingClientRect();" +
+                                "k.push((c.tagName||'')+'#'+(c.id||'')+'.'+String(c.className||'').slice(0,40)+':'+Math.round(r.height||0)+'/'+c.children.length);}}" +
+                                "return JSON.stringify({state:document.readyState,body:!!b,bodyChildren:b?b.children.length:0,bodyH:b?Math.round(b.getBoundingClientRect().height):0," +
+                                "docH:document.documentElement?document.documentElement.scrollHeight:0,innerH:window.innerHeight||0,htmlH:document.documentElement?Math.round(document.documentElement.getBoundingClientRect().height):0,vp:!!document.getElementById('__mafari_vp'),iframes:document.querySelectorAll('iframe').length," +
+                                "textLen:b?(b.innerText||'').length:0,kids:k,resources:e.length,failed:bad.slice(0,20).map(function(x){return {name:x.name,status:x.responseStatus||0}})});}catch(x){return JSON.stringify({probeError:String(x)})}})()",
+                        ) { result ->
                             log("ext $id ${pageKind.name.lowercase()} dom-probe=${result?.take(1800) ?: "null"}")
                         }
                         maybeNotifyReady(page)
+                        if (pageKind == PageKind.POPUP || pageKind == PageKind.OPTIONS) {
+                            // 内容里的树 / 列表常常是 onPageFinished 之后异步渲染的，分两次量：先量首屏，再量数据到位后的最终尺寸
+                            view.postDelayed({ measureContent(view, page) }, 400)
+                            view.postDelayed({ measureContent(view, page) }, 1500)
+                        }
                     }
                 }
             })
             webView.webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(
+                    view: WebView?,
+                    filePathCallback: ValueCallback<Array<Uri>>?,
+                    fileChooserParams: FileChooserParams?,
+                ): Boolean {
+                    if (filePathCallback == null) return false
+                    log("ext $id ${pageKind.name.lowercase()} file chooser: mode=${fileChooserParams?.mode} accept=${fileChooserParams?.acceptTypes?.joinToString()}")
+                    return ExtPageFileChooser.open(fileChooserParams, filePathCallback)
+                }
+
                 override fun onCloseWindow(window: WebView?) {
                     page.onCloseRequested?.invoke()
                 }
@@ -242,6 +338,12 @@ class ExtensionPageHost(
                 onPageMessage(page, message, sourceOrigin.toString(), isMainFrame, reply)
             }
             WebViewCompat.addDocumentStartJavaScript(webView, plan.script, plan.originRules)
+            if (pageKind == PageKind.OPTIONS) {
+                // 管理页常用 100vh/100svh + 绝对定位内容区。部分 WebView 在页面起步时把
+                // svh/vh 算成 0，body 高度坍缩，内容区（position:absolute;top:0;bottom:0）也跟着为 0。
+                // 用一个最小视口兜底：只设 min-height，不覆盖页面自己的 height。
+                WebViewCompat.addDocumentStartJavaScript(webView, VIEWPORT_FALLBACK_JS, setOf("*"))
+            }
         } catch (e: Exception) {
             log("ext $id: page install failed ${e.message}")
             runCatching { webView.destroy() }
@@ -344,6 +446,22 @@ class ExtensionPageHost(
         loaders.remove(ExtensionOrigins.hostFor(extId))
     }
 
+    /** popup / options 量一次内容尺寸，回调给 UI；页面已销毁时忽略 */
+    private fun measureContent(view: WebView, page: ExtensionPage) {
+        if (pages[page.contextId] !== page || page.onContentHeight == null) return
+        view.evaluateJavascript(
+            "(function(){try{var b=document.body;if(!b)return '';" +
+                "var r=b.getBoundingClientRect();" +
+                "var h=Math.ceil(Math.max(r.height||0,b.scrollHeight||0));" +
+                "return ''+h;}catch(e){return ''}})()",
+        ) { result ->
+            val raw = result?.trim()?.trim('"') ?: return@evaluateJavascript
+            val h = raw.toIntOrNull() ?: return@evaluateJavascript
+            log("ext ${page.extId} ${page.pageKind.name.lowercase()} content-height=$h")
+            if (h in 1..8000) page.onContentHeight?.invoke(h)
+        }
+    }
+
     /** 后台页同时满足「加载完」和「已握手」才算就绪；通知只发一次（页面自己 reload 不重发） */
     private fun maybeNotifyReady(page: ExtensionPage) {
         if (!page.finished || page.reply == null || pages[page.contextId] !== page) return
@@ -360,6 +478,8 @@ class ExtensionPageHost(
         }
         pages.remove(page.contextId)
         pagesSnapshot.remove(page)
+        page.portReplies.clear()
+        page.frameReplies.clear()
         if (!page.readySignal.isCompleted) {
             page.readySignal.completeExceptionally(ApiException(ErrorCodes.UNSUPPORTED, "扩展页面上下文已关闭"))
         }
@@ -369,6 +489,7 @@ class ExtensionPageHost(
         runCatching { onPageDestroyed?.invoke(page.extId, page.contextId) }
         page.reply = null
         page.onCloseRequested = null
+        page.onContentHeight = null
         runCatching {
             page.webView.stopLoading()
             // popup 的 WebView 可能还挂在 Sheet 的视图树上：先摘下来再销毁，否则系统会报「destroy while still attached」
@@ -437,6 +558,7 @@ class ExtensionPageHost(
         val text = message.data ?: return
 
         // 回复通道只认主框架：投递目标是「页面」，不是页面里的某个 iframe
+        if (page.frameReplies.size < 8) page.frameReplies.addIfAbsent(reply)
         if (isMainFrame) {
             page.reply = reply
             if (!page.registered) {
@@ -461,7 +583,7 @@ class ExtensionPageHost(
         // 回调在主线程：主框架直接取 WebView 当前网址（popup / options / 后台页都是 origin 下的真实路径）；子框架只能给 origin/
         val url = (if (isMainFrame) page.webView.url?.takeIf { it.startsWith("$origin/") } else null) ?: (origin.trimEnd('/') + "/")
         val sender = Sender(SenderKind.EXTENSION_PAGE, origin, isMainFrame, null, page.contextId, url)
-        log("ext ${page.extId} ${page.pageKind.name.lowercase()} api-> ${req.api} id=${req.id}")
+        log("ext ${page.extId} ${page.pageKind.name.lowercase()} api-> ${req.api} id=${req.id} frame=${if (isMainFrame) "main" else "iframe"}")
         scope.launch {
             val response = runtime.handle(text, sender)
             val result = runCatching { JSONObject(response) }.getOrNull()
@@ -470,6 +592,13 @@ class ExtensionPageHost(
                 log("ext ${page.extId} ${page.pageKind.name.lowercase()} api<- ${req.api} error=${error.optString("code")}")
             } else {
                 log("ext ${page.extId} ${page.pageKind.name.lowercase()} api<- ${req.api} ok=${result?.optBoolean("ok", false) == true}")
+            }
+            if (req.api == "runtime.connect" && result?.optBoolean("ok") == true) {
+                val pid = result.optString("result")
+                if (pid.isNotEmpty()) {
+                    page.portReplies[pid] = reply
+                    log("ext ${page.extId} ${page.pageKind.name.lowercase()} runtime.connect port=${pid.take(8)} frame=${if (isMainFrame) "main" else "iframe"}")
+                }
             }
             post(reply, response)
         }
@@ -485,7 +614,9 @@ class ExtensionPageHost(
     override fun emit(extId: String, event: String, payload: JSONObject) {
         val text = JSONObject().put("event", event).put("payload", payload).toString()
         for (p in pagesSnapshot) {
-            if (p.extId == extId) p.reply?.let { post(it, text) }
+            if (p.extId != extId) continue
+            if (p.frameReplies.isEmpty()) p.reply?.let { post(it, text) }
+            else for (r in p.frameReplies) post(r, text)
         }
     }
 }

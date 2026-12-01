@@ -81,6 +81,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Import
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.glass.GlassPopup
@@ -204,10 +205,12 @@ fun ExtensionsScreen(store: ExtensionStore, settings: AppSettings, onBack: () ->
                                 listOf(
                                     DropdownItem(
                                         text = tr("导入脚本"),
+                                        icon = menuIcon(MiuixIcons.Symbol.Import.toImageVector()),
                                         onClick = { importing = true },
                                     ),
                                     DropdownItem(
                                         text = if (updatingAll) tr("更新中…") else tr("全部更新"),
+                                        icon = menuIcon(MiuixIcons.Symbol.Refresh.toImageVector()),
                                         enabled = !updatingAll,
                                         onClick = {
                                             if (store.items.none { it.sourceUrl.isNotBlank() }) {
@@ -264,6 +267,7 @@ fun ExtensionsScreen(store: ExtensionStore, settings: AppSettings, onBack: () ->
                     state = listState,
                     contentPadding = PaddingValues(top = topInset + 8.dp, bottom = 88.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
                 ) {
+                    item { SmallTitle(text = tr("自动")) }
                     item {
                         Card(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
@@ -275,6 +279,12 @@ fun ExtensionsScreen(store: ExtensionStore, settings: AppSettings, onBack: () ->
                                 items = listOf(tr("手动"), tr("每天"), tr("每 3 天"), tr("每周")),
                                 selectedIndex = store.autoUpdate.coerceIn(0, 3),
                                 onSelectedIndexChange = { store.updateAutoUpdate(it) },
+                            )
+                            AppSwitchPreference(
+                                title = tr("自动捕获网页脚本安装"),
+                                summary = tr("网页里点击 .user.js 时自动弹出安装；关闭后不再自动截取这类链接"),
+                                checked = settings.autoCaptureUserScripts,
+                                onCheckedChange = { settings.updateAutoCaptureUserScripts(it) },
                             )
                         }
                     }

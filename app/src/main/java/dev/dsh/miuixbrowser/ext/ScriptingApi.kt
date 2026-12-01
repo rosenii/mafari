@@ -94,9 +94,10 @@ class ScriptingApi(
         // ---- MV2 tabs.executeScript / insertCSS / removeCSS：转到 scripting 的实现（host 权限仍由 access() 校验）----
         router.register("tabs.executeScript") { ctx, a ->
             val d = legacyInjection(a, ctx)
-            if (d.has("code")) throw ApiException(ErrorCodes.UNSUPPORTED, "tabs.executeScript 暂不支持内联 code，请改用 file")
-            val file = d.str("file") ?: throw bad("tabs.executeScript 需要 file")
-            val res = executeScript(ctx, JSONObject().put("target", d.getJSONObject("target")).put("files", JSONArray().put(file)))
+            val inj = JSONObject().put("target", d.getJSONObject("target"))
+            if (d.has("code")) inj.put("code", d.optString("code"))
+            else inj.put("files", JSONArray().put(d.str("file") ?: throw bad("tabs.executeScript 需要 code 或 file")))
+            val res = executeScript(ctx, inj)
             // MV2 返回「每个框架一个结果」的数组，而不是 scripting 的 {frameId, result}
             JSONArray().also { out ->
                 (res as? JSONArray)?.let { arr -> for (i in 0 until arr.length()) out.put(arr.optJSONObject(i)?.opt("result") ?: JSONObject.NULL) }
@@ -151,9 +152,15 @@ class ScriptingApi(
         }
         val allFrames = o.optBoolean("allFrames", existing?.spec?.allFrames ?: false)
         val persist = o.optBoolean("persistAcrossSessions", existing?.persistAcrossSessions ?: true)
+        // Chrome 102+ 支持 world: "MAIN"（篡改猴 / 脚本猫的 MV3 注入会用）；不能静默降级成 ISOLATED
+        val world = when (o.optString("world", existing?.spec?.world?.name ?: ScriptWorld.ISOLATED.name).uppercase()) {
+            "ISOLATED" -> ScriptWorld.ISOLATED
+            "MAIN" -> ScriptWorld.MAIN
+            else -> throw bad("world 只能是 ISOLATED 或 MAIN")
+        }
         return DynamicContentScriptStore.Entry(
             id,
-            ContentScriptSpec(matches, exclude, js, css, runAt, allFrames, false, ScriptWorld.ISOLATED),
+            ContentScriptSpec(matches, exclude, js, css, runAt, allFrames, false, world),
             persist,
         )
     }
@@ -187,6 +194,7 @@ class ScriptingApi(
         .put("css", JSONArray(e.spec.css.map { JSONObject().put("file", it) }))
         .put("runAt", runAtName(e.spec.runAt))
         .put("allFrames", e.spec.allFrames)
+        .put("world", e.spec.world.name)
         .put("persistAcrossSessions", e.persistAcrossSessions)
 
     private fun runAtName(runAt: RunAt) = when (runAt) {
@@ -201,7 +209,9 @@ class ScriptingApi(
         val tabId = parseTarget(d)
         val func = d.str("func")
         val files = d.files("files")
-        if ((func == null) == (files == null)) throw bad("func 与 files 必须且只能提供一个")
+        val code = d.str("code")
+        if (listOfNotNull(func, files, code).size != 1) throw bad("code / func / files 必须且只能提供一个")
+        if (code != null && code.length > MAX_SOURCE) throw bad("code 过大")
         checkWorld(d)
         val isolated = (d.str("world") ?: "ISOLATED") == "ISOLATED"
 
@@ -222,7 +232,7 @@ class ScriptingApi(
             return toResult(resp)
         }
 
-        val sources = readFiles(ctx, files!!)
+        val sources = if (code != null) listOf(code) else readFiles(ctx, files!!)
         val (b, origin) = access(ctx, tabId)
         val ev = Evaluator(b, ctx.ext.spec.id, tabId, isolated)
         val marker = "__mx_" + newToken()

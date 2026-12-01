@@ -70,9 +70,10 @@ class SpeechEngineImportTest {
             {"name":"ok","url":"https://ok.example/t?s={{speakSpeed}}"}
         ]"""
         val r = SpeechEngineImport.parse(raw)
-        assertEquals(listOf("ok"), r.engines.map { it.name })
-        assertEquals(3, r.unsupported.size)
-        assertEquals(3, r.skipped)
+        // {{speakSpeed*2}} 这类四则运算现在支持，只有 js / 内嵌 js 的两条会被跳过
+        assertEquals(listOf("expr", "ok"), r.engines.map { it.name })
+        assertEquals(2, r.unsupported.size)
+        assertEquals(2, r.skipped)
     }
 
     @Test(expected = IllegalArgumentException::class)

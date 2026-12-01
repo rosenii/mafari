@@ -93,6 +93,30 @@ class MessageBrokerTest {
         assertFalse(s2.getJSONObject("tab").has("url"))
         b2.reply(TestExt.ID, "c2", "ok", false)
         r2.await()
+        Unit
+    }
+
+    // 篡改猴 XPI（id == gecko id）的 vp() 只认 moz-extension:// 前缀，否则 loadTree 被静默拒绝，popup 白屏。
+    @Test fun firefoxPackageSenderUrlUsesMozExtensionScheme() = runBlocking {
+        val b = MessageBroker(timeoutMs = 5000, newCid = { "c1" })
+        val id = "firefox@tampermonkey.net"
+        val bg = Ep("bg", extId = id)
+        b.register(bg)
+        val ext = TestExt.make(
+            File(tmp.root, "fx"), id = id,
+            manifest = """{"manifest_version":3,"name":"Fx","version":"1","browser_specific_settings":{"gecko":{"id":"$id"}}}""",
+        )
+        val origin = ExtensionOrigins.originFor(id)
+        val page = Sender(SenderKind.EXTENSION_PAGE, origin, true, null, "popup", ExtensionOrigins.urlFor(id, "action.html"))
+        val r = async { b.sendMessage(CallContext(ext, page, "runtime.sendMessage"), null, "x") }
+        yield()
+        val sender = bg.got[0].third
+        assertEquals("moz-extension://" + ExtensionOrigins.hostFor(id) + "/action.html", sender.getString("url"))
+        // origin 仍是虚拟 origin：拓展拿它和 self.location.origin 比较
+        assertEquals(origin, sender.getString("origin"))
+        b.reply(id, "c1", "ok", false)
+        r.await()
+        Unit
     }
 
     @Test fun extensionPageSenderUrlStartsWithGetUrlRoot() = runBlocking {
@@ -106,6 +130,7 @@ class MessageBrokerTest {
         assertTrue(url.startsWith(ExtensionOrigins.urlFor(TestExt.ID, "")))
         b.reply(TestExt.ID, "c1", "ok", false)
         r.await()
+        Unit
     }
 
     // 后台页正在启动（已 expectBackground、还没握手）：content script 的第一条消息要等后台页，而不是立刻 NO_RECEIVER

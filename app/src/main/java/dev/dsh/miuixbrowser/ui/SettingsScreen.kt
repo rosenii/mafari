@@ -9,6 +9,7 @@ import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import top.yukonga.miuix.kmp.layout.LocalBottomSheetInsets
+import dev.dsh.miuixbrowser.appContainer
 import dev.dsh.miuixbrowser.i18n.tr
 
 import dev.dsh.miuixbrowser.net.WebViewProxy
@@ -95,6 +96,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.sp
 import androidx.webkit.WebViewCompat
 import kotlinx.coroutines.Dispatchers
@@ -193,6 +201,11 @@ fun SettingsScreen(
     // Gecko 网站权限（自动播放 / 持久存储 / 跨站 Cookie / DRM / 例外网站…）的存储
     LaunchedEffect(Unit) { GeckoSitePerms.load(context) }
     var showDonate by remember { mutableStateOf(false) }
+    val uboInstalled = remember {
+        context.appContainer.webExtensionsOrNull?.repo?.list()?.any {
+            it.enabled && (it.spec.id.contains("uBlock0", true) || it.spec.name.contains("uBlock Origin", true))
+        } == true
+    }
     var showHomeSheet by remember { mutableStateOf(false) }
     var showHomeUrlDialog by remember { mutableStateOf(false) }
     var showProxyDialog by remember { mutableStateOf(false) }
@@ -235,6 +248,13 @@ fun SettingsScreen(
                         surfaceVisible = topScrolled,
                         onClick = onBack,
                     )
+                },
+                actions = {
+                    LiquidGlassButton(
+                        onClick = { showDonate = true },
+                        backdrop = if (glass) liquidBackdrop else null,
+                        surfaceVisible = topScrolled,
+                    ) { CoffeeCupIcon(Modifier.size(20.dp), MiuixTheme.colorScheme.onSurface) }
                 },
             )
         },
@@ -562,10 +582,10 @@ fun SettingsScreen(
                     EngineRow(visible = !settings.geckoMode) {
                         SettingsRow(
                             title = tr("去广告"),
-                            summary = if (AdBlock.enabled) {
-                                tr("已开启 · {0} 个订阅 · 订阅源导入、自定义规则", AdBlock.subs.count { it.enabled })
-                            } else {
-                                tr("已关闭")
+                            summary = when {
+                                AdBlock.enabled -> tr("已开启 · {0} 个订阅 · 订阅源导入、自定义规则", AdBlock.subs.count { it.enabled })
+                                uboInstalled -> tr("已由 uBlock Origin 接管：检测到 uBO 后自动关闭原生去广告，避免两套规则重复拦截")
+                                else -> tr("已关闭")
                             },
                             onClick = onOpenAdBlock,
                         )
@@ -1553,4 +1573,43 @@ private fun homeContentSummary(settings: AppSettings): String {
     }
     // 起始页模式已移到「设置 → 浏览」，这里只概括首页内容
     return if (shown.isEmpty()) (if (settings.homeShowLogo) tr("首页只显示标志") else tr("首页无内容")) else shown.joinToString(" · ")
+}
+
+
+/** 设置页右上角「捐赠」圆钮里的自绘咖啡杯 */
+@Composable
+private fun CoffeeCupIcon(modifier: Modifier = Modifier, color: Color) {
+    Canvas(modifier) {
+        val u = size.minDimension
+        val sw = u * 0.075f
+        val stroke = Stroke(width = sw, cap = StrokeCap.Round)
+        val left = u * 0.16f
+        val top = u * 0.34f
+        val cupW = u * 0.50f
+        val cupH = u * 0.40f
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(left, top),
+            size = Size(cupW, cupH),
+            cornerRadius = CornerRadius(u * 0.07f),
+            style = stroke,
+        )
+        drawArc(
+            color = color,
+            startAngle = -75f,
+            sweepAngle = 150f,
+            useCenter = false,
+            topLeft = Offset(left + cupW * 0.88f, top + u * 0.06f),
+            size = Size(u * 0.26f, u * 0.22f),
+            style = stroke,
+        )
+        drawLine(color, Offset(u * 0.10f, u * 0.84f), Offset(u * 0.78f, u * 0.84f), sw, StrokeCap.Round)
+        val steam = Path().apply {
+            moveTo(u * 0.28f, u * 0.26f)
+            cubicTo(u * 0.38f, u * 0.16f, u * 0.22f, u * 0.10f, u * 0.32f, u * 0.02f)
+            moveTo(u * 0.50f, u * 0.26f)
+            cubicTo(u * 0.60f, u * 0.16f, u * 0.44f, u * 0.10f, u * 0.54f, u * 0.02f)
+        }
+        drawPath(steam, color, style = stroke)
+    }
 }

@@ -64,7 +64,7 @@ class GmSnapshotTest {
         val snap = GmSnapshot.snapshotJson("s", "t", emptyMap(), emptyList())
         val out = GmSnapshot.wrapWithShim("/*RUNTIME*/", shim, snap)
         assertTrue(out.startsWith("(function(__mafariBridge){\n/*RUNTIME*/\n})("))
-        assertTrue(out.endsWith("})($snap);")) // 快照紧跟在 shim 的 `})(` 之后
+        assertTrue(out.endsWith("})($snap));")) // 快照紧跟在 shim 的 `})(` 之后，外层 IIFE 再补一个 `);`
         assertTrue(out.trimEnd().endsWith(");"))
         assertFalse(out.contains("})(__MAFARI_SNAPSHOT__)")) // 文末占位符已被替换
     }
@@ -74,8 +74,8 @@ class GmSnapshotTest {
         // 值里恰好含占位符文字：既不能被二次替换，也不能影响运行时 / shim 的拼接
         val snap = GmSnapshot.snapshotJson("s", "t", mapOf("k" to "\"__MAFARI_SNAPSHOT__\""), emptyList())
         val out = GmSnapshot.wrapWithShim("RT", shim, snap)
-        assertTrue(out.endsWith("})($snap);"))
-        assertEquals(1, Regex(Regex.escape("\"__MAFARI_SNAPSHOT__\"")).findAll(out).count())
+        assertTrue(out.endsWith("})($snap));"))
+        assertEquals(1, Regex(Regex.escape("__MAFARI_SNAPSHOT__")).findAll(out).count())
     }
 
     @Test

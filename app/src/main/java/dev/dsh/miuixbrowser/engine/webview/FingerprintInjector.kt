@@ -38,17 +38,25 @@ class WebOrigin private constructor(
         /** 只接受 http / https；解析失败、无主机名、带通配符的一律返回 null。 */
         fun parse(url: String?): WebOrigin? {
             if (url.isNullOrBlank()) return null
-            val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return null
-            val scheme = uri.scheme?.lowercase() ?: return null
+            // 优先 java.net.URI（纯 JVM 单测可跑）；IDN 等 URI 解析不出 host 的情况回退 android.net.Uri
+            val parsed = runCatching { java.net.URI(url) }.getOrNull()
+            var scheme = parsed?.scheme?.lowercase()
+            var rawHost = parsed?.host
+            var port = parsed?.port ?: -1
+            if (scheme == null || rawHost == null) {
+                val a = runCatching { Uri.parse(url) }.getOrNull()
+                scheme = a?.scheme?.lowercase()
+                rawHost = a?.host
+                port = a?.port ?: -1
+            }
             if (scheme != "http" && scheme != "https") return null
-            var host = uri.host?.lowercase()?.trimEnd('.') ?: return null
+            var host = rawHost?.lowercase()?.trimEnd('.') ?: return null
             if (host.isEmpty() || '*' in host) return null
             host = if (':' in host) {
                 if (host.startsWith("[")) host else "[$host]"
             } else {
                 runCatching { IDN.toASCII(host, IDN.ALLOW_UNASSIGNED) }.getOrNull()?.lowercase() ?: return null
             }
-            var port = uri.port
             if ((scheme == "http" && port == 80) || (scheme == "https" && port == 443)) port = -1
             if (port != -1 && port !in 1..65535) return null
             return WebOrigin(scheme, host, port)

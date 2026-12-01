@@ -8,6 +8,7 @@ package dev.dsh.miuixbrowser.ext
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.net.Uri
+import dev.dsh.miuixbrowser.util.Diag
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicLong
@@ -30,6 +31,8 @@ class WebRequestApi(
         val contextId: String?,
         /** extraInfoSpec 含 "responseHeaders"：主框架事件里附带响应头 */
         val responseHeaders: Boolean = false,
+        /** extraInfoSpec 含 "requestHeaders"：onBeforeSendHeaders / onSendHeaders 里附带请求头 */
+        val requestHeaders: Boolean = false,
     )
     private class BlockingPending(expected: Map<String, String>) {
         /** contextId -> extensionId：只接受真正注册了匹配 blocking listener 的页面上下文回复。 */
@@ -68,8 +71,11 @@ class WebRequestApi(
     fun register(router: ApiRouter) {
         router.register("webRequest.addListener") { ctx, args ->
             val event = args.optString(0)
-            if (event !in setOf("onBeforeRequest", "onBeforeRedirect", "onHeadersReceived", "onResponseStarted", "onCompleted", "onErrorOccurred")) {
-                throw ApiException(ErrorCodes.UNSUPPORTED, "当前支持 onBeforeRequest / onBeforeRedirect / 主框架 onHeadersReceived / onResponseStarted / onCompleted / onErrorOccurred")
+            if (event !in setOf(
+                    "onBeforeRequest", "onBeforeSendHeaders", "onSendHeaders", "onBeforeRedirect",
+                    "onHeadersReceived", "onResponseStarted", "onCompleted", "onErrorOccurred",
+                )) {
+                throw ApiException(ErrorCodes.UNSUPPORTED, "当前支持 onBeforeRequest / onBeforeSendHeaders / onSendHeaders / onBeforeRedirect / 主框架响应事件 / 终态事件")
             }
             val token = args.optString(1)
             if (token.isBlank()) throw ApiException(ErrorCodes.BAD_REQUEST, "listener token 缺失")
@@ -77,7 +83,7 @@ class WebRequestApi(
             validateFilter(filter)
             val extra = args.opt(3) as? JSONArray ?: JSONArray()
             val extraSpecs = (0 until extra.length()).map { extra.optString(it) }.toSet()
-            val unsupported = extraSpecs - setOf("blocking", "responseHeaders")
+            val unsupported = extraSpecs - setOf("blocking", "responseHeaders", "requestHeaders")
             if (unsupported.isNotEmpty()) {
                 throw ApiException(ErrorCodes.UNSUPPORTED, "WebView webRequest 暂不支持 extraInfoSpec: ${unsupported.joinToString()}")
             }
@@ -97,13 +103,17 @@ class WebRequestApi(
                 throw ApiException(ErrorCodes.UNSUPPORTED, "blocking listener 必须注册在有原生 contextId 的拓展页面")
             }
             filters["${ctx.ext.spec.id}:$event:$token"] = ListenerRegistration(
-                JSONObject(filter.toString()), wantsBlocking, contextId, responseHeaders = "responseHeaders" in extraSpecs,
+                JSONObject(filter.toString()), wantsBlocking, contextId,
+                responseHeaders = "responseHeaders" in extraSpecs,
+                requestHeaders = "requestHeaders" in extraSpecs,
             )
             true
         }
         router.register("webRequest.removeListener") { ctx, args ->
             val token = args.optString(0)
             filters.remove("${ctx.ext.spec.id}:onBeforeRequest:$token")
+            filters.remove("${ctx.ext.spec.id}:onBeforeSendHeaders:$token")
+            filters.remove("${ctx.ext.spec.id}:onSendHeaders:$token")
             filters.remove("${ctx.ext.spec.id}:onBeforeRedirect:$token")
             filters.remove("${ctx.ext.spec.id}:onHeadersReceived:$token")
             filters.remove("${ctx.ext.spec.id}:onResponseStarted:$token")
@@ -160,6 +170,7 @@ class WebRequestApi(
             if (matches.isNotEmpty()) matching[ext.spec.id] = matches
         }
 
+        val requestHeaders = requestHeadersJson(request)
         val blockingExts = blockingContexts.values.toSet()
         val blockToken = if (blockingContexts.isNotEmpty()) "wrb-${sequence.getAndIncrement()}-${System.nanoTime()}" else null
         val pending = blockToken?.let { token ->
@@ -183,7 +194,40 @@ class WebRequestApi(
                 blocking.remove(blockToken, pending)
             }
         }
+        // 只有请求没有被取消 / 重定向才进入发送阶段；WebView 不能改请求头，这里只做只读观察
+        emitRequestHeaders(payload, url, tabId, type, requestHeaders)
         return null
+    }
+
+    private fun requestHeadersJson(request: WebResourceRequest): JSONArray {
+        val out = JSONArray()
+        runCatching {
+            request.requestHeaders?.forEach { (name, value) -> out.put(JSONObject().put("name", name).put("value", value)) }
+        }
+        return out
+    }
+
+    /**
+     * onBeforeSendHeaders / onSendHeaders 的只读实现：WebView 不暴露可改写的请求头阶段，
+     * 所以这两个事件只把 shouldInterceptRequest 能拿到的请求头交给 listener，blocking 明确拒绝。
+     */
+    private fun emitRequestHeaders(payload: JSONObject, url: String, tabId: Int, type: String, headers: JSONArray) {
+        for (event in listOf("onBeforeSendHeaders", "onSendHeaders")) {
+            for (ext in extensions()) {
+                if (!ext.enabled || "webRequest" !in PermissionChecker.effectivePermissions(ext)) continue
+                if (!PermissionChecker.hasHostAccess(ext, url)) continue
+                val prefix = "${ext.spec.id}:$event:"
+                val matching = filters.entries.filter { (key, registration) ->
+                    key.startsWith(prefix) && matchesFilter(registration.filter, url, tabId, type)
+                }
+                if (matching.isEmpty()) continue
+                val eventPayload = JSONObject(payload.toString())
+                    .put("listenerTokens", JSONArray(matching.map { it.key.removePrefix(prefix) }))
+                    .put("timeStamp", System.currentTimeMillis())
+                if (matching.any { it.value.requestHeaders }) eventPayload.put("requestHeaders", headers)
+                runCatching { events.emit(ext.spec.id, "webRequest.$event", eventPayload) }
+            }
+        }
     }
 
     /** onPageCommitVisible 是主文档 response-started 的近似时点；WebView 不提供真实状态码 / 响应头。 */
@@ -284,8 +328,19 @@ class WebRequestApi(
         if (!PermissionChecker.hasHostAccess(owner, redirect)) return null
         val redirected = JSONObject(request.toString()).put("redirectUrl", redirect).put("statusCode", 302)
         dispatch("onBeforeRedirect", redirected, originalUrl, tabId, type)
-        return WebResourceResponse("text/plain", "utf-8", 302, "Found",
-            mapOf("Location" to redirect, "Cache-Control" to "no-store"), ByteArrayInputStream(ByteArray(0)))
+        // Android 的 WebResourceResponse 不允许 3xx；主框架 / iframe 用 200 + meta refresh，
+        // 子资源没法这样跳转，只能放弃重定向（返回 null 让原请求继续），至少不能崩应用。
+        if (type == "main_frame" || type == "sub_frame") {
+            val safe = redirect.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;")
+            val html = "<!doctype html><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"0;url=$safe\">"
+            return WebResourceResponse(
+                "text/html", "utf-8", 200, "OK",
+                mapOf("Cache-Control" to "no-store"),
+                ByteArrayInputStream(html.toByteArray(Charsets.UTF_8)),
+            )
+        }
+        Diag.log("webRequest redirect skipped for subresource ($type): $redirect")
+        return null
     }
 
     fun forgetContext(contextId: String) {

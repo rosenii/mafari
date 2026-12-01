@@ -50,7 +50,7 @@ function (CFG, ENTRIES) {
   // 早于监听器注册到达的事件先缓存（只缓存下面 BUFFERED 里的几种，每种最多 BUF_MAX 条，页面启动 BUF_MS 之后不再缓存），
   // 第一个监听器注册时统一补投。常见时序：后台页的脚本是异步加载 / 动态 import 的，原生已经把 onStartup / onAlarm 送到了。
   var BUF = {}, BUF_MAX = 32, BUF_MS = 5000;
-  var BUFFERED = { 'storage.onChanged': 1, 'storage.local.onChanged': 1, 'storage.session.onChanged': 1, 'storage.sync.onChanged': 1, 'runtime.onStartup': 1, 'runtime.onInstalled': 1, 'runtime.onConnect': 1, 'tabs.onHighlighted': 1, 'alarms.onAlarm': 1, 'webNavigation.onBeforeNavigate': 1, 'webNavigation.onCommitted': 1, 'webNavigation.onCompleted': 1, 'webNavigation.onDOMContentLoaded': 1, 'webNavigation.onErrorOccurred': 1, 'webNavigation.onHistoryStateUpdated': 1, 'webNavigation.onReferenceFragmentUpdated': 1, 'contextMenus.onClicked': 1, 'notifications.onClicked': 1, 'notifications.onClosed': 1, 'bookmarks.onCreated': 1, 'bookmarks.onChanged': 1, 'bookmarks.onMoved': 1, 'bookmarks.onRemoved': 1, 'downloads.onCreated': 1, 'downloads.onErased': 1 };
+  var BUFFERED = { 'storage.onChanged': 1, 'storage.local.onChanged': 1, 'storage.session.onChanged': 1, 'storage.sync.onChanged': 1, 'runtime.onStartup': 1, 'runtime.onInstalled': 1, 'runtime.onConnect': 1, 'tabs.onHighlighted': 1, 'alarms.onAlarm': 1, 'webNavigation.onBeforeNavigate': 1, 'webNavigation.onCommitted': 1, 'webNavigation.onCompleted': 1, 'webNavigation.onDOMContentLoaded': 1, 'webNavigation.onErrorOccurred': 1, 'webNavigation.onHistoryStateUpdated': 1, 'webNavigation.onReferenceFragmentUpdated': 1, 'contextMenus.onClicked': 1, 'notifications.onClicked': 1, 'notifications.onClosed': 1, 'bookmarks.onCreated': 1, 'bookmarks.onChanged': 1, 'bookmarks.onMoved': 1, 'bookmarks.onRemoved': 1, 'downloads.onCreated': 1, 'downloads.onChanged': 1, 'downloads.onErased': 1, 'cookies.onChanged': 1 };
   function ev(name) {
     return {
       addListener: function (f) {
@@ -107,8 +107,19 @@ function (CFG, ENTRIES) {
     'bookmarks.onMoved': function (p) { return [['bookmarks.onMoved', [p.id, p.moveInfo]]]; },
     'bookmarks.onRemoved': function (p) { return [['bookmarks.onRemoved', [p.id, p.removeInfo]]]; },
     'downloads.onCreated': function (p) { return [['downloads.onCreated', [p]]]; },
+    'action.onClicked': function (p) { return [['action.onClicked', [p]]]; },
+    'browserAction.onClicked': function (p) { return [['browserAction.onClicked', [p]]]; },
+    'pageAction.onClicked': function (p) { return [['pageAction.onClicked', [p]]]; },
+    'downloads.onChanged': function (p) { return [['downloads.onChanged', [p]]]; },
+    'cookies.onChanged': function (p) { return [['cookies.onChanged', [p]]]; },
+    'management.onInstalled': function (p) { return [['management.onInstalled', [p]]]; },
+    'management.onEnabled': function (p) { return [['management.onEnabled', [p]]]; },
+    'management.onDisabled': function (p) { return [['management.onDisabled', [p.id]]]; },
+    'management.onUninstalled': function (p) { return [['management.onUninstalled', [p.id]]]; },
     'downloads.onErased': function (p) { return [['downloads.onErased', [p.id]]]; },
     'webRequest.onBeforeRequest': function (p) { return [['webRequest.onBeforeRequest', [p]]]; },
+    'webRequest.onBeforeSendHeaders': function (p) { return [['webRequest.onBeforeSendHeaders', [p]]]; },
+    'webRequest.onSendHeaders': function (p) { return [['webRequest.onSendHeaders', [p]]]; },
     'webRequest.onBeforeRedirect': function (p) { return [['webRequest.onBeforeRedirect', [p]]]; },
     'webRequest.onHeadersReceived': function (p) { return [['webRequest.onHeadersReceived', [p]]]; },
     'webRequest.onResponseStarted': function (p) { return [['webRequest.onResponseStarted', [p]]]; },
@@ -203,6 +214,8 @@ function (CFG, ENTRIES) {
   // runtime.connect / Port。Port 在 JS 侧同步返回；底层连接异步建立，建立前 postMessage 会排队。
   function makePort(id, name, sender, remote) {
     var msgListeners = [], disconnectListeners = [];
+    // 目标端可能在 onConnect 之后才注册 onMessage；Chrome 会把这些消息排队，不能直接丢
+    var pendingMessages = [];
     function eventFor(list) {
       return {
         addListener: function (f) { if (typeof f === 'function' && list.indexOf(f) < 0) list.push(f); },
@@ -214,7 +227,18 @@ function (CFG, ENTRIES) {
     var p = {
       name: name || '',
       sender: sender || undefined,
-      onMessage: eventFor(msgListeners),
+      onMessage: (function () {
+        var ev = eventFor(msgListeners);
+        var add = ev.addListener;
+        ev.addListener = function (f) {
+          add(f);
+          if (pendingMessages.length) {
+            var q = pendingMessages.splice(0);
+            ST(function () { q.forEach(function (m) { notify(msgListeners, [m, p]); }); }, 0);
+          }
+        };
+        return ev;
+      })(),
       onDisconnect: eventFor(disconnectListeners),
       postMessage: function (message) {
         if (p._closed) throw new E('Attempting to use a disconnected port object');
@@ -232,10 +256,15 @@ function (CFG, ENTRIES) {
       _queue: [],
       _closed: false,
       _hasMessageListeners: function () { return msgListeners.length > 0; },
-      _message: function (message) { if (!p._closed) notify(msgListeners, [message, p]); },
+      _message: function (message) {
+        if (p._closed) return;
+        if (msgListeners.length) notify(msgListeners, [message, p]);
+        else if (pendingMessages.length < 64) pendingMessages.push(message);
+      },
       _close: function (notifyLocal) {
         if (p._closed) return;
         p._closed = true;
+        pendingMessages.length = 0;
         if (p._id) delete ports[p._id];
         if (notifyLocal !== false) notify(disconnectListeners, [p]);
       }
@@ -252,7 +281,8 @@ function (CFG, ENTRIES) {
   function receivePortMessage(m) {
     var p = ports[m.portId];
     if (!p) { cwarnPort('[mafari] port message dropped: unknown port ' + m.portId + ' name=' + (m.name || '')); return; }
-    if (!p._hasMessageListeners()) cwarnPort('[mafari] port message dropped: no onMessage listener yet, port name=' + (p.name || ''));
+    p._rx = (p._rx || 0) + 1;
+    if (p._rx <= 2) cwarnPort('[mafari] port msg recv port=' + String(m.portId).slice(0, 8) + ' name=' + (p.name || '') + ' listeners=' + p._hasMessageListeners());
     p._message(m.message);
   }
   function cwarnPort(t) { try { win.console.warn(t); } catch (e) { } }
@@ -363,7 +393,7 @@ function (CFG, ENTRIES) {
   function storageArea(name) {
     var p = 'storage.' + name + '.';
     var nz = function (v) { return v === undefined ? null : v; };
-    return {
+    var area = {
       get: promised(function (keys) { return rpc(p + 'get', [nz(keys)]); }),
       getBytesInUse: promised(function (keys) { return rpc(p + 'getBytesInUse', [nz(keys)]); }),
       set: promised(function (items) { return rpc(p + 'set', [items]); }),
@@ -371,6 +401,11 @@ function (CFG, ENTRIES) {
       clear: promised(function () { return rpc(p + 'clear', []); }),
       onChanged: ev('storage.' + name + '.onChanged')
     };
+    // Chrome MV3：session 默认只对受信上下文开放；TM / 脚本猫会调 setAccessLevel 开放给 content script
+    if (name === 'session') {
+      area.setAccessLevel = promised(function (opts) { return rpc('storage.session.setAccessLevel', [opts || {}]); });
+    }
+    return area;
   }
 
   var runtime = {
@@ -541,7 +576,7 @@ function (CFG, ENTRIES) {
       removeCSS: promised(function (a, b) {
         return isObj(a) ? rpc('tabs.removeCSS', [null, a]) : rpc('tabs.removeCSS', [nul(a), nul(b)]);
       }),
-      detectLanguage: unsupported('tabs.detectLanguage'),
+      detectLanguage: promised(function (tabId) { return rpc('tabs.detectLanguage', [tabId]); }),
       captureVisibleTab: promised(function (windowId, options) {
         if (isObj(windowId)) return rpc('tabs.captureVisibleTab', [windowId]);
         return rpc('tabs.captureVisibleTab', [nul(windowId), nul(options)]);
@@ -644,7 +679,7 @@ function (CFG, ENTRIES) {
       show: noop, hide: noop,
       isShown: promised(function () { return P.resolve(true); }),
       // 工具栏点击事件：没有工具栏按钮，popup 由「拓展」菜单打开
-      onClicked: inertEvent(prefix + '.onClicked')
+      onClicked: ev(prefix + '.onClicked')
     };
   }
   var action = CFG.page ? makeAction('action') : null;
@@ -707,8 +742,8 @@ function (CFG, ENTRIES) {
       // 请求头 / 认证阶段 WebView 看不到（shouldInterceptRequest 只在发请求前给一次）。
       // 主框架的响应头 / 状态码来自 androidx.webkit NavigationListener（系统 WebView 支持时）：onHeadersReceived 只读，且只覆盖主文档。
       // 其余事件对象必须存在，否则 uBO / 篡改猴 / 沉浸式翻译的后台页在 `.addListener` 这一行就抛 TypeError，事件本身不会触发。
-      onBeforeSendHeaders: inertEvent('webRequest.onBeforeSendHeaders'),
-      onSendHeaders: inertEvent('webRequest.onSendHeaders'),
+      onBeforeSendHeaders: ev('webRequest.onBeforeSendHeaders'),
+      onSendHeaders: ev('webRequest.onSendHeaders'),
       onAuthRequired: inertEvent('webRequest.onAuthRequired'),
       // Firefox 里这些选项枚举是存在的（没有 EXTRA_HEADERS）：Violentmonkey 在后台页顶层直接读
       // browser.webRequest.OnBeforeSendHeadersOptions.EXTRA_HEADERS，对象缺失会抛 TypeError，后台页整个起不来。
@@ -730,6 +765,11 @@ function (CFG, ENTRIES) {
     declarativeNetRequest = {
       getDynamicRules: promised(function () { return rpc('declarativeNetRequest.getDynamicRules', []); }),
       updateDynamicRules: promised(function (options) { return rpc('declarativeNetRequest.updateDynamicRules', [options || {}]); }),
+      getSessionRules: promised(function () { return rpc('declarativeNetRequest.getSessionRules', []); }),
+      updateSessionRules: promised(function (options) { return rpc('declarativeNetRequest.updateSessionRules', [options || {}]); }),
+      getMatchedRules: promised(function (filter) { return rpc('declarativeNetRequest.getMatchedRules', [filter || {}]); }),
+      getAvailableRulesets: promised(function () { return rpc('declarativeNetRequest.getAvailableRulesets', []); }),
+      isRegexSupported: promised(function (options) { return rpc('declarativeNetRequest.isRegexSupported', [options || {}]); }),
       getEnabledRulesets: promised(function () { return rpc('declarativeNetRequest.getEnabledRulesets', []); }),
       updateEnabledRulesets: promised(function (options) { return rpc('declarativeNetRequest.updateEnabledRulesets', [options || {}]); }),
       onRuleMatchedDebug: inertEvent('declarativeNetRequest.onRuleMatchedDebug', true)
@@ -738,7 +778,7 @@ function (CFG, ENTRIES) {
 
   var userScripts = null;
   var userScriptWorlds = {};
-  if (CFG.page && declares('userScripts')) {
+  if (CFG.page) {
     userScripts = {
       register: promised(function (scripts) { return rpc('userScripts.register', [scripts || []]); }),
       getScripts: promised(function (filter) { return rpc('userScripts.getScripts', [filter || {}]); }),
@@ -754,6 +794,41 @@ function (CFG, ENTRIES) {
       resetWorldConfiguration: promised(function (worldId) { delete userScriptWorlds[worldId || 'default']; return P.resolve(); }),
       onBeforeScript: inertEvent('userScripts.onBeforeScript', true),
       onAfterScript: inertEvent('userScripts.onAfterScript', true)
+    };
+  }
+
+  // chrome.privacy 的最小替身。uBO 的 vAPI.browserSettings 会在没有 privacy 时变成 undefined，
+  // 然后 userSettings 回复里读 .canLeakLocalIPAddresses 直接抛错，dashboard 的按钮 handler 就不会注册。
+  var privacy = null;
+  if (CFG.page) {
+    function privacySetting(initial) {
+      var value = initial;
+      function done(cb) {
+        if (typeof cb === 'function') { ST(function () { try { cb({ value: value }); } catch (e) { cerr(e); } }, 0); return; }
+        return P.resolve({ value: value });
+      }
+      return {
+        get: function (details, cb) { return done(cb); },
+        set: function (details, cb) {
+          if (details && details.value !== undefined) value = details.value;
+          if (typeof cb === 'function') { ST(function () { cb(); }, 0); return; }
+          return P.resolve();
+        },
+        clear: function (details, cb) {
+          value = initial;
+          if (typeof cb === 'function') { ST(function () { cb(); }, 0); return; }
+          return P.resolve();
+        }
+      };
+    }
+    privacy = {
+      network: {
+        networkPredictionEnabled: privacySetting(true),
+        webRTCIPHandlingPolicy: privacySetting('default')
+      },
+      websites: {
+        hyperlinkAuditingEnabled: privacySetting(true)
+      }
     };
   }
 
@@ -827,7 +902,7 @@ function (CFG, ENTRIES) {
       onCreated: ev('downloads.onCreated'),
       onErased: ev('downloads.onErased'),
       // 进度 / 状态变化宿主不推送（TM 等启动时就注册）
-      onChanged: inertEvent('downloads.onChanged'),
+      onChanged: ev('downloads.onChanged'),
       open: unsupported('downloads.open'), show: unsupported('downloads.show'),
       showDefaultFolder: promised(function () { return P.resolve(); }),
       removeFile: unsupported('downloads.removeFile'), acceptDanger: unsupported('downloads.acceptDanger'),
@@ -855,7 +930,7 @@ function (CFG, ENTRIES) {
       set: promised(function (details) { return rpc('cookies.set', [details || {}]); }),
       remove: promised(function (details) { return rpc('cookies.remove', [details || {}]); }),
       // WebView 只有按 URL 的 CookieManager：getAll 必须带 url，没有全局枚举，也没有变更事件
-      onChanged: inertEvent('cookies.onChanged')
+      onChanged: ev('cookies.onChanged')
     };
   }
 
@@ -927,9 +1002,9 @@ function (CFG, ENTRIES) {
       getPermissionWarningsByManifest: promised(function (text) { return rpc('management.getPermissionWarningsByManifest', [String(text || '')]); }),
       setEnabled: unsupported('management.setEnabled'),
       uninstall: unsupported('management.uninstall'),
-      onEnabled: inertEvent('management.onEnabled', true),
-      onDisabled: inertEvent('management.onDisabled', true),
-      onInstalled: inertEvent('management.onInstalled', true),
+      onEnabled: ev('management.onEnabled'),
+      onDisabled: ev('management.onDisabled'),
+      onInstalled: ev('management.onInstalled'),
       onUninstalled: inertEvent('management.onUninstalled', true)
     };
   }
@@ -1004,6 +1079,7 @@ function (CFG, ENTRIES) {
   if (!CFG.offscreen && webRequest) browser.webRequest = webRequest;
   if (!CFG.offscreen && declarativeNetRequest) browser.declarativeNetRequest = declarativeNetRequest;
   if (!CFG.offscreen && userScripts) browser.userScripts = userScripts;
+  if (!CFG.offscreen && privacy) browser.privacy = privacy;
   if (!CFG.offscreen && action) browser.action = action;
   if (!CFG.offscreen && pageAction) browser.pageAction = pageAction;
   if (!CFG.offscreen && browserAction) browser.browserAction = browserAction;
@@ -1045,6 +1121,7 @@ function (CFG, ENTRIES) {
   if (!CFG.offscreen && webRequest) chrome.webRequest = cbObj(webRequest);
   if (!CFG.offscreen && declarativeNetRequest) chrome.declarativeNetRequest = cbObj(declarativeNetRequest);
   if (!CFG.offscreen && userScripts) chrome.userScripts = cbObj(userScripts);
+  if (!CFG.offscreen && privacy) chrome.privacy = cbObj(privacy);
   if (!CFG.offscreen && action) chrome.action = cbObj(action);
   if (!CFG.offscreen && pageAction) chrome.pageAction = cbObj(pageAction);
   if (!CFG.offscreen && browserAction) chrome.browserAction = cbObj(browserAction);

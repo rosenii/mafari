@@ -967,6 +967,15 @@ class AppSettings(context: Context) {
         prefs.edit().putBoolean(KEY_SCRIPTS_WEBAPP, enabled).apply()
     }
 
+    /** 网页里点 .user.js / 附件 .user.js 时是否自动拦截并弹出安装 */
+    var autoCaptureUserScripts by mutableStateOf(prefs.getBoolean(KEY_AUTO_CAPTURE_SCRIPTS, true))
+        private set
+
+    fun updateAutoCaptureUserScripts(enabled: Boolean) {
+        autoCaptureUserScripts = enabled
+        prefs.edit().putBoolean(KEY_AUTO_CAPTURE_SCRIPTS, enabled).apply()
+    }
+
     /** 启用范围：去广告（请求拦截 + 元素隐藏）是否在无痕浏览 / 轻应用中生效 */
     var adblockInIncognito by mutableStateOf(prefs.getBoolean(KEY_ADBLOCK_INCOGNITO, true))
         private set
@@ -1491,6 +1500,7 @@ class AppSettings(context: Context) {
         const val KEY_SCRIPTS_INCOGNITO = "scripts_in_incognito"
         const val KEY_INCOGNITO_ACTIVE = "incognito_active"
         const val KEY_SCRIPTS_WEBAPP = "scripts_in_webapp"
+        const val KEY_AUTO_CAPTURE_SCRIPTS = "auto_capture_scripts"
         const val KEY_ADBLOCK_INCOGNITO = "adblock_in_incognito"
         const val KEY_ADBLOCK_WEBAPP = "adblock_in_webapp"
         const val KEY_DNT = "send_dnt"

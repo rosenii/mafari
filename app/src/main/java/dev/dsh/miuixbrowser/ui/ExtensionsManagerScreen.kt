@@ -86,6 +86,8 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Import
+import top.yukonga.miuix.kmp.icon.symbol.Menu
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Download
@@ -269,10 +271,12 @@ fun ExtensionsManagerScreen(
                                         listOf(
                                             DropdownItem(
                                                 text = tr("导入拓展"),
+                                                icon = menuIcon(MiuixIcons.Symbol.Import.toImageVector()),
                                                 onClick = { showImport = true },
                                             ),
                                             DropdownItem(
                                                 text = if (updatingAll) tr("更新中…") else tr("全部更新"),
+                                                icon = menuIcon(MiuixIcons.Symbol.Refresh.toImageVector()),
                                                 enabled = !updatingAll,
                                                 onClick = {
                                                     updatingAll = true
@@ -503,11 +507,13 @@ fun ExtensionsManagerScreen(
                             if (pageSheet != null && menuTarget != null && menuTarget.hasPopup && menuTarget.enabled) {
                                 add(DropdownItem(
                                     text = tr("功能菜单"),
+                                    icon = menuIcon(MiuixIcons.Symbol.Menu.toImageVector()),
                                     onClick = { openExtPage(menuTarget, ExtPageRequest.Kind.POPUP) },
                                 ))
                             }
                             add(DropdownItem(
                                 text = tr("拓展设置"),
+                                icon = menuIcon(MiuixIcons.Symbol.Settings.toImageVector()),
                                 onClick = {
                                     detailId = menuItem?.id
                                     menuItem = null
@@ -515,6 +521,7 @@ fun ExtensionsManagerScreen(
                             ))
                             add(DropdownItem(
                                 text = tr("删除"),
+                                icon = menuIcon(MiuixIcons.Symbol.Delete.toImageVector()),
                                 onClick = {
                                     uninstalling = menuItem
                                     menuItem = null

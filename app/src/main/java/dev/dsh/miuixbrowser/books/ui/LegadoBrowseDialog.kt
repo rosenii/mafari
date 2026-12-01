@@ -56,6 +56,7 @@ import dev.dsh.miuixbrowser.books.data.legado.LegadoExploreKind
 import dev.dsh.miuixbrowser.books.data.legado.LegadoPager
 import dev.dsh.miuixbrowser.books.data.legado.LegadoSource
 import dev.dsh.miuixbrowser.i18n.tr
+import dev.dsh.miuixbrowser.ui.menuIcon
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -65,6 +66,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.All
+import top.yukonga.miuix.kmp.icon.symbol.Book
+import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.GlassTabRow
 import top.yukonga.miuix.kmp.layout.LocalBottomSheetInsets
@@ -452,6 +458,7 @@ internal fun LegadoBrowseDialog(
                                 val srcEntries = remember(sources, subMap, state.allSources, state.sourceIdx) {
                                     fun leaf(i: Int) = DropdownItem(
                                         text = sources[i].name,
+                                        icon = menuIcon(MiuixIcons.Symbol.Book.toImageVector()),
                                         selected = !state.allSources && i == state.sourceIdx,
                                         onClick = { state.pickSource(i) },
                                     )
@@ -460,13 +467,19 @@ internal fun LegadoBrowseDialog(
                                         .groupBy { subMap.getValue(sources[it].url).key }
                                     listOf(
                                         DropdownEntry(
-                                            listOf(DropdownItem(text = tr("全部"), selected = state.allSources, onClick = { state.pickSource(-1) })) +
+                                            listOf(DropdownItem(
+                                                text = tr("全部"),
+                                                icon = menuIcon(MiuixIcons.Symbol.All.toImageVector()),
+                                                selected = state.allSources,
+                                                onClick = { state.pickSource(-1) },
+                                            )) +
                                                 loose.map(::leaf),
                                         ),
                                         DropdownEntry(
                                             grouped.values.map { idxs ->
                                                 DropdownItem(
                                                     text = subMap.getValue(sources[idxs.first()].url).name.ifBlank { tr("书源订阅") },
+                                                    icon = menuIcon(MiuixIcons.Symbol.Folder.toImageVector()),
                                                     summary = idxs.firstOrNull { it == state.sourceIdx && !state.allSources }?.let { sources[it].name },
                                                     children = idxs.map(::leaf),
                                                 )

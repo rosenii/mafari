@@ -398,6 +398,12 @@
 
         <!-- 「添加到桌面」生成的轻应用：独立任务、无底栏；同一网址再次点图标回到已打开的那一个 -->
         <activity
+            android:name=".ExtensionPageActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+            android:theme="@style/Theme.MiuixBrowser" />
+
+        <activity
             android:name=".WebAppActivity"
             android:exported="false"
             android:documentLaunchMode="intoExisting"

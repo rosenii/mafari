@@ -158,6 +158,16 @@ object AdBlock {
     /* ---------- 后台线程读取的快照 ---------- */
 
     @Volatile private var engine: AdEngine? = null
+    /** 引擎重建时递增；cosmetic payload 缓存按它作废 */
+    private val payloadGen = AtomicInteger(0)
+    /** 每个 frame 都会来取一次 payload：按 (generation, host) 缓存序列化结果，避免重复拼 JSON */
+    private val payloadCache = object : LinkedHashMap<String, String>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > 128
+    }
+    /** assets/mafari_adblock.js 读入后的缓存 */
+    @Volatile private var documentStartJs: String? = null
+    /** 真正装上了带扩展隐藏 / 脚本注入的运行时（asset 读取失败时退回只有 CSS 的旧脚本） */
+    @Volatile private var documentStartHasRuntime = false
     @Volatile private var subsShadow: List<AdSub> = emptyList()
     @Volatile private var fastEnabled = false
     @Volatile private var fastCosmetic = true
@@ -643,32 +653,40 @@ object AdBlock {
         // pageHost 来自 Uri.host，不保证小写；绝大多数情况已是小写，只在含大写时才复制字符串
         val page = if (pageHost.any { it in 'A'..'Z' }) pageHost.lowercase() else pageHost
         val accept = request.requestHeaders?.get("Accept")
+        // 只做一次 URL 小写化；tracker / 规则匹配 / 类型推断共用
+        val urlLower = uri.toString().lowercase()
 
         var reason = 0
+        var redirectName: String? = null
+        var matchedType = 0
         if (hostIn(fastUserBlock, host)) {
             reason = R_USER
         } else if (hostIn(fastUserAllow, host) || hostAllowed(page)) {
             log?.record(host, 0); return null
         } else {
-            val url0 = uri.toString().lowercase()
             if (trackers && TrackerList.matches(host) && AdMatch.isThirdParty(host, page)) {
                 reason = R_TRACKER
             } else {
-                val eng = engine
-                if (eng != null && eng.shouldBlock(url0, page, accept)) reason = R_RULE
+                val decision = engine?.decide(urlLower, page, accept)
+                if (decision != null) {
+                    reason = R_RULE
+                    redirectName = decision.redirect
+                    matchedType = decision.type
+                }
             }
         }
         if (reason == 0) { log?.record(host, 0); return null }
         log?.record(host, reason)
-        val url = uri.toString().lowercase()
 
         val n = blockedSession.incrementAndGet()
         publishBlocked(baseTotal + n)
         if (n % 40L == 0L) prefs.edit().putLong("blocked_total", baseTotal + n).apply()
-        return blockedResponse(AdMatch.inferType(url, accept))
+        val type = if (matchedType != 0) matchedType else AdMatch.inferType(urlLower, accept)
+        if (redirectName != null && redirectName!!.isNotBlank()) return redirectResponse(redirectName!!)
+        return blockedResponse(type)
     }
 
-    /** 元素隐藏 CSS（JS 桥调用，任意线程）。 */
+    /** 元素隐藏 CSS（兼容旧调用方，只返回原生 CSS）。 */
     fun cosmeticCss(hostRaw: String?, topHostRaw: String?): String {
         if (!fastEnabled || !fastCosmetic) return ""
         val host = hostRaw?.trim()?.lowercase().orEmpty()
@@ -676,6 +694,53 @@ object AdBlock {
         val top = topHostRaw?.trim()?.lowercase().orEmpty()
         if (hostAllowed(host) || (top.isNotEmpty() && hostAllowed(top))) return ""
         return engine?.cssFor(host).orEmpty()
+    }
+
+    /**
+     * 页面桥返回的完整 cosmetic 数据：没有扩展规则时仍是纯 CSS 字符串（体积最小、兼容旧脚本），
+     * 有扩展选择器 / 脚本时返回 `{"css":…,"ext":[…],"sc":[[name,[args]]]}`。
+     */
+    fun cosmeticPayload(hostRaw: String?, topHostRaw: String?): String {
+        if (!fastEnabled || !fastCosmetic) return ""
+        val host = hostRaw?.trim()?.lowercase().orEmpty()
+        if (host.isEmpty()) return ""
+        val top = topHostRaw?.trim()?.lowercase().orEmpty()
+        if (hostAllowed(host) || (top.isNotEmpty() && hostAllowed(top))) return ""
+        val rules = engine?.cosmeticRulesFor(host) ?: return ""
+        // 旧脚本（asset 读不到）不认识 JSON 协议，只回 CSS，避免把 JSON 当成选择器注入
+        if (!documentStartHasRuntime) return rules.css
+        if (rules.ext.isEmpty() && rules.scriptlets.isEmpty()) return rules.css
+        val cacheKey = payloadGen.get().toString() + '\u0000' + host
+        synchronized(payloadCache) { payloadCache[cacheKey]?.let { return it } }
+        val o = JSONObject()
+        if (rules.css.isNotEmpty()) o.put("css", rules.css)
+        if (rules.ext.isNotEmpty()) o.put("ext", JSONArray(rules.ext))
+        if (rules.scriptlets.isNotEmpty()) {
+            val arr = JSONArray()
+            for (sc in rules.scriptlets) {
+                arr.put(JSONArray().put(sc.name).put(JSONArray(sc.args)))
+            }
+            o.put("sc", arr)
+        }
+        val json = o.toString()
+        synchronized(payloadCache) { payloadCache[cacheKey] = json }
+        return json
+    }
+
+    /**
+     * document-start 注入的完整脚本（启动逻辑 + 扩展隐藏 / 受限脚本运行时）。
+     * 资源读不到时退回只含 CSS 的旧脚本，功能降级但不影响页面加载。
+     */
+    fun documentStartScript(): String {
+        documentStartJs?.let { return it }
+        val fromAsset = runCatching {
+            if (!::appContext.isInitialized) error("AdBlock 尚未初始化")
+            appContext.assets.open("mafari_adblock.js").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        }.getOrNull()
+        val js = fromAsset ?: COSMETIC_JS
+        documentStartHasRuntime = fromAsset != null
+        documentStartJs = js
+        return js
     }
 
     /* ------------------------------------------------------------------ */
@@ -873,6 +938,28 @@ object AdBlock {
         0x02, 0x02, 0x44, 0x01, 0x00, 0x3B,
     )
 
+    /** `$redirect=name` 的内置空资源：不取网络，按扩展名返回最小可用内容。 */
+    private fun redirectResponse(name: String): WebResourceResponse {
+        val lower = name.lowercase().substringAfterLast('/')
+        var mime = "text/plain"
+        var body: ByteArray = EMPTY
+        var textual = true
+        when {
+            lower.endsWith(".js") || lower.contains("noopjs") -> mime = "application/javascript"
+            lower.endsWith(".css") -> mime = "text/css"
+            lower.endsWith(".json") -> mime = "application/json"
+            lower.endsWith(".gif") || lower.endsWith(".png") || lower.endsWith(".jpg") ||
+                lower.endsWith(".jpeg") || lower.endsWith(".webp") -> {
+                mime = "image/gif"
+                body = PIXEL_GIF
+                textual = false
+            }
+            lower.endsWith(".mp3") -> { mime = "audio/mpeg"; textual = false }
+            lower.endsWith(".mp4") -> { mime = "video/mp4"; textual = false }
+        }
+        return WebResourceResponse(mime, if (textual) "utf-8" else null, 200, "OK", mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(body))
+    }
+
     private fun blockedResponse(type: Int): WebResourceResponse = when {
         type == AdType.IMAGE -> WebResourceResponse("image/gif", null, ByteArrayInputStream(PIXEL_GIF))
         type == AdType.STYLESHEET -> WebResourceResponse("text/css", "utf-8", ByteArrayInputStream(EMPTY))
@@ -988,10 +1075,16 @@ object AdBlock {
             if (custom.exists()) lists.add(AdParser.parse(custom.readText(Charsets.UTF_8)))
 
             val built = AdEngine(lists)
+            payloadGen.incrementAndGet()
+            synchronized(payloadCache) { payloadCache.clear() }
             engine = built
             val total = built.networkRuleCount + built.cosmeticRuleCount
             // 编译耗时与规模：先有数据，再决定要不要动匹配热路径
-            Diag.log("adblock: compiled $total rules (${built.networkRuleCount} net / ${built.cosmeticRuleCount} cosmetic) from ${lists.size} lists in ${(System.nanoTime() - t0) / 1_000_000}ms")
+            Diag.log(
+                "adblock: compiled $total rules (${built.networkRuleCount} net / ${built.cosmeticRuleCount} cosmetic, " +
+                    "fallback ${built.fallbackRuleCount}, maxTokenBucket ${built.maxTokenBucket}) from ${lists.size} lists " +
+                    "in ${(System.nanoTime() - t0) / 1_000_000}ms",
+            )
             main.post {
                 loadedRules = total
                 compiling = false
@@ -1255,5 +1348,5 @@ class AdBlockBridge(private val cosmeticAllowed: () -> Boolean = { true }) {
     /** [cosmeticAllowed] 为 false（如无痕 / 轻应用里关闭了去广告）时不返回任何隐藏 CSS。 */
     @JavascriptInterface
     fun css(host: String?, topHost: String?): String =
-        if (cosmeticAllowed()) AdBlock.cosmeticCss(host, topHost) else ""
+        if (cosmeticAllowed()) AdBlock.cosmeticPayload(host, topHost) else ""
 }

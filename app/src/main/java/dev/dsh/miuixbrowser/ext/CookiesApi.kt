@@ -6,6 +6,8 @@
 package dev.dsh.miuixbrowser.ext
 
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.webkit.CookieManager
 import androidx.webkit.CookieManagerCompat
 import androidx.webkit.WebViewFeature
@@ -21,7 +23,13 @@ import kotlin.coroutines.resume
  * 系统 WebView 支持 GET_COOKIE_INFO（CookieManagerCompat，1.6）时读到真实的 domain / path / secure / httpOnly /
  * sameSite / 过期时间；不支持时退回 getCookie 的 name=value，且不再凭空补属性。
  */
-class CookiesApi {
+class CookiesApi(
+    private val pages: ExtensionPageHost,
+    /** 当前启用、在 WebView 上运行的拓展：cookie 变化事件要广播给有 cookies 权限且能访问该站点的拓展 */
+    private val extensions: () -> List<InstalledExtension> = { emptyList() },
+) {
+    private val main = Handler(Looper.getMainLooper())
+
     fun register(router: ApiRouter) {
         router.register("cookies.get") { ctx, args ->
             val details = args.argOrNull(0) as? JSONObject ?: bad("cookies.get 需要 details 对象")
@@ -86,10 +94,14 @@ class CookiesApi {
                 }
             }
             val success = setCookie(url, cookie)
-            if (!success) null else cookieFromPair("$name=$value").apply {
-                put("domain", domain ?: host); put("path", path); put("secure", secure); put("httpOnly", d.optBoolean("httpOnly")); put("sameSite", sameSite)
-                if (d.has("expirationDate")) put("expirationDate", d.optDouble("expirationDate")) else put("session", true)
-            }
+            val saved = if (!success) null else CookieInfo.parse(cookie, host)
+                ?: cookieFromPair("$name=$value").apply {
+                    put("domain", domain ?: host); put("path", path); put("secure", secure)
+                    put("httpOnly", d.optBoolean("httpOnly")); put("sameSite", sameSite)
+                    if (d.has("expirationDate")) put("expirationDate", d.optDouble("expirationDate")) else put("session", true)
+                }
+            if (saved != null) emitChanged(removed = false, cookie = saved, url = url)
+            saved
         }
         router.register("cookies.remove") { ctx, args ->
             val d = args.argOrNull(0) as? JSONObject ?: bad("cookies.remove 需要 details 对象")
@@ -105,9 +117,36 @@ class CookiesApi {
                 if (host != normalized && !host.endsWith(".$normalized")) bad("Cookie domain 与 URL 主机不匹配")
                 if (domain.contains(';') || domain.contains('\r') || domain.contains('\n')) bad("Cookie domain 无效")
             }
+            // 先读出要删除的 cookie：onChanged 的 removed 事件需要它的完整属性
+            val existing = readCookies(url).filter { it.optString("name") == name }
+                .filter { CookieInfo.matches(it, null, domain, path, null, null) }
+                .maxByOrNull { it.optString("path").length }
             val cookie = "$name=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=$path" + (domain?.let { "; Domain=$it" } ?: "")
-            if (!setCookie(url, cookie)) null else JSONObject().put("url", url).put("name", name).put("storeId", "0")
+            val success = setCookie(url, cookie)
+            if (success) {
+                val removedCookie = existing ?: CookieInfo.parse("$name=; Path=$path" + (domain?.let { "; Domain=$it" } ?: ""), host)
+                if (removedCookie != null) emitChanged(removed = true, cookie = removedCookie, url = url)
+                JSONObject().put("url", url).put("name", name).put("storeId", "0")
+            } else null
         }
+    }
+
+    /**
+     * `cookies.onChanged` 的**部分**实现：只覆盖通过本 API 的 set / remove 产生的变化。
+     * WebView 的 CookieManager 没有变更回调，页面 Set-Cookie 无法观测；不要把它当成 Chrome 的完整事件。
+     */
+    private fun emitChanged(removed: Boolean, cookie: JSONObject, url: String) {
+        val list = extensions().filter {
+            it.enabled && EngineKind.WEBVIEW in it.engines &&
+                "cookies" in PermissionChecker.effectivePermissions(it) &&
+                PermissionChecker.hasHostAccess(it, url)
+        }
+        if (list.isEmpty()) return
+        val payload = JSONObject()
+            .put("removed", removed)
+            .put("cookie", cookie)
+            .put("cause", "explicit")
+        main.post { list.forEach { pages.emitEvent(it.spec.id, EVENT_CHANGED, payload) } }
     }
 
     /** 该 URL 可见的全部 cookie。有 GET_COOKIE_INFO 就带真实属性，否则只有 name / value。 */
@@ -143,4 +182,8 @@ class CookiesApi {
         JSONObject().put("name", pair.substringBefore('=')).put("value", pair.substringAfter('=', "")).put("storeId", "0")
 
     private fun bad(message: String): Nothing = throw ApiException(ErrorCodes.BAD_REQUEST, message)
+
+    companion object {
+        const val EVENT_CHANGED = "cookies.onChanged"
+    }
 }

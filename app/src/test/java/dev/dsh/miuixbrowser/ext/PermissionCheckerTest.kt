@@ -154,7 +154,7 @@ class PermissionCheckerTest {
         val granted = TestExt.make(File(tmp.root, "native-scripts-granted"), manifest = manifest, granted = setOf("mafariScripts"))
         assertNull(codeOf(granted, "mafari.userscripts.getAll", page()))
         assertNull(codeOf(granted, "mafari.userscripts.install", page()))
-        assertEquals(ErrorCodes.DENIED_PERMISSION, codeOf(granted, "mafari.userscripts.getAll", cs("https://a.com")))
+        assertEquals(ErrorCodes.DENIED_PERMISSION, codeOf(granted, "mafari.userscripts.getAll", cs("https://granted.com")))
 
         val missing = TestExt.make(File(tmp.root, "native-scripts-missing"), manifest = manifest, granted = emptySet())
         assertEquals(ErrorCodes.DENIED_PERMISSION, codeOf(missing, "mafari.userscripts.getAll", page()))
@@ -164,7 +164,7 @@ class PermissionCheckerTest {
         val manifest = """{"manifest_version":3,"name":"Offscreen","version":"1","permissions":["offscreen"]}"""
         val granted = TestExt.make(File(tmp.root, "offscreen-granted"), manifest = manifest, granted = setOf("offscreen"))
         assertNull(codeOf(granted, "offscreen.createDocument", page()))
-        assertEquals(ErrorCodes.DENIED_PERMISSION, codeOf(granted, "offscreen.createDocument", cs("https://a.com")))
+        assertEquals(ErrorCodes.DENIED_PERMISSION, codeOf(granted, "offscreen.createDocument", cs("https://granted.com")))
         val missing = TestExt.make(File(tmp.root, "offscreen-missing"), manifest = manifest, granted = emptySet())
         assertEquals(ErrorCodes.DENIED_PERMISSION, codeOf(missing, "offscreen.createDocument", page()))
     }
@@ -185,7 +185,7 @@ class PermissionCheckerTest {
         val granted = TestExt.make(File(tmp.root, "dnr-userscripts-granted"), manifest = manifest, granted = setOf("declarativeNetRequest", "userScripts"))
         assertNull(codeOf(granted, "declarativeNetRequest.getDynamicRules", page()))
         assertNull(codeOf(granted, "userScripts.register", page()))
-        assertEquals(ErrorCodes.DENIED_PERMISSION, codeOf(granted, "userScripts.register", cs("https://a.com")))
+        assertEquals(ErrorCodes.DENIED_PERMISSION, codeOf(granted, "userScripts.register", cs("https://granted.com")))
 
         val missing = TestExt.make(File(tmp.root, "dnr-userscripts-missing"), manifest = manifest, granted = emptySet())
         assertEquals(ErrorCodes.DENIED_PERMISSION, codeOf(missing, "declarativeNetRequest.getDynamicRules", page()))
