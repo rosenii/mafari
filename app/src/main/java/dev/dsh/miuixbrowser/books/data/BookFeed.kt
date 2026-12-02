@@ -8,9 +8,6 @@ package dev.dsh.miuixbrowser.books.data
 import android.content.Context
 import android.net.Uri
 import dev.dsh.miuixbrowser.books.data.legado.LegadoBook
-import dev.dsh.miuixbrowser.books.data.legado.LegadoRssArticle
-import dev.dsh.miuixbrowser.books.data.legado.LegadoRssSource
-import dev.dsh.miuixbrowser.books.data.legado.LegadoRssSourceParser
 import dev.dsh.miuixbrowser.books.data.legado.LegadoSource
 import dev.dsh.miuixbrowser.books.data.legado.LegadoSourceParser
 import dev.dsh.miuixbrowser.books.data.legado.LegadoSourceStore
@@ -64,8 +61,6 @@ class BookFeed(
     val name: String,
     val books: List<FeedBook>,
     val sources: List<LegadoSource> = emptyList(),
-    /** Legado 的订阅源（RSS / JSON / 网页），和书源分开 */
-    val rssSources: List<LegadoRssSource> = emptyList(),
 )
 
 /**
@@ -97,10 +92,6 @@ object BookFeedParser {
         if (LegadoSourceParser.looksLikeLegado(root)) {
             val sources = LegadoSourceParser.parse(root)
             return BookFeed(sources.singleOrNull()?.name.orEmpty(), emptyList(), sources)
-        }
-        if (LegadoRssSourceParser.looksLikeLegado(root)) {
-            val rss = LegadoRssSourceParser.parse(root)
-            return BookFeed(rss.singleOrNull()?.name.orEmpty(), emptyList(), emptyList(), rss)
         }
         var name = ""
         val arr: JSONArray? = when (root) {
@@ -344,45 +335,6 @@ object BookFeedImport {
                 throw IllegalStateException(it.message ?: tr("下载失败，检查网络或链接"))
             }
         }
-
-    /** 把 Legado 订阅源里的一篇文章导入成一本单章 TXT（文章通常很短，直接取正文即可）。 */
-    suspend fun importRssArticle(
-        context: Context,
-        source: LegadoRssSource,
-        article: LegadoRssArticle,
-        onProgress: (Int, Int) -> Unit = { _, _ -> },
-    ): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            BookShelf.load(context)
-            val cover = article.image?.let { runCatching { HttpFetcher.get(it, options(2 * 1024 * 1024)).bytes }.getOrNull() }
-            val raw = source.loadContent(article)
-            val txt = buildTxt(listOf(article.title), listOf(raw))
-            val ok = BookShelf.addBook(
-                context,
-                "${article.title}.txt",
-                "txt",
-                article.title,
-                article.author.ifBlank { source.name },
-                cover,
-            ) { it.writeText(txt) }
-            if (!ok) error(tr("仅支持 TXT / EPUB"))
-            onProgress(1, 1)
-        }.recoverCatching {
-            if (it is kotlin.coroutines.cancellation.CancellationException) throw it
-            throw IllegalStateException(it.message ?: tr("下载失败，检查网络或订阅源是否失效"))
-        }
-    }
-
-    /** 书源索引型订阅：文章链接本身是 Legado 书源 JSON，解析后加入书源库。 */
-    suspend fun importRssBookSource(context: Context, url: String): Int = withContext(Dispatchers.IO) {
-        val res = HttpFetcher.get(url, options(MAX_SOURCE_BYTES, readTimeoutMs = 60_000))
-        val root = JSONTokener(BookContent.decodeText(res.bytes)).nextValue()
-        if (!LegadoSourceParser.looksLikeLegado(root)) {
-            error(tr("这个链接不是书源文件"))
-        }
-        val list = LegadoSourceParser.parse(root)
-        withContext(Dispatchers.Main) { LegadoSourceStore.add(context, list) }
-    }
 
     private fun importFile(context: Context, book: FeedBook, url: String, cover: ByteArray?) {
         val res = HttpFetcher.get(url, options(MAX_BOOK_BYTES, readTimeoutMs = 60_000))

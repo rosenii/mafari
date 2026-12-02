@@ -10,7 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** 网页「一键导入到开源阅读」链接（legado:// / yuedu://）：认出书源 / 订阅源导入，取出 http(s) 订阅地址。 */
+/** 网页「一键导入到开源阅读」链接（legado:// / yuedu://）：认出书源 / 语音源导入，取出 http(s) 订阅地址。 */
 class BookImportLinkTest {
     @Test fun legadoBookSourceWithEncodedSrc() {
         assertEquals(
@@ -26,10 +26,11 @@ class BookImportLinkTest {
         )
     }
 
-    @Test fun rssSourceAndOldYueduScheme() {
-        assertEquals("http://example.com/rss.json", BookImportLink.parse("legado://import/rssSource?src=http%3A%2F%2Fexample.com%2Frss.json"))
+    @Test fun oldYueduSchemeStillWorksButRssSourceIsIgnored() {
         assertEquals("https://example.com/s.json", BookImportLink.parse("yuedu://booksource/importonline?src=https%3A%2F%2Fexample.com%2Fs.json"))
-        assertEquals("https://example.com/r.json", BookImportLink.parse("yuedu://rsssource/importonline?src=https%3A%2F%2Fexample.com%2Fr.json"))
+        // 订阅源（RSS）导入已移除：不再截下，照旧走「打开其他应用」
+        assertNull(BookImportLink.parse("legado://import/rssSource?src=http%3A%2F%2Fexample.com%2Frss.json"))
+        assertNull(BookImportLink.parse("yuedu://rsssource/importonline?src=https%3A%2F%2Fexample.com%2Fr.json"))
     }
 
     @Test fun otherLinksAreNotIntercepted() {

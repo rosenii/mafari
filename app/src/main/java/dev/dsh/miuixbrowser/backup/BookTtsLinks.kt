@@ -148,13 +148,13 @@ object BookTtsLinks {
             }
             val ok = runCatching {
                 val lf = BookFeedImport.loadFromUrl(url)
-                require(lf.feed.sources.isEmpty() && lf.feed.rssSources.isEmpty()) { "not a generic feed" }
+                require(lf.feed.sources.isEmpty()) { "not a generic feed" }
                 FeedStore.add(context, lf, url)
             }.isSuccess
             if (ok) restored++ else failed++
         }
 
-        // 4) 来自 Legado 书源的远端书：按 sourceUrl / bookUrl 重新拉详情与目录，正文仍按章按需下载
+        // 4) 来自 书源的远端书：按 sourceUrl / bookUrl 重新拉详情与目录，正文仍按章按需下载
         val books = array("books")
         for (i in 0 until books.length()) {
             val o = books.optJSONObject(i) ?: continue

@@ -79,7 +79,7 @@ object FeedStore {
      * 在 IO 线程调用（会写盘）。
      */
     fun add(context: Context, loadedFeed: LoadedFeed, url: String?): SavedFeed {
-        require(loadedFeed.feed.sources.isEmpty() && loadedFeed.feed.rssSources.isEmpty()) { "Legado 书源不能保存为通用订阅源" }
+        require(loadedFeed.feed.sources.isEmpty()) { "书源不能保存为通用订阅源" }
         synchronized(lock) {
             ensureLoadedLocked(context)
             val now = System.currentTimeMillis()
@@ -110,7 +110,7 @@ object FeedStore {
 
     /** 用新下载到的内容刷新一份订阅源。返回更新后的条目；[id] 不存在时返回 null。在 IO 线程调用。 */
     fun refresh(context: Context, id: String, loadedFeed: LoadedFeed): SavedFeed? {
-        require(loadedFeed.feed.sources.isEmpty() && loadedFeed.feed.rssSources.isEmpty()) { "Legado 书源不能保存为通用订阅源" }
+        require(loadedFeed.feed.sources.isEmpty()) { "书源不能保存为通用订阅源" }
         synchronized(lock) {
             ensureLoadedLocked(context)
             val old = feeds.firstOrNull { it.id == id } ?: return null

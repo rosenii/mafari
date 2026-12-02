@@ -1163,12 +1163,28 @@ class AppSettings(context: Context) {
      * 「媒体嗅探与播放」免责声明是否已确认（从此版本起，打开该功能前必须先在弹窗里确认一次）。
      * 未确认时：打开嗅探列表 / 打开总开关都会先弹出声明；自动悬浮播放不会自动拉起播放器。
      */
-    var mediaDisclaimerAccepted by mutableStateOf(prefs.getBoolean(KEY_MEDIA_DISCLAIMER, false))
-        private set
+    private var mediaDisclaimerVersion by mutableStateOf(prefs.getInt(KEY_MEDIA_DISCLAIMER_VER, 0))
+
+    /** 已同意的告知版本不低于 [MEDIA_DISCLAIMER_VERSION]（旧版布尔确认不算，新版告知需要重新确认一次） */
+    val mediaDisclaimerAccepted: Boolean get() = mediaDisclaimerVersion >= MEDIA_DISCLAIMER_VERSION
 
     fun acceptMediaDisclaimer() {
-        mediaDisclaimerAccepted = true
-        prefs.edit().putBoolean(KEY_MEDIA_DISCLAIMER, true).apply()
+        mediaDisclaimerVersion = MEDIA_DISCLAIMER_VERSION
+        prefs.edit().putInt(KEY_MEDIA_DISCLAIMER_VER, MEDIA_DISCLAIMER_VERSION).apply()
+    }
+
+    /**
+     * 书架「书源功能版权及法律风险告知」已同意的告知版本号（0 = 从未同意）。
+     * 小于 [BOOK_SOURCE_NOTICE_VERSION] 时打开书架会全屏强制提示，必须勾选同意才能继续。
+     */
+    var bookSourceNoticeVersion by mutableStateOf(prefs.getInt(KEY_BOOK_SOURCE_NOTICE, 0))
+        private set
+
+    val bookSourceNoticeAccepted: Boolean get() = bookSourceNoticeVersion >= BOOK_SOURCE_NOTICE_VERSION
+
+    fun acceptBookSourceNotice() {
+        bookSourceNoticeVersion = BOOK_SOURCE_NOTICE_VERSION
+        prefs.edit().putInt(KEY_BOOK_SOURCE_NOTICE, BOOK_SOURCE_NOTICE_VERSION).apply()
     }
 
     /** 退出（按 Home / 手势返回桌面）时，全屏播放中的视频自动进入画中画 */
@@ -1559,6 +1575,12 @@ class AppSettings(context: Context) {
         const val KEY_SNIFF = "media_sniff"
         const val KEY_MEDIA_MASTER = "media_master"
         const val KEY_MEDIA_DISCLAIMER = "media_disclaimer_accepted"
+        const val KEY_MEDIA_DISCLAIMER_VER = "media_disclaimer_version"
+        /** 媒体嗅探与播放告知的版本号：告知内容有实质修改时 +1，所有用户会重新确认一次 */
+        const val MEDIA_DISCLAIMER_VERSION = 2
+        const val KEY_BOOK_SOURCE_NOTICE = "book_source_notice_version"
+        /** 书源版权及法律风险告知的版本号：告知内容有实质修改时 +1，所有用户会重新确认一次 */
+        const val BOOK_SOURCE_NOTICE_VERSION = 1
         const val KEY_MEDIA_AUTO_PIP = "media_auto_pip"
         const val KEY_MEDIA_AUTO_FLOAT = "media_auto_float"
         const val KEY_WEBRTC = "webrtc_disabled"

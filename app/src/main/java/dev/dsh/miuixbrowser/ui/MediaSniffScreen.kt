@@ -101,7 +101,6 @@ fun MediaSniffScreen(
             Box(modifier = Modifier.fillMaxSize()) {
                 MediaDisclaimerSheet(
                     show = showDisclaimer && !settings.mediaDisclaimerAccepted,
-                    backdrop = if (glass) backdrop else null,
                     onAccept = {
                         settings.acceptMediaDisclaimer()
                         showDisclaimer = false
