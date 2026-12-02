@@ -1,0 +1,45 @@
+From b3f14e3e0ffb3a0ebd8aedf5afcc2ea5594117e3 Mon Sep 17 00:00:00 2001
+From: mafari <mafari@local>
+Date: Sun, 29 Nov 2026 13:48:50 +0800
+Subject: [PATCH] =?UTF-8?q?glass:=20=E8=A1=A5=E4=B8=8A=E5=90=91=E4=B8=8A?=
+ =?UTF-8?q?=E5=B1=95=E5=BC=80=E7=9A=84=20placement=20=E8=BE=85=E5=8A=A9?=
+ =?UTF-8?q?=E5=87=BD=E6=95=B0?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ .../miuix/kmp/glass/GlassPopupSurface.kt      | 20 +++++++++++++++++++
+ 1 file changed, 20 insertions(+)
+
+diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassPopupSurface.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassPopupSurface.kt
+index c784981f..de3b712e 100644
+--- a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassPopupSurface.kt
++++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassPopupSurface.kt
+@@ -159,6 +159,26 @@ internal fun placeGlassPopup(
+     return GlassPopupPlacement(Rect(left, top, left + size.width, top + size.height), alignTop)
+ }
+ 
++/** Same as [placeGlassPopup] but always opens above the anchor. */
++internal fun placeGlassPopupAbove(
++    anchor: Rect,
++    size: Size,
++    margin: Float,
++    window: Rect,
++    direction: LayoutDirection,
++    horizontalAlignment: Alignment.Horizontal = Alignment.End,
++): GlassPopupPlacement {
++    val alignedLeft = alignPopupLeft(anchor.left, anchor.right, size.width, direction, horizontalAlignment)
++    val minLeft = window.left + margin
++    val left = alignedLeft.coerceIn(minLeft, (window.right - size.width - margin).coerceAtLeast(minLeft))
++    val minTop = window.top + margin
++    val top = (anchor.top - size.height).coerceIn(
++        minTop,
++        (window.bottom - size.height - margin).coerceAtLeast(minTop),
++    )
++    return GlassPopupPlacement(Rect(left, top, left + size.width, top + size.height), alignTop = false)
++}
++
+ /**
+  * Shared glass popup surface with outside-tap dismissal and fixed-size content during transitions.
+  *

@@ -1,0 +1,32 @@
+From 05717d9305c78082bdaa4a5758d1f3b50a08b52d Mon Sep 17 00:00:00 2001
+From: mafari <mafari@local>
+Date: Sun, 29 Nov 2026 10:08:59 +0800
+Subject: [PATCH] =?UTF-8?q?glass:=20=E5=BC=B9=E7=AA=97=E5=BD=A2=E5=8F=98?=
+ =?UTF-8?q?=E6=97=B6=E6=8A=8A=E8=B4=9F=E7=9A=84=E6=8F=92=E5=80=BC=E5=9C=86?=
+ =?UTF-8?q?=E8=A7=92=E5=A4=B9=E5=88=B0=200=EF=BC=8C=E4=BF=AE=E5=A4=8D?=
+ =?UTF-8?q?=E4=B8=8B=E6=8B=89=E9=94=9A=E7=82=B9=E6=94=B6=E8=B5=B7=E9=97=AA?=
+ =?UTF-8?q?=E9=80=80?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ .../kotlin/top/yukonga/miuix/kmp/glass/GlassPopupSurface.kt  | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassPopupSurface.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassPopupSurface.kt
+index e9c42ba4..c784981f 100644
+--- a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassPopupSurface.kt
++++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassPopupSurface.kt
+@@ -488,7 +488,10 @@ private class MeasuredPanel {
+ 
+ /** Resolves the animated radius at draw time to avoid a one-frame delay. */
+ private class MeasuredCorner(private val measured: MeasuredPanel) : CornerSize {
+-    override fun toPx(shapeSize: Size, density: Density): Float = with(density) { measured.cornerRadius.toPx() }
++    // 形变弹簧会过冲，锚点圆角为 0（例如整行下拉锚点）时插值可能得到很小的负值；
++    // RoundedCornerShape 的负圆角会直接抛 IllegalArgumentException。
++    override fun toPx(shapeSize: Size, density: Density): Float =
++        with(density) { measured.cornerRadius.toPx() }.coerceAtLeast(0f)
+ 
+     override fun toString(): String = "MeasuredCorner"
+ }

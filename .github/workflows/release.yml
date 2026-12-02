@@ -1,0 +1,496 @@
+name: Build & Release APK
+
+on:
+  push:
+    branches: [ main, gecko, dual ]
+    tags: [ "v*" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      # AppShare 发版密钥（appKey）；没配置就跳过 AppShare 发布
+      APPSHARE_APP_KEY: ${{ secrets.APPSHARE_APP_KEY }}
+      # 版本名（或 tag 名）以 -canary 结尾 → 预发布（canary，只出 3 个包）；没有任何后缀 → 正式发布（全部安装包，标 latest）；
+      # 其它后缀一律报错。tag 推送和 dual / gecko 分支推送都按这条规则；main 分支推送构建签名 release 包但不发布（见 IS_MAIN_BRANCH）；其余分支只出 debug
+      IS_RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') }}
+      IS_GECKO_BRANCH: ${{ github.ref == 'refs/heads/gecko' }}
+      # dual 分支：同时构建 gecko + lite 两个变体，直接发布为正式 release（tag = 应用版本名，如 v2.1.3，标 latest，进 lite / gecko 更新通道）；
+      # 同一版本名重复构建会覆盖该 release 的安装包，要让用户收到更新请先提高版本名
+      IS_DUAL_BRANCH: ${{ github.ref == 'refs/heads/dual' }}
+      # 预发布分支（gecko 或 dual）：tag 前缀 = 分支名
+      IS_PRE_BRANCH: ${{ github.ref == 'refs/heads/gecko' || github.ref == 'refs/heads/dual' }}
+      PRE_PREFIX: ${{ github.ref == 'refs/heads/dual' && 'dual' || 'gecko' }}
+      # main 分支：构建签名的 release 包（不是 debug），但不发布——不建 GitHub Release、不推 Telegram，安装包只出现在本次运行的构建产物（Artifacts）里。
+      # 没配置签名密钥时退回 debug 包
+      IS_MAIN_BRANCH: ${{ github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # 拉取 miuix 上游（miuix.ref 指定版本）并自动打上 tools/miuix-patches 里的本地改造
+      - name: Sync miuix
+        run: bash tools/miuix-sync.sh
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+
+      - name: Cache Android SDK packages
+        uses: actions/cache@v5
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/platforms/android-37.2
+            ${{ env.ANDROID_HOME }}/build-tools/36.0.0
+            ${{ env.ANDROID_HOME }}/platform-tools
+          key: android-sdk-${{ runner.os }}-37.0-36.0.0
+
+      - name: Install Android SDK packages
+        run: |
+          set -x
+          if [ -d "$ANDROID_HOME/platforms/android-37.2" ] && [ -d "$ANDROID_HOME/build-tools/36.0.0" ]; then
+            echo "Android SDK packages cached, skip install"
+            ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
+            exit 0
+          fi
+          SDKMANAGER=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
+          echo "sdkmanager=$SDKMANAGER ANDROID_HOME=$ANDROID_HOME"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          yes | "$SDKMANAGER" "platform-tools" "platforms;android-37.2" "build-tools;36.0.0" 2>&1 | tail -5 || true
+          ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
+
+      # 清理已移除的「立体」图标残留（zip 覆盖仓库时不会删文件，残留的 ic_launcher_solid3d.xml 会让资源链接失败）
+      - name: Remove stale solid3d icon resources
+        run: find app/src -iname '*solid3d*' -print -delete
+
+      # 应用版本名 / 版本号（取自 app/build.gradle.kts），用于 dual 预发布标题与更新日志匹配
+      - name: Read app version
+        run: |
+          set -e
+          NAME=$(grep -E '^\s*versionName\s*=' app/build.gradle.kts | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
+          CODE=$(grep -E '^\s*versionCode\s*=' app/build.gradle.kts | head -1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+          echo "APP_VERSION_NAME=$NAME" >> "$GITHUB_ENV"
+          echo "APP_VERSION_CODE=$CODE" >> "$GITHUB_ENV"
+          # 发布 tag：版本 tag 推送用 tag 名；dual / gecko 分支推送用应用版本名（要让用户收到更新请先提高版本名）
+          if [ "$IS_RELEASE_TAG" = "true" ]; then RTAG="$GITHUB_REF_NAME"; else RTAG="$NAME"; fi
+          echo "RELEASE_TAG_NAME=$RTAG" >> "$GITHUB_ENV"
+          # 只有两种：以 -canary 结尾 = 预发布；没有后缀 = 正式发布。其它后缀（-beta、-rc …）直接报错，免得误发成正式版
+          if [[ "$RTAG" == *-canary ]]; then CANARY=true
+          elif [[ "$RTAG" == *-* ]]; then echo "::error::版本名 $RTAG 的后缀只能是 -canary 或没有后缀"; exit 1
+          else CANARY=false; fi
+          echo "IS_CANARY=$CANARY" >> "$GITHUB_ENV"
+          echo "canary=$CANARY tag=$RTAG"
+          echo "version: $NAME ($CODE)"
+
+      - name: Prepare keystore
+        if: (env.IS_RELEASE_TAG == 'true' || env.IS_PRE_BRANCH == 'true' || env.IS_MAIN_BRANCH == 'true') && env.KEYSTORE_BASE64 != ''
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > mafari-release.jks
+
+      # 变体一次编完（共用 miuix 与 Gradle 缓存）：
+      #   gecko = 内嵌 GeckoView 的双内核版（带 Firefox 同步）；lite = 无内核版（只用系统 WebView，不带 Firefox 同步，三种架构）；
+      #   liteSync = 无内核版 + Firefox 同步（只构建 arm64）
+      # 其它分支，或没有 keystore 的 main / gecko / tag：编 debug
+      - name: Build debug (gecko + lite + sync_lite)
+        if: (env.IS_RELEASE_TAG != 'true' && env.IS_PRE_BRANCH != 'true' && env.IS_MAIN_BRANCH != 'true') || env.KEYSTORE_BASE64 == ''
+        run: bash ./gradlew :app:assembleGeckoArm64Debug :app:assembleLiteArm64Debug :app:assembleLiteArm32Debug :app:assembleLiteX64Debug :app:assembleLiteSyncArm64Debug --stacktrace
+
+      # tag、gecko / dual、main 且有签名：编 release（Gradle 用 MAFARI_* 直接签名并 zipalign，无需再手工签）；main 只上传构建产物，不发布
+      - name: Build release (gecko + lite + sync_lite)
+        if: (env.IS_RELEASE_TAG == 'true' || env.IS_PRE_BRANCH == 'true' || env.IS_MAIN_BRANCH == 'true') && env.KEYSTORE_BASE64 != ''
+        env:
+          MAFARI_KEYSTORE: mafari-release.jks
+          MAFARI_STORE_PASS: ${{ secrets.STORE_PASSWORD }}
+          MAFARI_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          MAFARI_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          # canary 只出 3 个包（gecko、lite-arm64、sync_lite-arm64）；正式发布全部 5 个
+          if [ "$IS_CANARY" = "true" ]; then
+            bash ./gradlew :app:assembleGeckoArm64Release :app:assembleLiteArm64Release :app:assembleLiteSyncArm64Release --stacktrace
+          else
+            bash ./gradlew :app:assembleGeckoArm64Release :app:assembleLiteArm64Release :app:assembleLiteArm32Release :app:assembleLiteX64Release :app:assembleLiteSyncArm64Release --stacktrace
+          fi
+
+      # 打印 Firefox 账号 / Sync 库当前解析到的版本的真实 API 签名（构建成败都运行，供对照）
+      - name: Dump Firefox Sync API
+        if: always()
+        continue-on-error: true
+        run: bash tools/dump-fxa-api.sh
+
+      # 统一命名：Mafari-<版本名>-gecko.apk、Mafari-<版本名>-lite-<架构>.apk、Mafari-<版本名>-sync_lite-arm64.apk
+      # 应用内「检查更新」靠文件名里的 -gecko / -lite / sync_lite 选择与当前安装包同变体的那一个，改名请同步 AboutScreen.pickApkUrl
+      - name: Collect APKs
+        run: |
+          set -e
+          mkdir -p dist
+          # 文件名统一用版本名（去掉 v 前缀）：Mafari-2.1.3-gecko.apk、Mafari-2.1.3-lite-arm64-v8a.apk、Mafari-2.1.3-sync_lite-arm64.apk
+          if [ "$IS_RELEASE_TAG" = "true" ]; then LABEL="${GITHUB_REF_NAME#v}"
+          elif [ "$IS_PRE_BRANCH" = "true" ]; then LABEL="${APP_VERSION_NAME#v}"
+          else LABEL="$(echo "$GITHUB_SHA" | cut -c1-7)-debug"; fi
+          if [ -f mafari-release.jks ] && { [ "$IS_RELEASE_TAG" = "true" ] || [ "$IS_PRE_BRANCH" = "true" ] || [ "$IS_MAIN_BRANCH" = "true" ]; }; then TYPE=release; else TYPE=debug; fi
+          # main：不发布，文件名用提交号 + 包类型（<sha7>-release / <sha7>-debug），避免和正式发布的安装包混淆
+          if [ "$IS_MAIN_BRANCH" = "true" ]; then LABEL="$(echo "$GITHUB_SHA" | cut -c1-7)-$TYPE"; fi
+          echo "label=$LABEL type=$TYPE"
+          # 变体目录 : 输出名后缀（lite 按架构各一个包，gecko 与 sync_lite 只有 arm64）
+          # canary 只收 3 个包：Mafari-<版本>-canary-gecko.apk、-canary-lite-arm64-v8a.apk、-canary-sync_lite-arm64.apk（版本名已带 -canary）
+          if [ "$IS_CANARY" = "true" ]; then
+            ENTRIES="geckoArm64:gecko liteArm64:lite-arm64-v8a liteSyncArm64:sync_lite-arm64"
+          else
+            ENTRIES="geckoArm64:gecko liteArm64:lite-arm64-v8a liteArm32:lite-armeabi-v7a liteX64:lite-x86_64 liteSyncArm64:sync_lite-arm64"
+          fi
+          for ENTRY in $ENTRIES; do
+            DIR=${ENTRY%%:*}; SUFFIX=${ENTRY##*:}
+            SRC=$(ls app/build/outputs/apk/$DIR/$TYPE/*.apk 2>/dev/null | head -1)
+            if [ -z "$SRC" ]; then echo "::error::缺少 $DIR/$TYPE 的 APK"; exit 1; fi
+            cp "$SRC" "dist/Mafari-$LABEL-$SUFFIX.apk"
+          done
+          (cd dist && sha256sum Mafari-*.apk > SHA256SUMS.txt)
+          ls -lh dist
+
+      # 每个安装包单独一个构建产物（upload-artifact@v7 的 archive: false：不压缩、不套 zip，产物名就是 apk 文件名）。
+      # archive: false 一次只能传 1 个文件，所以每个变体一步；lite-armeabi / lite-x86_64 在 canary 里不构建，找不到就跳过。
+      # 配额满时不拦住后面的 Release / Telegram（它们直接用 dist/ 里的文件）。
+      # 保留期：会发布的运行（tag / gecko / dual）安装包已在 Release 里，只留 1 天；main 等不发布的运行，产物是唯一的安装包来源，留 3 天
+      - name: Upload gecko
+        uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with:
+          path: dist/*-gecko.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ (env.IS_RELEASE_TAG == 'true' || env.IS_PRE_BRANCH == 'true') && 1 || 3 }}
+
+      - name: Upload lite arm64
+        uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with:
+          path: dist/*-lite-arm64-v8a.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ (env.IS_RELEASE_TAG == 'true' || env.IS_PRE_BRANCH == 'true') && 1 || 3 }}
+
+      - name: Upload lite arm32
+        uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with:
+          path: dist/*-lite-armeabi-v7a.apk
+          archive: false
+          if-no-files-found: ignore
+          retention-days: ${{ (env.IS_RELEASE_TAG == 'true' || env.IS_PRE_BRANCH == 'true') && 1 || 3 }}
+
+      - name: Upload lite x64
+        uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with:
+          path: dist/*-lite-x86_64.apk
+          archive: false
+          if-no-files-found: ignore
+          retention-days: ${{ (env.IS_RELEASE_TAG == 'true' || env.IS_PRE_BRANCH == 'true') && 1 || 3 }}
+
+      - name: Upload sync_lite arm64
+        uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with:
+          path: dist/*-sync_lite-arm64.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ (env.IS_RELEASE_TAG == 'true' || env.IS_PRE_BRANCH == 'true') && 1 || 3 }}
+
+      # tag 用 CHANGELOG 对应小节；gecko 分支写预发布说明
+      - name: Prepare release notes
+        if: env.IS_RELEASE_TAG == 'true' || env.IS_PRE_BRANCH == 'true'
+        run: |
+          python3 - <<'PY'
+          import os, re, pathlib
+
+          ref_name = os.environ.get("GITHUB_REF_NAME", "")
+          is_gecko = os.environ.get("IS_PRE_BRANCH") == "true"
+          run_no = os.environ.get("GITHUB_RUN_NUMBER", "")
+          sha = os.environ.get("GITHUB_SHA", "")[:7]
+
+          text = ""
+          p = pathlib.Path("CHANGELOG.md")
+          if p.exists():
+              text = p.read_text(encoding="utf-8")
+
+          def changelog_section(ver):
+              """CHANGELOG 里版本 ver 的小节正文；找不到退回「未发布」小节"""
+              for v in (ver, "未发布"):
+                  pat = re.compile(
+                      rf"^##\s*\[?v?{re.escape(v)}\]?[^\n]*\n(.*?)(?=^##\s|\Z)",
+                      re.M | re.S,
+                  )
+                  m = pat.search(text)
+                  if m and m.group(1).strip():
+                      return m.group(1).strip()
+              return ""
+
+          if is_gecko:
+              prefix = os.environ.get("PRE_PREFIX", "gecko")
+              app_name = os.environ.get("APP_VERSION_NAME", "")
+              app_code = os.environ.get("APP_VERSION_CODE", "")
+              header = f"## {app_name} ({app_code})\n\n"
+              body = (
+                  f"来自 `{prefix}` 分支的{'预发布（canary）' if os.environ.get('IS_CANARY') == 'true' else '发布'}构建。\n\n"
+                  f"- 提交：`{sha}`\n"
+                  f"- 分支：`{prefix}`\n"
+              )
+              log = changelog_section(app_name[1:] if app_name.startswith("v") else app_name)
+              if log:
+                  body += f"\n### 更新日志\n\n{log}\n"
+          else:
+              ver = ref_name[1:] if ref_name.startswith("v") else ref_name
+              pat = re.compile(
+                  rf"^##\s*\[?v?{re.escape(ver)}\]?[^\n]*\n(.*?)(?=^##\s|\Z)",
+                  re.M | re.S,
+              )
+              m = pat.search(text)
+              body = (m.group(1).strip() if m else "").strip()
+              header = f"## {ref_name}\n\n"
+              if not body:
+                  body = "见 CHANGELOG.md 与提交历史。"
+
+          variants = (
+              "\n\n**安装包说明**\n\n"
+              "- `-gecko.apk`：Gecko 版，内嵌 GeckoView（Nightly），WebView / Gecko 双内核，仅 arm64-v8a 设备\n"
+              "- `-lite-<架构>.apk`：无内核版，不内嵌浏览器内核，只用系统 WebView，体积小；按架构分包：`arm64-v8a`（绝大多数手机）、`armeabi-v7a`（旧 32 位设备）、`x86_64`（模拟器 / x86 设备）；不含 Firefox 同步\n"
+              "- `-sync_lite-arm64.apk`：无内核版 + Firefox 账号同步，仅 arm64-v8a 设备（体积比 lite 大约 10–15 MB）\n"
+          )
+          if os.environ.get("IS_CANARY") == "true":
+              variants = (
+                  "\n\n**安装包说明（canary 只提供以下 3 个包）**\n\n"
+                  "- `-gecko.apk`：Gecko 版，内嵌 GeckoView（Nightly），WebView / Gecko 双内核，仅 arm64-v8a 设备\n"
+                  "- `-lite-arm64-v8a.apk`：无内核版，只用系统 WebView；不含 Firefox 同步\n"
+                  "- `-sync_lite-arm64.apk`：无内核版 + Firefox 账号同步\n"
+              )
+          out = header + body + variants
+          pathlib.Path("dist/RELEASE_NOTES.md").write_text(out + "\n", encoding="utf-8")
+          print(out)
+          PY
+
+      - name: Create GitHub Release
+        if: env.IS_RELEASE_TAG == 'true' || env.IS_PRE_BRANCH == 'true'
+        id: release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            dist/*.apk
+            dist/SHA256SUMS.txt
+          body_path: dist/RELEASE_NOTES.md
+          generate_release_notes: true
+          # tag 用 tag 名；gecko 自动生成 gecko-<run_number> 作为 tag
+          tag_name: ${{ env.RELEASE_TAG_NAME }}
+          # 分支推送的发布标题：应用版本名 (版本号)；tag 推送沿用 tag 名
+          name: ${{ env.IS_PRE_BRANCH == 'true' && format('{0} ({1})', env.APP_VERSION_NAME, env.APP_VERSION_CODE) || '' }}
+          # -canary 标预发布且不抢 latest；没有后缀 = 正式发布，标 latest
+          prerelease: ${{ env.IS_CANARY == 'true' }}
+          make_latest: ${{ env.IS_CANARY == 'true' && 'false' || 'true' }}
+
+      # 发版到 AppShare（OAuth）：generateUploadUrl → PUT 上传 → publishVersion。
+      # 需要 Secret：APPSHARE_APP_KEY；没配就跳过。只发正式版（canary 不推给 AppShare 的更新用户）。
+      # AppShare 一个版本只传一个安装包：默认传 lite-arm64-v8a（绝大多数手机），其它变体通过 link 指到 GitHub Release；
+      # 预发布分支（IS_PRE_BRANCH）发为「测试版」type=2（必须带 source）；正式 tag 发 type=1。
+      # 要换变体改 APPSHARE_VARIANT（gecko / lite-arm64-v8a / lite-armeabi-v7a / lite-x86_64 / sync_lite-arm64）。
+      # 失败不影响 GitHub Release / Telegram（continue-on-error）。
+      - name: Publish to AppShare
+        if: (env.IS_RELEASE_TAG == 'true' || env.IS_PRE_BRANCH == 'true') && env.IS_CANARY != 'true' && env.APPSHARE_APP_KEY != ''
+        continue-on-error: true
+        env:
+          APPSHARE_APP_ID: AC5392163831A9F26A32C0
+          APPSHARE_VARIANT: lite-arm64-v8a
+          APPSHARE_TYPE: "1"
+          RELEASE_URL: ${{ steps.release.outputs.url }}
+        run: |
+          python3 - <<'PY'
+          import base64, glob, hashlib, json, os, subprocess, sys
+
+          BASE = "https://app.sharess.cn/oauth/v1"
+          app_id = os.environ["APPSHARE_APP_ID"]
+          key = os.environ["APPSHARE_APP_KEY"]
+          # 版本类型：1 正式 / 2 测试（测试版必须带 source）。预发布分支走测试版，避免推给正式版的更新用户
+          is_pre = os.environ.get("IS_PRE_BRANCH") == "true"
+          vtype = "2" if is_pre else os.environ["APPSHARE_TYPE"]
+          variant = os.environ["APPSHARE_VARIANT"]
+
+          files = glob.glob(f"dist/*-{variant}.apk")
+          if not files:
+              sys.exit(f"::error::dist/ 里没有 *-{variant}.apk")
+          path = files[0]
+          name = os.path.basename(path)
+          size = os.path.getsize(path)
+          h = hashlib.md5()
+          with open(path, "rb") as f:
+              for chunk in iter(lambda: f.read(1 << 20), b""):
+                  h.update(chunk)
+          file_sign = h.hexdigest()
+
+          def md5(*parts):
+              return hashlib.md5("".join(str(p) for p in parts).encode()).hexdigest()
+
+          def api(endpoint, params):
+              cmd = ["curl", "-sS", "--fail-with-body", "--max-time", "120", "-G", f"{BASE}/{endpoint}"]
+              for k, v in params.items():
+                  cmd += ["--data-urlencode", f"{k}={v}"]
+              r = subprocess.run(cmd, capture_output=True, text=True)
+              out = r.stdout
+              safe = out
+              try:
+                  pu = (json.loads(out).get("data") or {}).get("presignUrl")
+                  if pu:
+                      safe = out.replace(pu, "<presignUrl>")
+              except ValueError:
+                  pass
+              print(f"{endpoint} -> HTTP rc={r.returncode} {safe[:800]}")
+              if r.returncode != 0:
+                  sys.exit(f"::error::{endpoint} 请求失败")
+              res = json.loads(out)
+              # 统一响应：code=100 成功，其它失败；业务数据在 data
+              if str(res.get("code")) != "100":
+                  sys.exit(f"::error::{endpoint} 失败 code={res.get('code')} message={res.get('message')}")
+              return res.get("data") or {}
+
+          # 1) 申请上传  sign=md5(appId+name+fileSign+appKey)
+          up = api("generateUploadUrl", {
+              "appId": app_id, "name": name, "fileSign": file_sign, "byteSize": size,
+              "sign": md5(app_id, name, file_sign, key),
+          })
+          record_id = up.get("recordId")
+          presign = up.get("presignUrl")
+          reuse = up.get("reuse")
+          if record_id is None:
+              sys.exit("::error::generateUploadUrl 响应里没有 recordId")
+
+          # 2) PUT 上传（reuse=true：服务器已有同 MD5 文件，跳过）
+          if str(reuse).lower() in ("true", "1"):
+              print("reuse=true，跳过上传")
+          else:
+              if not presign:
+                  sys.exit("::error::generateUploadUrl 响应里没有 presignUrl")
+              # 预签名 URL 把 content-length、content-md5、host 都签进去了：必须带 Content-MD5（文件 MD5 原始字节的 base64），
+              # Content-Length 由 curl 按文件大小自动带；Content-Type 没参与签名，随便给 octet-stream
+              from urllib.parse import urlsplit, parse_qs
+              q = parse_qs(urlsplit(presign).query)
+              signed = (q.get("X-Amz-SignedHeaders") or [""])[0].split(";")
+              print("presign host:", urlsplit(presign).netloc, "| SignedHeaders:", signed)
+              content_md5 = base64.b64encode(h.digest()).decode()
+              hdrs = ["-H", "Expect:", "-H", "Content-Type: application/octet-stream"]
+              if "content-md5" in signed:
+                  hdrs += ["-H", f"Content-MD5: {content_md5}"]
+              r = subprocess.run(
+                  ["curl", "-sS", "--fail-with-body", "--max-time", "1200", "-X", "PUT", presign,
+                   *hdrs, "--data-binary", f"@{path}"],
+                  capture_output=True, text=True,
+              )
+              print(f"PUT rc={r.returncode} {r.stdout[:300]}")
+              if r.returncode != 0:
+                  sys.exit(f"::error::上传安装包失败（SignedHeaders={signed}）")
+
+          # 3) 发版  sign=md5(appId+recordId+versionCode+versionName+type+appKey)
+          code = os.environ["APP_VERSION_CODE"]
+          vname = os.environ["APP_VERSION_NAME"]
+          log = ""
+          try:
+              notes = open("dist/RELEASE_NOTES.md", encoding="utf-8").read()
+              log = notes.split("**安装包说明")[0]
+              log = "\n".join(l for l in log.splitlines() if not l.startswith("## ")).strip()
+          except OSError:
+              pass
+          link = os.environ.get("RELEASE_URL") or f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/tag/{os.environ['RELEASE_TAG_NAME']}"
+          api("publishVersion", {
+              "appId": app_id, "recordId": record_id, "versionCode": code, "versionName": vname,
+              "type": vtype, "updateLog": log[:1500], "link": link,
+              **({"source": "GitHub Actions 预发布构建"} if vtype == "2" else {}),
+              "sign": md5(app_id, record_id, code, vname, vtype, key),
+          })
+          print(f"AppShare 发版完成：{vname} ({code}) <- {name}")
+          PY
+
+      # 同步推送到 Telegram 频道（正式版 + 预发布）：只发安装包文件，不加文字说明。
+      # 安装包逐个 sendDocument（不用相册：相册整体请求体超限会 413 Request Entity Too Large）；
+      # 只有超过 Bot API 50MB 上限、传不上去的安装包，才额外发一条提示 + 下载链接。
+      # 需要 Secrets：TELEGRAM_BOT_TOKEN（机器人需是频道管理员）；TELEGRAM_CHAT_ID 可选，默认 @mafari_a。
+      # 没配 token 就跳过；推送失败不影响发布（continue-on-error）。
+      - name: Notify Telegram
+        if: (env.IS_RELEASE_TAG == 'true' || env.IS_PRE_BRANCH == 'true') && env.TG_TOKEN != ''
+        continue-on-error: true
+        env:
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID || '@mafari_a' }}
+          RELEASE_URL: ${{ steps.release.outputs.url }}
+          TAG_NAME: ${{ env.RELEASE_TAG_NAME }}
+        run: |
+          python3 - <<'PY'
+          import glob, html, json, os, subprocess, sys, time
+          from urllib.parse import quote
+
+          token = os.environ["TG_TOKEN"]
+          chat = os.environ["TG_CHAT"]
+          tag = os.environ["TAG_NAME"]
+          repo = os.environ.get("GITHUB_REPOSITORY", "")
+          api = f"https://api.telegram.org/bot{token}"
+          LIMIT = 49 * 1024 * 1024  # Bot API 上传上限 50 MB，留一点余量
+
+          def call(method, fields, files=None):
+              """用 curl 调 Bot API（不把 token 打进日志）；返回解析后的 JSON"""
+              cmd = ["curl", "-sS", "--max-time", "900", f"{api}/{method}"]
+              for k, v in fields.items():
+                  cmd += ["--form-string", f"{k}={v}"]
+              for k, path in (files or {}).items():
+                  cmd += ["-F", f"{k}=@{path}"]
+              r = subprocess.run(cmd, capture_output=True, text=True)
+              try:
+                  return json.loads(r.stdout)
+              except Exception:
+                  return {"ok": False, "description": (r.stderr or r.stdout)[:200]}
+
+          apks = sorted(glob.glob("dist/*.apk"))
+          sendable = [a for a in apks if os.path.getsize(a) <= LIMIT]
+          too_big = [os.path.basename(a) for a in apks if a not in sendable]
+          failed = []
+
+          # 1) 安装包：一个一个发，纯文件，无 caption；失败重试一次
+          for apk in sendable:
+              name = os.path.basename(apk)
+              res = call("sendDocument", {"chat_id": chat}, {"document": apk})
+              if not res.get("ok"):
+                  print(f"{name} 发送失败，重试一次：", res.get("description"))
+                  time.sleep(5)
+                  res = call("sendDocument", {"chat_id": chat}, {"document": apk})
+              print("send", name, res.get("ok"), res.get("description", ""))
+              if not res.get("ok"):
+                  failed.append(name)
+
+          # 2) 超过 50MB 的安装包：只发提示文字 + 下载链接
+          if too_big:
+              dl_base = f"https://github.com/{repo}/releases/download/{quote(tag)}"
+              lines = ["以下安装包超过 Telegram 50MB 限制，请从链接下载："]
+              for name in too_big:
+                  link = html.escape(dl_base + "/" + quote(name))
+                  lines.append(f'<a href="{link}">{html.escape(name)}</a>')
+              res = call("sendMessage", {
+                  "chat_id": chat, "text": "\n".join(lines), "parse_mode": "HTML",
+                  "disable_web_page_preview": "true",
+              })
+              print("sendMessage(too big):", res.get("ok"), res.get("description", ""))
+              if not res.get("ok"):
+                  failed.append("(大文件提示)")
+
+          if not apks:
+              print("dist/ 里没有 apk，跳过")
+          if failed:
+              sys.exit(f"::error::Telegram 发送失败：{failed}")
+          PY
