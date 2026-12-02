@@ -125,9 +125,12 @@ import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import dev.dsh.miuixbrowser.ui.AppIcons
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import dev.dsh.miuixbrowser.ui.RowActionIcon
+import dev.dsh.miuixbrowser.ui.SortAscIcon
+import dev.dsh.miuixbrowser.ui.SortDescIcon
 import dev.dsh.miuixbrowser.ui.menuIcon
+import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.AddFolder
-import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Document
 import top.yukonga.miuix.kmp.icon.symbol.Download
@@ -283,12 +286,12 @@ fun BookshelfScreen(
             listOf(
                 DropdownItem(
                     text = tr("升序"), selected = !desc,
-                    icon = menuIcon(MiuixIcons.Symbol.ArrowDown.toImageVector(), rotation = 180f),
+                    icon = menuIcon(SortAscIcon),
                     onClick = { settings.updateBookshelfSort(sort, false) },
                 ),
                 DropdownItem(
                     text = tr("降序"), selected = desc,
-                    icon = menuIcon(MiuixIcons.Symbol.ArrowDown.toImageVector()),
+                    icon = menuIcon(SortDescIcon),
                     onClick = { settings.updateBookshelfSort(sort, true) },
                 ),
             ),
@@ -1164,11 +1167,11 @@ fun BookshelfScreen(
                                                     modifier = Modifier.clickable { refreshSavedFeed(f) }.padding(horizontal = 8.dp, vertical = 8.dp),
                                                 )
                                             }
-                                            Text(
-                                                text = tr("删除"),
-                                                fontSize = 13.sp,
-                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                                modifier = Modifier.clickable { deleteFeed = f }.padding(horizontal = 6.dp, vertical = 8.dp),
+                                            RowActionIcon(
+                                                imageVector = MiuixIcons.Symbol.Delete.toImageVector(),
+                                                contentDescription = tr("删除"),
+                                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                                onClick = { deleteFeed = f },
                                             )
                                         }
                                     }
@@ -1897,11 +1900,11 @@ private fun LegadoSourceRow(
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
-        Text(
-            text = tr("删除"),
-            fontSize = 13.sp,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            modifier = Modifier.clickable(onClick = onDelete).padding(horizontal = 6.dp, vertical = 8.dp),
+        RowActionIcon(
+            imageVector = MiuixIcons.Symbol.Delete.toImageVector(),
+            contentDescription = tr("删除"),
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            onClick = onDelete,
         )
     }
 }

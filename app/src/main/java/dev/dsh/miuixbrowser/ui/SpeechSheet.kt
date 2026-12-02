@@ -55,6 +55,8 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Speaker
@@ -634,19 +636,17 @@ private fun EngineRow(e: SpeechEngine, indent: androidx.compose.ui.unit.Dp, onEd
             )
         }
         if (!e.system) {
-            Text(
-                text = tr("编辑"),
-                fontSize = 13.sp,
-                color = MiuixTheme.colorScheme.primary,
-                modifier = Modifier.clickable { onEdit(e) }.padding(horizontal = 6.dp, vertical = 6.dp),
+            RowActionIcon(
+                imageVector = MiuixIcons.Symbol.Edit.toImageVector(),
+                contentDescription = tr("编辑"),
+                tint = MiuixTheme.colorScheme.primary,
+                onClick = { onEdit(e) },
             )
-            Text(
-                text = tr("删除"),
-                fontSize = 13.sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier
-                    .clickable { onDelete(e) }
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
+            RowActionIcon(
+                imageVector = MiuixIcons.Symbol.Delete.toImageVector(),
+                contentDescription = tr("删除"),
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                onClick = { onDelete(e) },
             )
         }
     }

@@ -5,6 +5,11 @@
 
 package dev.dsh.miuixbrowser.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -411,3 +416,50 @@ fun menuIcon(icon: ImageVector, rotation: Float = 0f): @Composable (Modifier) ->
         tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
     )
 }
+
+/**
+ * 列表行右侧的小图标按钮（替代 13sp 的「编辑 / 删除」文字）：图标 18dp，与同行 13–15sp 文字的行高相当，
+ * 外围留 6dp 点击区域。
+ */
+@Composable
+fun RowActionIcon(
+    imageVector: ImageVector,
+    contentDescription: String,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Icon(
+        imageVector = imageVector,
+        contentDescription = contentDescription,
+        tint = tint,
+        modifier = modifier
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .clickable(onClick = onClick)
+            .padding(6.dp)
+            .size(18.dp),
+    )
+}
+
+private fun thinArrow(name: String, up: Boolean): ImageVector =
+    ImageVector.Builder(name = name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.6f,
+            strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round,
+            strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
+        ) {
+            if (up) {
+                moveTo(12f, 19f); lineTo(12f, 5f)
+                moveTo(6.5f, 10.5f); lineTo(12f, 5f); lineTo(17.5f, 10.5f)
+            } else {
+                moveTo(12f, 5f); lineTo(12f, 19f)
+                moveTo(6.5f, 13.5f); lineTo(12f, 19f); lineTo(17.5f, 13.5f)
+            }
+        }
+    }.build()
+
+/** 排序菜单里的升序（向上）/ 降序（向下）箭头：细线条，比 miuix 自带的 ArrowDown 轻 */
+val SortAscIcon: ImageVector by lazy { thinArrow("SortAsc", up = true) }
+val SortDescIcon: ImageVector by lazy { thinArrow("SortDesc", up = false) }
