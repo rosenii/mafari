@@ -441,7 +441,7 @@ internal fun LegadoBrowseDialog(
                     Spacer(Modifier.height(6.dp))
                     if (sources.isEmpty()) {
                         Text(
-                            text = tr("还没有书源：先在「订阅源」里添加 Legado 书源"),
+                            text = tr("还没有书源：先在「订阅源」里添加书源"),
                             fontSize = 14.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),

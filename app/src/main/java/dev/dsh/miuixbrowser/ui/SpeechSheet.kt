@@ -548,7 +548,7 @@ internal fun SpeechSheet(
             engineFilePicker.launch(arrayOf("application/json", "text/*", "*/*"))
         },
         title = tr("导入语音引擎订阅"),
-        summary = tr("粘贴 Legado 在线朗读引擎订阅 JSON，或输入订阅地址 / 选择本地文件"),
+        summary = tr("粘贴在线朗读引擎订阅 JSON，或输入订阅地址 / 选择本地文件"),
         urlLabel = tr("订阅地址或 JSON 内容"),
     )
 }

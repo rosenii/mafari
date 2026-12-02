@@ -34,6 +34,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -88,6 +90,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
@@ -121,6 +124,7 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
@@ -201,6 +205,18 @@ fun BookshelfScreen(
     blurEnabled: Boolean = true,
 ) {
     val context = LocalContext.current
+    val legalPrefs = remember { context.getSharedPreferences("bookshelf_legal", android.content.Context.MODE_PRIVATE) }
+    var legalAccepted by remember { mutableStateOf(legalPrefs.getBoolean("accepted_v1", false)) }
+    if (!legalAccepted) {
+        BookshelfLegalNotice(
+            onBack = onBack,
+            onAccept = {
+                legalPrefs.edit().putBoolean("accepted_v1", true).apply()
+                legalAccepted = true
+            },
+        )
+        return
+    }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
 
@@ -220,7 +236,6 @@ fun BookshelfScreen(
             BookShelf.load(context)
             FeedStore.load(context)
             LegadoSourceStore.load(context)
-            LegadoRssStore.load(context)
         }
         loaded = true
     }
@@ -332,7 +347,7 @@ fun BookshelfScreen(
     var deleteRss by remember { mutableStateOf<LegadoRssSource?>(null) }
     val savedFeeds = FeedStore.feeds
     val legadoSources = LegadoSourceStore.sources
-    val rssSources = LegadoRssStore.sources
+    val rssSources: List<LegadoRssSource> = emptyList()
     val shelfKeys = remember(books) { books.mapTo(HashSet()) { it.title.trim() to it.author.trim() } }
 
     // 编辑窗口 / 删除确认：书和显示状态分开存，关闭动画期间内容不会突然消失
@@ -428,16 +443,6 @@ fun BookshelfScreen(
                     legadoShow = true
                     return@onSuccess
                 }
-                if (f.rssSources.isNotEmpty()) {
-                    // Legado 订阅源（sourceUrl + ruleArticles）：保存后直接打开文章列表
-                    val added = runCatching { withContext(Dispatchers.IO) { LegadoRssStore.add(context, f.rssSources) } }
-                        .onFailure { toast(tr("保存订阅源失败：{0}", it.message.orEmpty())) }
-                        .getOrDefault(0)
-                    toast(tr("已导入 {0} 个订阅源（新增 {1} 个）", f.rssSources.size, added))
-                    rssFocus = f.rssSources.firstOrNull()?.url
-                    rssShow = true
-                    return@onSuccess
-                }
                 // 通用订阅源保存下来，下次不用再找链接
                 runCatching { withContext(Dispatchers.IO) { FeedStore.add(context, lf, remoteUrl) } }
                     .onFailure { toast(tr("保存订阅源失败：{0}", it.message.orEmpty())) }
@@ -467,7 +472,7 @@ fun BookshelfScreen(
         scope.launch {
             val r = withContext(Dispatchers.IO) {
                 runCatching { BookFeedImport.loadFromUrl(url) }.mapCatching { lf ->
-                    require(lf.feed.sources.isEmpty()) { tr("这个地址是 Legado 书源，请从「书源」里重新导入") }
+                    require(lf.feed.sources.isEmpty()) { tr("这个地址是书源，请从「书源」里重新导入") }
                     FeedStore.refresh(context, feed.id, lf) ?: error(tr("订阅源已被删除"))
                     lf.feed
                 }
@@ -760,17 +765,6 @@ fun BookshelfScreen(
                                     onClick = {
                                                                                 legadoFocus = null
                                         legadoShow = true
-                                    },
-                                ))
-                            }
-                            if (rssSources.any { it.enabled }) {
-                                add(DropdownItem(
-                                    text = tr("Legado 订阅文章"),
-                                    icon = menuIcon(MiuixIcons.Symbol.Document.toImageVector()),
-                                    enabled = !importing && !feedLoading,
-                                    onClick = {
-                                                                                rssFocus = null
-                                        rssShow = true
                                     },
                                 ))
                             }
@@ -1089,7 +1083,7 @@ fun BookshelfScreen(
                         feedFilePicker.launch(arrayOf("application/json", "text/*", "application/octet-stream", "*/*"))
                     },
                     title = tr("添加订阅源"),
-                    summary = tr("支持 JSON / OPDS 小说订阅源和 Legado（开源阅读）书源：输入链接或选择本地文件。订阅源会保存下来，之后可随时刷新和重新挑书；书源要先搜索或发现"),
+                    summary = tr("支持 JSON / OPDS 小说订阅源和书源：输入链接或选择本地文件。订阅源会保存下来，之后可随时刷新和重新挑书；书源要先搜索或发现"),
                     urlLabel = tr("订阅源 / 书源地址（http / https）"),
                 )
 
@@ -1170,16 +1164,6 @@ fun BookshelfScreen(
                 )
 
                 // ---- Legado 订阅源（RSS / JSON / 网页）：文章列表 → 勾选导入
-                LegadoRssDialog(
-                    show = rssShow,
-                    backdrop = bd,
-                    sources = rssSources.filter { it.enabled },
-                    shelfKeys = shelfKeys,
-                    initialSourceUrl = rssFocus,
-                    onDismiss = { rssShow = false },
-                    onImport = { source, picks -> startRssImport(source, picks) },
-                )
-
                 // ---- 订阅源管理：通用订阅源（打开 / 刷新 / 删除）+ Legado 书源（启停 / 删除）
                 AppBottomSheet(
                     show = feedMgrShow,
@@ -1191,7 +1175,7 @@ fun BookshelfScreen(
                     val insets = LocalBottomSheetInsets.current
                     Column(modifier = Modifier.fillMaxWidth().heightIn(max = 660.dp)) {
                         Text(
-                            text = tr("{0} 个订阅源 · {1} 个书源 · {2} 个 Legado 订阅", savedFeeds.size, legadoSources.size, rssSources.size),
+                            text = tr("{0} 个订阅源 · {1} 个书源", savedFeeds.size, legadoSources.size),
                             fontSize = 13.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.padding(top = insets.top, bottom = 8.dp),
@@ -1207,13 +1191,12 @@ fun BookshelfScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             CategoryChip(text = tr("订阅源 {0}", savedFeeds.size), selected = feedMgrTab == 0) { feedMgrTab = 0 }
                             CategoryChip(text = tr("书源 {0}", legadoSources.size), selected = feedMgrTab == 1) { feedMgrTab = 1 }
-                            CategoryChip(text = tr("Legado 订阅 {0}", rssSources.size), selected = feedMgrTab == 2) { feedMgrTab = 2 }
                         }
                         Spacer(Modifier.height(8.dp))
                         if (feedMgrTab == 0) {
                             if (savedFeeds.isEmpty()) {
                                 Text(
-                                    text = tr("还没有订阅源。点下方「添加」导入 JSON / OPDS 订阅源或 Legado 书源。"),
+                                    text = tr("还没有订阅源。点下方「添加」导入 JSON / OPDS 订阅源或书源。"),
                                     fontSize = 14.sp,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
@@ -1268,7 +1251,7 @@ fun BookshelfScreen(
                         } else if (feedMgrTab == 1) {
                             if (legadoSources.isEmpty()) {
                                 Text(
-                                    text = tr("还没有书源。点下方「添加」导入 Legado（开源阅读）书源文件或链接。"),
+                                    text = tr("还没有书源。点下方「添加」导入书源文件或链接。"),
                                     fontSize = 14.sp,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
@@ -1320,7 +1303,7 @@ fun BookshelfScreen(
                         } else {
                             if (rssSources.isEmpty()) {
                                 Text(
-                                    text = tr("还没有 Legado 订阅源。点下方「添加」导入带 sourceUrl / ruleArticles 的订阅源文件或链接。"),
+                                    text = tr("还没有订阅源。点下方「添加」导入带 sourceUrl / ruleArticles 的订阅源文件或链接。"),
                                     fontSize = 14.sp,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
@@ -1520,33 +1503,6 @@ fun BookshelfScreen(
                                 if (src != null) {
                                     if (legadoFocus == src.url) legadoFocus = null
                                     scope.launch { withContext(Dispatchers.IO) { LegadoSourceStore.remove(context, src.url) } }
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                            role = GlassDialogButtonRole.Destructive,
-                        ) { Text(text = tr("删除"), style = MiuixTheme.textStyles.button) }
-                    }
-                }
-
-                // ---- 删除 Legado 订阅源确认
-                AppGlassDialog(
-                    show = deleteRss != null,
-                    title = tr("删除这个订阅源？"),
-                    summary = deleteRss?.let { tr("「{0}」会从列表移除，已导入到书架的文章不受影响。", it.name) },
-                    backdrop = bd,
-                    onDismissRequest = { deleteRss = null },
-                ) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        AppDialogButton(onClick = { deleteRss = null }, modifier = Modifier.weight(1f)) {
-                            Text(text = tr("取消"), style = MiuixTheme.textStyles.button)
-                        }
-                        AppDialogButton(
-                            onClick = {
-                                val rss = deleteRss
-                                deleteRss = null
-                                if (rss != null) {
-                                    if (rssFocus == rss.url) rssFocus = null
-                                    scope.launch { withContext(Dispatchers.IO) { LegadoRssStore.remove(context, rss.url) } }
                                 }
                             },
                             modifier = Modifier.weight(1f),
@@ -2073,5 +2029,81 @@ private fun LegadoSourceRow(
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             modifier = Modifier.clickable(onClick = onDelete).padding(horizontal = 6.dp, vertical = 8.dp),
         )
+    }
+}
+
+
+/** 打开书架前的强制版权 / 法律风险告知；未勾选同意不能进入。 */
+@Composable
+private fun BookshelfLegalNotice(onBack: () -> Unit, onAccept: () -> Unit) {
+    BackHandler(enabled = true) { onBack() }
+    var agreed by remember { mutableStateOf(false) }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MiuixTheme.colorScheme.surface)
+            .windowInsetsPadding(WindowInsets.systemBars)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 22.dp, vertical = 20.dp),
+    ) {
+        Text(
+            text = "书源功能版权及法律风险告知",
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            color = MiuixTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = "本浏览器支持通用书源及相关网页内容解析功能，仅提供通用技术工具，不提供或运营小说书源资源库。",
+            fontSize = 15.sp,
+            color = MiuixTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.height(12.dp))
+        Text("请在使用前阅读以下说明：", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(8.dp))
+        listOf(
+            "1. 书源由用户自行导入、配置和管理，用户应确保书源来源合法，并具有相应内容的访问和使用权限。",
+            "2. 用户应遵守相关网站的服务条款、著作权法律法规及其他适用规定。",
+            "3. 未经著作权人许可，不得利用本功能抓取、复制、传播、分发或商业化使用受著作权保护的作品。",
+            "4. 不得利用本功能绕过正版平台的付费限制、访问控制或其他技术保护措施。",
+            "5. 不得利用本功能批量获取、传播或经营未经授权的小说及其他受保护内容。",
+            "6. 如发现涉嫌侵权的书源或内容，请停止使用，并通过版权投诉渠道反馈。",
+            "7. 浏览器运营方有权根据法律法规及有效版权投诉，对涉嫌侵权的相关功能、书源或内容采取必要的限制措施。",
+        ).forEach {
+            Text(it, fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            Spacer(Modifier.height(6.dp))
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("责任说明知情同意书：", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "用户应对其自行导入的书源、配置的规则以及实际使用行为依法承担相应责任。",
+            fontSize = 14.sp,
+            color = MiuixTheme.colorScheme.onSurface,
+        )
+        Text("本提示不构成对任何侵权行为的授权。", fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(14.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().squircleClip(12.dp).clickable { agreed = !agreed }.padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(
+                state = if (agreed) ToggleableState.On else ToggleableState.Off,
+                onClick = { agreed = !agreed },
+            )
+            Spacer(Modifier.width(10.dp))
+            Text("我已阅读并同意遵守上述使用规范和法律责任划分。", fontSize = 15.sp, color = MiuixTheme.colorScheme.onSurface)
+        }
+        Spacer(Modifier.height(18.dp))
+        AppDialogButton(
+            onClick = onAccept,
+            enabled = agreed,
+            inPage = true,
+            modifier = Modifier.fillMaxWidth(),
+            role = GlassDialogButtonRole.Primary,
+            minHeight = 48.dp,
+        ) { Text("同意并继续", style = MiuixTheme.textStyles.button) }
+        Spacer(Modifier.height(10.dp))
+        AppTextButton(text = "返回", onClick = onBack, modifier = Modifier.fillMaxWidth())
     }
 }
