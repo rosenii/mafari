@@ -9,7 +9,6 @@ each remains under its original license, whose full text is in `third-party-lice
 
 ---
 
-
 ## 1. 随安装包分发或链接的组件 / Components distributed or linked
 
 下表是 `app/build.gradle.kts` 里声明的运行时依赖（版本以该文件为准，不在此重复，避免过期）。
