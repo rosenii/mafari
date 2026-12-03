@@ -70,7 +70,7 @@ AdGuard 移动广告	AdGuard Mobile Ads
 密码	Passwords
 已保存的账号、密码和备注	Saved accounts, passwords and notes
 应用设置	App settings
-设置、搜索引擎、代理、菜单等	Settings, search engines, proxy, menus, etc.
+设置、搜索引擎、菜单等	Settings, search engines, menus, etc.
 用户脚本	User scripts
 油猴脚本及其开关	Userscripts and their switches
 脚本数据	Script data
@@ -476,7 +476,6 @@ Cookie 数据格式错误	Invalid cookie data format
 系统	System
 默认 UA	Default UA
 文档开始脚本	Document-start script
-代理覆盖	Proxy override
 智能深色	Algorithmic darkening
 日志文件	Log file
 服务器返回 HTTP {0}	Server returned HTTP {0}
@@ -485,16 +484,6 @@ Cookie 数据格式错误	Invalid cookie data format
 无法解析域名，请检查网络或链接	Can't resolve the domain; check your network or the link
 连接超时	Connection timed out
 HTTPS 连接失败（证书或协议错误）	HTTPS connection failed (certificate or protocol error)
-上游不是 SOCKS5	Upstream is not SOCKS5
-用户名或密码过长	Username or password is too long
-上游认证失败	Upstream authentication failed
-上游不接受可用的认证方式	Upstream accepts no usable authentication method
-上游回复异常	Abnormal upstream reply
-当前 WebView 不支持代理，请更新 Android System WebView	The current WebView doesn't support proxies; please update Android System WebView
-无法获取 WebView 代理控制器	Can't get the WebView proxy controller
-代理主机或端口无效，已回到直连	Invalid proxy host or port; reverted to a direct connection
-SOCKS5 本地中转启动失败：{0}	SOCKS5 local relay failed to start: {0}
-代理规则无效或不被当前 WebView 支持：{0}	Invalid proxy rule, or not supported by the current WebView: {0}
 悬浮媒体播放器	Floating Media Player
 识别页面里的 M3U8 / MP4 / WebM，自动在顶部悬浮 iOS 玻璃质感播放器	Detects M3U8 / MP4 / WebM on the page and shows an iOS glass-style player floating at the top
 M3U8媒体下载器	M3U8 Media Downloader
@@ -1643,10 +1632,6 @@ WebView（系统）	WebView (system)
  个订阅 · 订阅源导入、自定义规则	 subscriptions · import subscriptions, custom rules
 脚本管理	Script management
 用户脚本 / 油猴脚本	Userscripts / Tampermonkey scripts
-代理	Proxy
- · 认证	 · authentication
-已开启 · {0} {1}:{2}{3}	On · {0} {1}:{2}{3}
-关闭 · 支持 HTTP / SOCKS5	Off · supports HTTP / SOCKS5
 渲染信息 · 沉浸模式 · 系统字体 · 性能叠层 · 运行日志	Rendering info · Immersive mode · System font · Performance overlay · Run log
 WebView 调试	WebView debug
 内核信息 · 运行日志 · 控制台日志 · 远程调试 · 清理缓存	Engine info · Run log · Console log · Remote debugging · Clear cache
@@ -1659,15 +1644,6 @@ WebView 调试	WebView debug
 关于 Mafari	About Mafari
 清除壁纸	Clear wallpaper
 主页壁纸做高斯模糊，减少干扰	Applies a Gaussian blur to the home wallpaper to reduce distraction
-启用代理	Enable proxy
-类型	Type
-主机	Host
-端口	Port
-认证	Authentication
-SOCKS5 认证由应用内本机中转（127.0.0.1 随机端口）完成，WebView 自身不支持 SOCKS5 认证。	SOCKS5 authentication is handled by a local relay inside the app (127.0.0.1, random port); WebView itself doesn't support SOCKS5 authentication.
-代理已{0}生效	Proxy active {0}
-（认证配置已保存）	(authentication settings saved)
-代理已关闭{0}	Proxy turned off {0}
 显示	Show
 隐藏	Hide
 显示{0}行	Show {0} rows
@@ -1932,7 +1908,6 @@ CSV 导入 · 加密存储 · 自动填充	CSV import · Encrypted storage · Au
 清除数据（{0}）	Clear data ({0})
 新建的标签页将使用 {0} 内核	New tabs will use the {0} engine
 已开启 · {0} 个订阅 · 订阅源导入、自定义规则	On · {0} subscriptions · import subscriptions, custom rules
-代理已（{0}）生效	Proxy active ({0})
 搜索{0}	Search {0}
 {0}：{1}	{0}: {1}
 ：{0}	: {0}

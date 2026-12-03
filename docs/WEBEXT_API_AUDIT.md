@@ -1,6 +1,6 @@
 # WebView 拓展适配层一致性审计
 
-> 快照：v2.1.126 / `androidx.webkit 1.19.0-alpha02`。范围仅 WebView 适配器（`app/src/main/java/dev/dsh/miuixbrowser/ext` + `mafari_ext_shim.js`），不含 Gecko。
+> 快照：v2.1.126 / `androidx.webkit 1.19.0-alpha02`。范围仅 WebView 适配器（`app/src/main/java/com/rosenii/mafari/ext` + `mafari_ext_shim.js`），不含 Gecko。
 >
 > 审计目的：找出「shim 暴露了但原生没实现」「原生发了事件但 shim 不会分发」这类**静默失效**，
 > 而不是继续按 API 清单堆功能。结论：当前没有静默失效；剩下的是明确标注的 `UNSUPPORTED`。
@@ -54,7 +54,7 @@
 
 ## 5. 自动化
 
-本轮把上述检查固化成单元测试 `app/src/test/java/dev/dsh/miuixbrowser/ext/ShimConsistencyTest.kt`：
+本轮把上述检查固化成单元测试 `app/src/test/java/com/rosenii/mafari/ext/ShimConsistencyTest.kt`：
 读取 shim 与 ext 源码，断言「每个 shim RPC 都有原生 handler」「每个 RPC 都有权限前缀」「每个原生 emit 的事件都在 DISPATCH 里」。
 以后新增 API 忘接一端，`testLiteX64DebugUnitTest` 会直接报出具体 API 名。
 
@@ -82,7 +82,7 @@ import re, glob
 shim = open('app/src/main/assets/mafari_ext_shim.js').read()
 rpcs = set(re.findall(r"rpc\('([^']+)'", shim))
 native = set()
-for f in glob.glob('app/src/main/java/dev/dsh/miuixbrowser/ext/*.kt'):
+for f in glob.glob('app/src/main/java/com/rosenii/mafari/ext/*.kt'):
     for m in re.findall(r'register\("([^"]+)"', open(f).read()):
         for p in ('action', 'browserAction', 'pageAction'):
             native.add(m.replace('$prefix', p))

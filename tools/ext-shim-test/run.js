@@ -1291,7 +1291,7 @@ test('background page prints a one-line startup summary; other pages do not', ()
 });
 
 // ───────────── 垫片 ⇄ 原生 的静态一致性（不跑 Kotlin，只读源码）：专抓「写了没接上」────────────
-const EXT_SRC = path.join(root, 'app/src/main/java/dev/dsh/miuixbrowser/ext');
+const EXT_SRC = path.join(root, 'app/src/main/java/com/rosenii/mafari/ext');
 const extKt = fs.readdirSync(EXT_SRC).filter((f) => f.endsWith('.kt')).map((f) => [f, fs.readFileSync(path.join(EXT_SRC, f), 'utf8')]);
 /** 垫片里直接写死名字的 rpc 调用（storage.* 的名字是拼出来的，不在此列） */
 const SHIM_RPC = [...new Set([...shim.matchAll(/rpc\('([A-Za-z]+\.[A-Za-z.]+)'/g)].map((m) => m[1]))];

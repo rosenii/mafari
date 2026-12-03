@@ -1,6 +1,6 @@
 # 架构概览（新会话 / 新成员先读这一篇）
 
-Mafari：基于 miuix（Compose Multiplatform）的 Android 浏览器。包名 `dev.dsh.miuixbrowser`，**单模块 `app`**，所有 Kotlin 源文件平铺在同一个包里（约 100 个文件）。
+Mafari：基于 miuix（Compose Multiplatform）的 Android 浏览器。包名 `com.rosenii.mafari`，**单模块 `app`**，所有 Kotlin 源文件平铺在同一个包里（约 100 个文件）。
 内核为系统 WebView，Gecko 变体额外内嵌 GeckoView（Nightly，仅 arm64-v8a），两种内核**按标签页**选择。
 
 > 版本号、依赖版本以 `app/build.gradle.kts` 为单一来源（同时写入 `BuildConfig.DEP_VERSIONS` 供「关于」页展示）；本文不重复抄写，避免过期。
@@ -13,7 +13,7 @@ mafari-dual/
 ├─ app/                              唯一应用模块
 │  ├─ build.gradle.kts               flavors、依赖版本、签名、BuildConfig
 │  └─ src/
-│     ├─ main/java/dev/dsh/miuixbrowser/   全部 Kotlin（平铺）
+│     ├─ main/java/com/rosenii/mafari/   全部 Kotlin（平铺）
 │     ├─ main/assets/                WebView 注入脚本：mafari_gm_runtime.js（GM 运行时）、mafari_gm_shim.js（GM 桥垫片，
 │     │                              Gecko / WebView 共用）、mafari_gm_relay_wv.js（WebView 隔离世界中继）、mafari_fingerprint.js、
 │     │                              mafari_desktop.js、mafari_no_webrtc.js、mafari_blob_cache.js、mafari_fp_prereg.json
@@ -185,7 +185,6 @@ MainActivity ──► BrowserScreen（Compose，约 3000 行：手势 / 弹层 
   规则变化 → `requestRebuild()`（150ms 防抖）→ 后台 `compileNow()`，订阅按文件时间戳缓存。订阅内容不可信：选择器含 `{ } ;` 一律拒绝。
 - **指纹保护（WebView）**：`FingerprintInjector` 按 origin 注册 document-start 脚本，配置由原生内联、页面不可查询；`FpPreregistry` 管豁免站点；`TrustedChannel`（`MafariTrusted`，WebMessageListener）只承载低频、需严格来源的操作。细节与降级路径见 `FINGERPRINT.md`。
 - **Gecko**：`GeckoProtection`（ETP / 指纹 / DoH / 仅 HTTPS…）+ `GeckoPrefs`（`about:config` 反射写入，Gecko 未启动只记录期望值，启动后统一 flush）+ `CookieControl.pushGecko`。设置页按当前内核只显示 `PrivacyEnhanceScreen`（WebView）或 `GeckoProtectionScreen`（Gecko）之一。
-- 代理：WebView 用 `WebViewProxy`（`ProxyController`，SOCKS5 认证经本机 `Socks5Relay` 中转）；Gecko 同步写 `network.proxy.*`。
 - 功能置灰：`GeckoFeatureGate`（Gecko 下不支持的功能行置灰 + toast）。
 
 ## 9. 下载 / 更新 / 其它
@@ -260,7 +259,7 @@ MainActivity ──► BrowserScreen（Compose，约 3000 行：手势 / 弹层 
 
 `BrowserTab` 里两个内核共有的基础操作（前进后退 / 刷新 / 加载 / 查找 / 滚动 / 标题 / 历史下标）经 `TabEngineOps`（`TabEngineOps.kt`）调用，`WebViewTabOps` 与 `GeckoTabOps` 各一份实现。截图、UA、脚本注入、权限、阅读模式等仍在 `BrowserTab` 里按 `isGecko` 分支。
 
-## 包结构（`dev.dsh.miuixbrowser`）
+## 包结构（`com.rosenii.mafari`）
 
 | 子包 | 内容 |
 |---|---|
@@ -274,7 +273,7 @@ MainActivity ──► BrowserScreen（Compose，约 3000 行：手势 / 弹层 
 | `adblock/` | 去广告规则与引擎、跟踪器列表 |
 | `crypto/` | 加密引擎、加密套件、生物识别、加密锁 |
 | `script/` | 油猴脚本引擎、GM 桥、拓展（脚本）存储 |
-| `net/` | `HttpFetcher`、代理、SOCKS5、GitHub 加速 |
+| `net/` | `HttpFetcher`、GitHub 加速 |
 | `ui/` | 所有 `*Screen` / `*Sheet` / 对话框、玻璃与模糊效果等界面组件 |
 | `util/` | `Diag`、`UrlUtils` |
 

@@ -1,6 +1,6 @@
 # mafari proguard rules
 -dontwarn org.jetbrains.compose.**
--keep class dev.dsh.miuixbrowser.** { *; }
+-keep class com.rosenii.mafari.** { *; }
 # GeckoView：JNI 与反射会按名字找类，混淆 / 裁剪会直接崩
 -keep class org.mozilla.geckoview.** { *; }
 -keep class org.mozilla.gecko.** { *; }
@@ -61,11 +61,11 @@
 
 # Legado 书源脚本里的 java / cookie / source / cache 对象、请求返回值、book / chapter 等由 Rhino 按名字反射调用其 public 方法：
 # release 里不能被 R8 改名 / 裁掉（否则脚本会报「Java 类 xx 没有名为 yy 的公共实例字段或方法」「找不到函数 raw」之类）
--keep class dev.dsh.miuixbrowser.books.data.legado.LegadoJavaBridge { public *; }
--keep class dev.dsh.miuixbrowser.books.data.legado.LegadoCookieBridge { public *; }
--keep class dev.dsh.miuixbrowser.books.data.legado.LegadoSourceBridge { public *; }
--keep class dev.dsh.miuixbrowser.books.data.legado.LegadoResponse { public *; }
--keep class dev.dsh.miuixbrowser.books.data.legado.LegadoRaw* { public *; }
--keep class dev.dsh.miuixbrowser.books.data.legado.LegadoSymmetricCrypto { public *; }
--keep class dev.dsh.miuixbrowser.books.data.legado.LegadoBook { public *; }
--keep class dev.dsh.miuixbrowser.books.data.legado.LegadoChapter { public *; }
+-keep class com.rosenii.mafari.books.data.legado.LegadoJavaBridge { public *; }
+-keep class com.rosenii.mafari.books.data.legado.LegadoCookieBridge { public *; }
+-keep class com.rosenii.mafari.books.data.legado.LegadoSourceBridge { public *; }
+-keep class com.rosenii.mafari.books.data.legado.LegadoResponse { public *; }
+-keep class com.rosenii.mafari.books.data.legado.LegadoRaw* { public *; }
+-keep class com.rosenii.mafari.books.data.legado.LegadoSymmetricCrypto { public *; }
+-keep class com.rosenii.mafari.books.data.legado.LegadoBook { public *; }
+-keep class com.rosenii.mafari.books.data.legado.LegadoChapter { public *; }

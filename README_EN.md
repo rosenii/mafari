@@ -52,7 +52,7 @@ No embedded browser engine — Mafari renders with the system WebView. The APK i
 
 - **Ad blocking**: supports common subscription formats (Adblock Plus, uBlock, AdGuard, hosts). Import from a URL or file, with automatic updates daily, every 3 days, or weekly. Custom rules and a per-site allowlist are supported, and you can long-press any page element and choose "Mark as ad".
 - **Fingerprint protection**: Canvas, WebGL, Audio, and Fonts can each be toggled separately, making it harder for sites to identify your device. See [docs/FINGERPRINT.md](docs/FINGERPRINT.md).
-- Site permission management, HTTP / SOCKS5 proxy (with authentication), and Passkey support.
+- Site permission management and Passkey support.
 
 ### sync_lite: small, with sync
 

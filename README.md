@@ -52,7 +52,7 @@ Mafari 是一款基于 **miuix** 设计风格的 Android 浏览器：界面简�
 
 - **广告拦截**：支持 Adblock Plus、uBlock、AdGuard、hosts 等常见订阅格式，可从链接或文件导入，并按天 / 3 天 / 每周自动更新；支持自定义规则与站点白名单，长按网页元素即可「标记为广告」。
 - **指纹保护**：Canvas、WebGL、音频、字体四项可单独开关，让网站难以通过设备特征识别你，详见 [docs/FINGERPRINT.md](docs/FINGERPRINT.md)。
-- 网页权限管理、HTTP / SOCKS5 代理（支持认证）、Passkey 一应俱全。
+- 网页权限管理、Passkey 一应俱全。
 
 ### sync_lite：轻巧，并且能同步
 

@@ -117,7 +117,7 @@ val cryptoAlgorithms = listOf(
 ).joinToString(";") { (group, name, version) -> "$group|$name|$version" }
 
 android {
-    namespace = "dev.dsh.miuixbrowser"
+    namespace = "com.rosenii.mafari"
     compileSdk {
         version = release(37) {
             minorApiLevel = 2
@@ -126,7 +126,7 @@ android {
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
-        applicationId = "dev.dsh.miuixbrowser"
+        applicationId = "com.rosenii.mafari"
         minSdk = 33
         targetSdk = 37
         versionCode = 20101

@@ -63,7 +63,7 @@ each remains under its original license, whose full text is in `third-party-lice
 | `tools/miuix-patches/*.patch` | 针对 miuix 上游源码的补丁（补丁所改动的 miuix 代码仍属 miuix） | Apache-2.0 |
 | `gradlew`、`gradlew.bat`、`gradle/wrapper/` | Gradle Wrapper | Apache-2.0 |
 
-（路径均相对 `app/src/main/java/dev/dsh/miuixbrowser/`，`tools/`、`gradle*` 相对仓库根目录。）
+（路径均相对 `app/src/main/java/com/rosenii/mafari/`，`tools/`、`gradle*` 相对仓库根目录。）
 
 构建时 `tools/miuix-sync.sh` 会把 miuix 上游源码拉到 `third_party/miuix` 并打补丁后参与构建；该目录**不属于**本仓库内容，其许可证以上游仓库为准。
 
