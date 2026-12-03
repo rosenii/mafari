@@ -285,6 +285,7 @@ class GeckoPromptHandler(
         val result = GeckoResult<PromptDelegate.PromptResponse>()
         val opts = prompt.authOptions
         val flags = opts.flags
+        val isProxy = flags and PromptDelegate.AuthPrompt.AuthOptions.Flags.PROXY != 0
         val act = activity
         if (act == null) {
             result.complete(prompt.dismiss())
