@@ -22,6 +22,7 @@ import dev.dsh.miuixbrowser.browser.MenuAction
 import dev.dsh.miuixbrowser.browser.MenuOrderStore
 import dev.dsh.miuixbrowser.browser.pollPageBottomBar
 import dev.dsh.miuixbrowser.browser.pollPageTopBar
+import dev.dsh.miuixbrowser.browser.runPageBarProbe
 import dev.dsh.miuixbrowser.data.AppSettings
 import dev.dsh.miuixbrowser.data.BAR_POS_FIXED_BOTTOM
 import dev.dsh.miuixbrowser.data.BAR_POS_FIXED_TOP
@@ -551,15 +552,14 @@ fun BrowserScreen(
     val statusBandActive = webGlassAvailable && settings.blurEnabled && !barLayout.reservesTop
     // 页面自己带固定顶栏时，上滑沉浸不让网页铺到状态栏下，状态栏区域保持原样；没有时才收起留白、让网页铺到屏幕顶
     if (statusBandActive) {
-        LaunchedEffect(tab.id, tab.url.isEmpty()) {
+        LaunchedEffect(tab.id, tab.url) {
             if (tab.url.isEmpty()) {
                 tab.pageHasTopBar = false
                 return@LaunchedEffect
             }
-            while (true) {
-                tab.pollPageTopBar()
-                kotlinx.coroutines.delay(800)
-            }
+            if (tab.isGecko || tab.barWatcherActive) return@LaunchedEffect // 页面内事件驱动脚本在回报（PageBarWatcher.kt）
+            // 自适应调度（不支持事件驱动时的退路）：加载 / 滚动 / 后台时不跑，稳定后每 5 秒一次（见 PageBarProbe.kt）
+            tab.runPageBarProbe { tab.pollPageTopBar() }
         }
     }
     val keepStatusInset = statusBandActive && tab.pageHasTopBar
@@ -626,14 +626,11 @@ fun BrowserScreen(
     // WebView 随弹簧逐帧伸缩；Gecko 调整视口代价大（见上面 fixedContentTop 的说明），只在翻转时一次到位。
     // 悬浮三段式：只有「网页自己带固定在底部的整宽栏」且三段式处于展开状态时才让出栏的位置，
     // 页面的底部导航停在三段式上方不被遮挡；页面没有底栏、首页、或缩成小胶囊（向下滑动）时，内容铺满到屏幕底。
-    // WebView 每 0.8 秒检测一次，Gecko 由内容脚本回报（见 PageBottomBar.kt / scroll-metrics.js）
+    // WebView 自适应检测（加载 / 滚动 / 后台时暂停，见 PageBarProbe.kt），Gecko 由内容脚本回报（见 PageBottomBar.kt / scroll-metrics.js）
     if (barLayout.style.splitPills) {
-        LaunchedEffect(tab.id, tab.url.isEmpty(), tab.isGecko) {
-            if (tab.url.isEmpty() || tab.isGecko) return@LaunchedEffect
-            while (true) {
-                kotlinx.coroutines.delay(800)
-                tab.pollPageBottomBar()
-            }
+        LaunchedEffect(tab.id, tab.url, tab.isGecko) {
+            if (tab.url.isEmpty() || tab.isGecko || tab.barWatcherActive) return@LaunchedEffect
+            tab.runPageBarProbe { tab.pollPageBottomBar() }
         }
     }
     val bottomOverlapTarget = barLayout.reservesBottom &&

@@ -123,6 +123,8 @@ class BrowserTab(
     /** 页面自己带固定在顶部的整宽栏：网页态状态栏沉浸据此决定收起时是否让网页铺到状态栏下。仅 WebView 轮询检测，见 PageTopBar.kt */
     var pageHasTopBar by mutableStateOf(false)
     internal var topBarMisses = 0
+    /** 顶栏 / 底栏探测已改走页面内事件驱动脚本（见 PageBarWatcher.kt）：为 true 时原生不再轮询；不支持时为 false，退回自适应轮询 */
+    internal var barWatcherActive = false
     var errorText by mutableStateOf<String?>(null)
     /** 应用当前深浅色：访问失败页按它配色 */
     @Volatile internal var displayDark = false

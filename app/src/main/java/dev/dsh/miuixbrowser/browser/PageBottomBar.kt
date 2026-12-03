@@ -105,8 +105,9 @@ function inBottomHost(e, w, h) {
 }
 function hasBottomInput(w, h) {
   var list = document.querySelectorAll('input,textarea,[contenteditable],button,[role=button]');
-  var n = 0;
+  var n = 0, t0 = performance.now();
   for (var i = 0; i < list.length && i < 400 && n < 60; i++) {
+    if ((i & 15) === 15 && performance.now() - t0 > 6) break;
     var e = list[i];
     var r = e.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0 || r.bottom < h * 0.5 || r.top > h) continue;

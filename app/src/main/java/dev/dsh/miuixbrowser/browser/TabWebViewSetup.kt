@@ -105,6 +105,7 @@ internal fun BrowserTab.setupWebView() {
         runCatching { webView.addJavascriptInterface(translate.webBridge(), "MafariTr") }
     }
     installMediaSniff()
+    barWatcherActive = PageBarWatcher.install(this)
     // 仅降级路径：WebView 不支持 DOCUMENT_START_SCRIPT 时才安装无参的指纹桥；主路径不向页面暴露任何指纹接口
     val fp = fpInjector ?: return
     if (!fp.docStartSupported) {
