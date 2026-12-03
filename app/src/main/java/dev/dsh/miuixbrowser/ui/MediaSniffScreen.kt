@@ -77,6 +77,7 @@ fun MediaSniffScreen(
     val enhancementsOff = !settings.geckoMode && !settings.pageEnhancements
 
     CompositionLocalProvider(LocalLiquidBackdrop provides if (glass) liquidBackdrop else null) {
+        Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -99,25 +100,6 @@ fun MediaSniffScreen(
         ) { innerPadding ->
             val topInset = innerPadding.calculateTopPadding()
             Box(modifier = Modifier.fillMaxSize()) {
-                MediaDisclaimerSheet(
-                    show = showDisclaimer && !settings.mediaDisclaimerAccepted,
-                    onAccept = {
-                        settings.acceptMediaDisclaimer()
-                        showDisclaimer = false
-                        if (pendingMasterOn) {
-                            pendingMasterOn = false
-                            settings.updateMediaMaster(true)
-                            onMasterChange(true)
-                        }
-                    },
-                    onDismiss = {
-                        showDisclaimer = false
-                        // 进入本页时就未确认：不同意 = 退出本页；在页内点总开关触发的，只收起声明、开关保持关闭
-                        val leave = !pendingMasterOn
-                        pendingMasterOn = false
-                        if (leave) onBack()
-                    },
-                )
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -458,6 +440,26 @@ fun MediaSniffScreen(
                     )
                 }
             }
+        }
+            MediaDisclaimerSheet(
+                show = showDisclaimer && !settings.mediaDisclaimerAccepted,
+                onAccept = {
+                    settings.acceptMediaDisclaimer()
+                    showDisclaimer = false
+                    if (pendingMasterOn) {
+                        pendingMasterOn = false
+                        settings.updateMediaMaster(true)
+                        onMasterChange(true)
+                    }
+                },
+                onDismiss = {
+                    showDisclaimer = false
+                    // 进入本页时就未确认：不同意 = 退出本页；在页内点总开关触发的，只收起声明、开关保持关闭
+                    val leave = !pendingMasterOn
+                    pendingMasterOn = false
+                    if (leave) onBack()
+                },
+            )
         }
     }
 }

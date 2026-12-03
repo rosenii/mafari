@@ -5,16 +5,8 @@
 
 package dev.dsh.miuixbrowser.ui
 
-import android.graphics.drawable.ColorDrawable
-import android.os.Build
-import android.view.ViewGroup
-import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
-import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
@@ -41,8 +33,6 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import dev.dsh.miuixbrowser.i18n.tr
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Text
@@ -138,8 +128,8 @@ fun ConsentNoticeContent(
 }
 
 /**
- * 真正的全屏窗口：铺满整个屏幕（含状态栏 / 导航栏区域，刘海屏也铺），盖住浏览器和其他弹层。
- * 返回键 = 不同意（[onDecline]）；点空白处不会关闭。
+ * 全屏覆盖层：和书架的告知页同一套做法，直接盖在页面最上层（放在页面根 Box 的最后一个子项），不用独立窗口。
+ * 返回键 = 不同意（[onDecline]）；吞掉所有点击。
  */
 @Composable
 fun FullScreenConsentDialog(
@@ -148,29 +138,6 @@ fun FullScreenConsentDialog(
     content: @Composable () -> Unit,
 ) {
     if (!show) return
-    Dialog(
-        onDismissRequest = onDecline,
-        properties = DialogProperties(
-            dismissOnBackPress = true,
-            dismissOnClickOutside = false,
-            usePlatformDefaultWidth = false,
-        ),
-    ) {
-        val view = LocalView.current
-        SideEffect {
-            val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
-            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            WindowCompat.setDecorFitsSystemWindows(window, false)
-            window.setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
-            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            window.statusBarColor = AndroidColor.TRANSPARENT
-            window.navigationBarColor = AndroidColor.TRANSPARENT
-            if (Build.VERSION.SDK_INT >= 28) {
-                window.attributes = window.attributes.apply {
-                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                }
-            }
-        }
-        content()
-    }
+    BackHandler(enabled = true) { onDecline() }
+    content()
 }
