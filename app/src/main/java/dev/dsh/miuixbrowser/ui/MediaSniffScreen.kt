@@ -112,7 +112,10 @@ fun MediaSniffScreen(
                     },
                     onDismiss = {
                         showDisclaimer = false
+                        // 进入本页时就未确认：不同意 = 退出本页；在页内点总开关触发的，只收起声明、开关保持关闭
+                        val leave = !pendingMasterOn
                         pendingMasterOn = false
+                        if (leave) onBack()
                     },
                 )
                 Column(

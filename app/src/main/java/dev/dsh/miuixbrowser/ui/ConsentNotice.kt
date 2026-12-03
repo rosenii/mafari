@@ -5,7 +5,16 @@
 
 package dev.dsh.miuixbrowser.ui
 
+import android.graphics.drawable.ColorDrawable
+import android.os.Build
+import android.view.ViewGroup
+import android.view.WindowManager
 import androidx.compose.foundation.background
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
@@ -128,7 +137,10 @@ fun ConsentNoticeContent(
     }
 }
 
-/** 全屏窗口（盖住状态栏以外的整个屏幕，包括浏览器的各种弹层）。返回键 = 不同意；点空白处不会关闭。 */
+/**
+ * 真正的全屏窗口：铺满整个屏幕（含状态栏 / 导航栏区域，刘海屏也铺），盖住浏览器和其他弹层。
+ * 返回键 = 不同意（[onDecline]）；点空白处不会关闭。
+ */
 @Composable
 fun FullScreenConsentDialog(
     show: Boolean,
@@ -143,5 +155,22 @@ fun FullScreenConsentDialog(
             dismissOnClickOutside = false,
             usePlatformDefaultWidth = false,
         ),
-    ) { content() }
+    ) {
+        val view = LocalView.current
+        SideEffect {
+            val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            window.setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
+            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            window.statusBarColor = AndroidColor.TRANSPARENT
+            window.navigationBarColor = AndroidColor.TRANSPARENT
+            if (Build.VERSION.SDK_INT >= 28) {
+                window.attributes = window.attributes.apply {
+                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
+        }
+        content()
+    }
 }
