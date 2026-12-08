@@ -92,28 +92,43 @@ internal const val DirectBlurRadius = 13f
 
 /**
  * 网页态状态栏的两种形态（纯函数，见 StatusInsetPolicyTest）。
- * 拉伸 + 模糊只在「页面加载完成、还没滑动过 / 页面带固定顶栏」出现；第一次离开顶部后就一次性用掉，
- * 之后（包括滑回顶部）直到页面重新加载都不再拉伸，状态栏区域一律是铺满的网页，
+ * 拉伸 + 模糊只在「页面加载完成、还没滑动过 / 滑回顶部并稳定后 / 页面带固定顶栏」出现，滑动过程中从不拉伸，状态栏区域一律是铺满的网页，
  * 不存在任何自绘的状态栏底色或透明度过渡：
  *
  * - **留白 + 拉伸取样**：网页从状态栏下面开始（状态栏这一条是空的），用「拉伸的网页顶边」填出渐进模糊。
- *   只在初始加载完成、页面还没滑动时使用（刷新 / 跳转后重新武装）；页面自带固定顶栏时顶边静止，也用它。
+ *   只在初始加载完成、页面还没滑动，或滑回顶部并稳定后使用（刷新 / 跳转后重新武装）；页面自带固定顶栏时顶边静止，也用它。
  * - **铺到屏幕顶 + 直接取样**：网页铺到屏幕顶，渐进模糊直接采样状态栏下的网页（不拉伸），渐进范围从屏幕顶边算起、
  *   包含整个状态栏区域。页面一离开顶部就是这一种，不管底栏当前是收起还是因下滑重新展开——
  *   否则下滑唤出栏时留白会回落，状态栏区域是空的，只剩状态栏以下那一小段在模糊，层级就断了。
- *   滑回顶部也保持这一种，不再恢复留白（恢复会改变视口、引发页面重排和来回闪烁）。
+ *   滑回顶部后要稳定一小段时间才恢复留白（见 nextSpent），恢复过快会改变视口、引发页面重排和来回闪烁。
  */
 internal object StatusInsetPolicy {
     /**
-     * 拉伸取样的一次性锁存（见 BrowserTab.statusStretchSpent）：
-     * - 没有页面 / 页面正在（重新）加载：重新武装（false）——刷新、跳转后重新取样一次；
-     * - 加载完成后第一次离开顶部：用掉（true），之后无论滑到哪、是否滑回顶部都保持 true，直到下一次加载。
-     * 这样状态栏形态在一次浏览中最多切换一次，不会因为留白改变视口 → 页面重排 → 滚动位置跳动 → 又切换而闪烁。
+     * 拉伸取样的「用掉 / 武装」状态（见 BrowserTab.statusStretchSpent）：
+     * - 没有页面 / 页面正在（重新）加载：武装（false）——刷新、跳转后重新取样；
+     * - 武装中，加载完成后第一次离开顶部：用掉（true）；
+     * - 已用掉：滑回顶部后必须**稳定停住一小段时间**（[quietAtTop]）才重新武装——页面自己的顶栏（如 YouTube 搜索栏）
+     *   要靠恢复留白才回落到状态栏下面；但滑动中、页面重排抖动中不恢复，避免「留白 → 视口变化 → 页面重排 → 留白」的反馈循环；
+     * - [locked]：熔断。重新武装后很快又被用掉，说明页面在这个位置上反复抖动，本次加载内不再恢复（等页面重新加载）。
      */
-    fun nextSpent(spent: Boolean, loading: Boolean, hasPage: Boolean, atTop: Boolean): Boolean {
+    fun nextSpent(
+        spent: Boolean,
+        loading: Boolean,
+        hasPage: Boolean,
+        atTop: Boolean,
+        quietAtTop: Boolean = false,
+        locked: Boolean = false,
+    ): Boolean {
         if (!hasPage || loading) return false
-        return spent || !atTop
+        if (!spent) return !atTop
+        return !(atTop && quietAtTop && !locked)
     }
+
+    /** 回到顶部后要稳定停住这么久（毫秒）才恢复留白 */
+    const val REARM_QUIET_MS = 300L
+
+    /** 重新武装后这么久（毫秒）内又被用掉 → 熔断 */
+    const val BREAKER_WINDOW_MS = 2500L
 
     /** 状态栏留白是否收起（网页铺到屏幕顶）。[stretchArmed] = 拉伸取样尚未用掉（= !spent） */
     fun collapsed(

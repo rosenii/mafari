@@ -10,7 +10,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 状态栏留白 / 拉伸取样：拉伸只在页面加载完成后、第一次滑动之前用一次；之后（含滑回顶部）直到页面重新加载都不再拉伸 */
+/** 状态栏留白 / 拉伸取样：拉伸只在页面加载完成后的初始状态、以及滑回顶部并稳定之后使用；滑动过程中不拉伸 */
 class StatusInsetPolicyTest {
     private fun collapsed(imm: Boolean = false, keep: Boolean = false, band: Boolean = true, page: Boolean = true, armed: Boolean) =
         StatusInsetPolicy.collapsed(imm, keep, band, page, armed)
@@ -54,10 +54,18 @@ class StatusInsetPolicyTest {
         assertTrue(StatusInsetPolicy.nextSpent(false, loading = false, hasPage = true, atTop = false))
     }
 
-    @Test fun spentStaysSpentWhenBackAtTop() {
-        // 滑回顶部（或页面重排把偏移抖回顶部）不能重新拉伸——这正是闪烁的来源
-        assertTrue(StatusInsetPolicy.nextSpent(true, loading = false, hasPage = true, atTop = true))
-        assertTrue(StatusInsetPolicy.nextSpent(true, loading = false, hasPage = true, atTop = false))
+    @Test fun backAtTopRearmsOnlyAfterItSettles() {
+        // 刚滑回顶部、还没稳定：保持已用掉（滑动 / 页面重排抖动中不恢复留白，否则反馈成闪烁）
+        assertTrue(StatusInsetPolicy.nextSpent(true, loading = false, hasPage = true, atTop = true, quietAtTop = false))
+        // 稳定停住后：重新武装，页面自带的顶栏回落到状态栏下面
+        assertFalse(StatusInsetPolicy.nextSpent(true, loading = false, hasPage = true, atTop = true, quietAtTop = true))
+        // 不在顶部：不管怎样都保持已用掉
+        assertTrue(StatusInsetPolicy.nextSpent(true, loading = false, hasPage = true, atTop = false, quietAtTop = true))
+    }
+
+    @Test fun breakerKeepsSpentWithinThisLoad() {
+        // 熔断：重新武装后很快又被用掉说明页面在顶部附近反复抖动，本次加载内不再恢复
+        assertTrue(StatusInsetPolicy.nextSpent(true, loading = false, hasPage = true, atTop = true, quietAtTop = true, locked = true))
     }
 
     @Test fun reloadOrNavigationRearms() {

@@ -79,17 +79,37 @@ internal fun BrowserUiState.BarAutoHideEffects(
         var settleUntil = 0L
         var wasHidden = barHidden
         var wasCompact = barCompact
+        // 状态栏拉伸的回顶稳定判定 + 熔断（见 StatusInsetPolicy.nextSpent）
+        var atTopSince = 0L
+        var lastRearmAt = 0L
+        var locked = false
+        var waitRearm = false
         while (true) {
             runCatching {
                 val hasPage = tab.url.isNotEmpty()
                 pageAtTop = StatusInsetPolicy.atTop(pageAtTop, tab.scrollOffsetY, hasPage)
                 // 状态栏「拉伸取样」一次性锁存：加载完成后第一次离开顶部用掉，此后只有页面重新加载才重新武装
-                val spent = StatusInsetPolicy.nextSpent(tab.statusStretchSpent, tab.loading, hasPage, pageAtTop)
-                if (spent != tab.statusStretchSpent) {
-                    if (spent) tab.statusKeepLatched = tab.pageHasTopBar
-                    tab.statusStretchSpent = spent
-                    settleUntil = android.os.SystemClock.uptimeMillis() + BAR_SETTLE_MS
+                val now = android.os.SystemClock.uptimeMillis()
+                if (!hasPage || tab.loading) {
+                    locked = false
+                    lastRearmAt = 0L
                 }
+                atTopSince = if (pageAtTop) (if (atTopSince == 0L) now else atTopSince) else 0L
+                val quiet = atTopSince != 0L && now - atTopSince >= StatusInsetPolicy.REARM_QUIET_MS && now >= settleUntil
+                val spent = StatusInsetPolicy.nextSpent(tab.statusStretchSpent, tab.loading, hasPage, pageAtTop, quiet, locked)
+                if (spent != tab.statusStretchSpent) {
+                    if (spent) {
+                        tab.statusKeepLatched = tab.pageHasTopBar
+                        // 重新武装后很快又被用掉：页面在顶部附近反复抖动，熔断，本次加载内不再恢复留白
+                        if (lastRearmAt != 0L && now - lastRearmAt < StatusInsetPolicy.BREAKER_WINDOW_MS) locked = true
+                    } else if (hasPage && !tab.loading) {
+                        lastRearmAt = now
+                    }
+                    tab.statusStretchSpent = spent
+                    settleUntil = now + BAR_SETTLE_MS
+                }
+                // 已用掉、页面回到了顶部但还没稳定够久：到点自己醒来再判一次（回顶后不一定还有滚动事件）
+                waitRearm = spent && pageAtTop && !locked && !quiet
                 if (wasHidden != barHidden || wasCompact != barCompact) {
                     wasHidden = barHidden
                     wasCompact = barCompact
@@ -230,7 +250,11 @@ internal fun BrowserUiState.BarAutoHideEffects(
             }
             // 纯事件驱动：只在引擎滚动事件（CONFLATED 合并，只取最新位置）或下面补发的信号到来时处理一次。
             // 底栏阈值按 dy 累计，与采样间隔无关，所以不再需要 80ms 定时采样，也不再有静止时的超时唤醒。
-            tab.scrollSignal.receive()
+            if (waitRearm) {
+                kotlinx.coroutines.withTimeoutOrNull(StatusInsetPolicy.REARM_QUIET_MS) { tab.scrollSignal.receive() }
+            } else {
+                tab.scrollSignal.receive()
+            }
         }
     }
     // 没有滚动事件、但偏移 / 状态可能已变的时刻补发一次信号：全屏切换、换页、加载状态变化（导航后偏移被重置）
