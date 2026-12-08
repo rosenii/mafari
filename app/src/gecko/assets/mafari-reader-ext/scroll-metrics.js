@@ -144,6 +144,81 @@
     return false;
   }
 
+  // 页面固定顶栏：判据与 PageTopBar.kt 一致，改一处要同时改另一处
+  var detectTop = (function () {
+function hasPaint(e, w) {
+  var r = e.getBoundingClientRect();
+  if (r.width < w * 0.6) return false;
+  var cs = getComputedStyle(e);
+  var bg = cs.backgroundColor || '';
+  var m = bg.match(/rgba?\(([^)]+)\)/);
+  if (m) {
+    var p = m[1].split(',');
+    if (p.length < 4 || parseFloat(p[3]) >= 0.3) return true;
+  } else if (bg && bg !== 'transparent') {
+    return true;
+  }
+  if (cs.backgroundImage && cs.backgroundImage !== 'none') return true;
+  if (cs.boxShadow && cs.boxShadow !== 'none') return true;
+  if (cs.backdropFilter && cs.backdropFilter !== 'none') return true;
+  return parseFloat(cs.borderBottomWidth) > 0 && cs.borderBottomStyle !== 'none';
+}
+var BAD = /cookie|consent|gdpr|snackbar|toast|modal|dialog|popup|smartbanner|app-?install|install-?app|open-?in-?app|advert|adsbygoogle/;
+function pinned(e) {
+  var cs = getComputedStyle(e);
+  return cs.position === 'fixed' || (cs.position === 'sticky' && cs.top !== 'auto');
+}
+// 栏的外形：贴顶、整宽、高度合理、可见、有底色
+function barShape(e, w, h, painted) {
+  var cs = getComputedStyle(e);
+  if (cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.05 || !painted) return false;
+  var r = e.getBoundingClientRect();
+  if (r.width < w * 0.9 || r.left > w * 0.05 || r.right < w * 0.95) return false;
+  if (r.height < 36 || r.height > Math.min(200, h * 0.3)) return false;
+  if (r.top < -3 || r.top > 3) return false;
+  var role = e.getAttribute('role');
+  if (role === 'dialog' || role === 'alertdialog' || e.getAttribute('aria-modal') === 'true') return false;
+  var tag = ((e.id || '') + ' ' + (typeof e.className === 'string' ? e.className : '')).toLowerCase();
+  if (BAD.test(tag)) return false;
+  return e.querySelectorAll('a[href],button,[role=tab],[role=link],[role=button],input,textarea').length >= 1;
+}
+function hasTopBar() {
+  try {
+    var w = window.innerWidth, h = window.innerHeight;
+    if (!w || !h) return false;
+    var y = 3;
+    var xs = [0.5, 0.15, 0.85];
+    for (var k = 0; k < xs.length; k++) {
+      var st = document.elementsFromPoint(w * xs[k], y);
+      for (var j = 0; j < st.length && j < 8; j++) {
+        // 定位属性和栏的外形常常不在同一个元素上（外层定位容器高度为 0 或盖住整页），所以整条祖先链分开判断
+        var e = st[j], painted = false, shaped = false, fixed = false;
+        while (e && e.nodeType === 1 && e !== document.body && e !== document.documentElement) {
+          if (!painted) painted = hasPaint(e, w);
+          if (!shaped) shaped = barShape(e, w, h, painted);
+          if (!fixed) fixed = pinned(e);
+          if (shaped && fixed) return true;
+          e = e.parentElement;
+        }
+      }
+    }
+  } catch (x) {}
+  return false;
+}
+  return hasTopBar;
+  })();
+  var lastTop = null;
+  var lastTopAt = 0;
+  function postTop() {
+    var now = Date.now();
+    if (lastTop !== null && now - lastTopAt < 500) return;
+    lastTopAt = now;
+    var b = detectTop();
+    if (b === lastTop) return;
+    lastTop = b;
+    try { port.postMessage({ t: 'top', b: b }); } catch (e) {}
+  }
+
   function postDock() {
     var now = Date.now();
     if (lastDock !== null && now - lastDockAt < 500) return;
@@ -184,6 +259,7 @@
   function post() {
     queued = false;
     if (!port) return;
+    postTop();
     postDock();
     var r = remaining();
     postViewport(r);
@@ -207,6 +283,7 @@
         everConnected = true;
         last = -2;
         lastDock = null;
+        lastTop = null;
         schedule();
       });
       port.onDisconnect.addListener(function () {
@@ -226,7 +303,7 @@
   window.addEventListener('scroll', schedule, { passive: true });
   window.addEventListener('resize', schedule, { passive: true });
   window.addEventListener('load', schedule);
-  window.addEventListener('pageshow', function () { last = -2; lastDock = null; schedule(); });
+  window.addEventListener('pageshow', function () { last = -2; lastDock = null; lastTop = null; schedule(); });
   // 懒加载 / 无限滚动会改变页面高度而不触发滚动：低频补报一次
   setInterval(schedule, 2000);
 })();

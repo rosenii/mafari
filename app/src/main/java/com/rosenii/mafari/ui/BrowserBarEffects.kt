@@ -101,6 +101,7 @@ internal fun BrowserUiState.BarAutoHideEffects(
                     locked = false
                     lastRearmAt = 0L
                     tab.statusKeepLatched = false
+                    tab.topBarChecked = false
                     tab.statusFrozenColor = null
                     tab.clearStatusSnapshot()
                 } else if (tab.pageHasTopBar) {

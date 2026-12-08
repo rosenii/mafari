@@ -116,6 +116,11 @@ internal object GeckoReader {
                             }
                         }
                         // scroll-metrics.js：页面是否带固定在底部的整宽栏（悬浮三段式据此决定是否让位）
+                        // scroll-metrics.js：页面是否带固定顶栏
+                        "top" -> {
+                            val b = o.optBoolean("b")
+                            main.post { tab.geckoTopBar(b) }
+                        }
                         "dock" -> {
                             val b = o.optBoolean("b")
                             main.post { tab.geckoBottomBar(b) }

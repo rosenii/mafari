@@ -272,6 +272,7 @@ internal fun BrowserTab.setupWebView() {
             pageHasTopBar = false
             topBarMisses = 0
             statusKeepLatched = false
+            topBarChecked = false
             statusFrozenColor = null
             clearStatusSnapshot()
             loading = true

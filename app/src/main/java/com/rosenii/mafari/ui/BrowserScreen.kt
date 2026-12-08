@@ -552,7 +552,7 @@ fun BrowserScreen(
     // 网页态状态栏背景（渐进模糊带）生效的条件：仅 WebView、非顶部停靠栏样式（停靠栏自己的底板已铺到状态栏下）
     val statusBandActive = webGlassAvailable && settings.blurEnabled && !barLayout.reservesTop
     // 固定顶栏保护：与模糊开关无关（关掉模糊时网页同样不该顶进状态栏）
-    val topBarGuard = tab.url.isNotEmpty() && !tab.isGecko && !barLayout.reservesTop
+    val topBarGuard = tab.url.isNotEmpty() && !barLayout.reservesTop
     // 页面自己带固定顶栏时，上滑沉浸不让网页铺到状态栏下，状态栏区域保持加载完成时的填充；没有时才收起留白、让网页铺到屏幕顶
     if (topBarGuard) {
         LaunchedEffect(tab.id, tab.url) {
@@ -568,7 +568,21 @@ fun BrowserScreen(
     // 拉伸用掉之后沿用用掉那一刻的判定，探测结果来回翻转不再改变状态栏形态
     // 页面带固定顶栏：整次加载内一直给状态栏留白、不让网页顶满状态栏。探测到一次就记住（statusKeepLatched），
     // 页面滑动时顶栏收起 / 回落造成的探测结果翻转不再影响，页面重新加载才重新判断
-    val keepStatusInset = topBarGuard && tab.statusKeepLatched
+    val keepStatusInset = topBarGuard && (tab.statusKeepLatched || !tab.topBarChecked)
+    // 加载完成后原生主动检测（不依赖页面脚本「变化才回报」）；单页应用的顶栏渲染晚，所以隔几次再看
+    if (topBarGuard) {
+        LaunchedEffect(tab.id, tab.url, tab.loading) {
+            if (tab.loading) return@LaunchedEffect
+            for ((i, wait) in longArrayOf(300L, 1200L, 2500L).withIndex()) {
+                delay(wait)
+                if (!tab.isGecko) tab.pollPageTopBar()
+                if (tab.pageHasTopBar) tab.statusKeepLatched = true
+                if (tab.statusKeepLatched || i >= 1) tab.topBarChecked = true
+                if (tab.statusKeepLatched) break
+            }
+            com.rosenii.mafari.util.Diag.log("top bar: ${tab.statusKeepLatched}")
+        }
+    }
     if (topBarGuard) {
         LaunchedEffect(tab.id, tab.pageHasTopBar) {
             if (tab.pageHasTopBar) tab.statusKeepLatched = true

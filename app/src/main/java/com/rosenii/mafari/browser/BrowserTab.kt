@@ -122,6 +122,8 @@ class BrowserTab(
     /** 页面自己带固定在顶部的整宽栏：网页态状态栏沉浸据此决定收起时是否让网页铺到状态栏下。仅 WebView 轮询检测，见 PageTopBar.kt */
     var pageHasTopBar by mutableStateOf(false)
     internal var topBarMisses = 0
+    /** 本页加载完成后的顶栏检测是否已有结论；没有结论前状态栏留白不收起（宁可晚铺满，不能压住网页顶栏） */
+    internal var topBarChecked by mutableStateOf(false)
     /**
      * 状态栏「留白 + 拉伸取样」是否已用掉：页面加载完成后第一次离开顶部时置 true，此后即使滑回顶部也不再拉伸、不再恢复留白，
      * 直到页面重新加载（刷新 / 跳转）才重新武装。避免留白与滚动位置互相反馈造成闪烁，见 StatusInsetPolicy.nextSpent。
@@ -711,6 +713,12 @@ class BrowserTab(
     val scrollRemainingY: Int
         get() = ops.scrollRemaining
 
+    /** Gecko：scroll-metrics.js 回报页面是否带固定顶栏 */
+    internal fun geckoTopBar(has: Boolean) {
+        pageHasTopBar = has
+        if (has) statusKeepLatched = true
+    }
+
     /** Gecko：内容脚本回报页面是否有固定在底部的整宽栏（主线程） */
     internal fun geckoBottomBar(has: Boolean) {
         if (closed || destroyed) return
@@ -870,6 +878,9 @@ class BrowserTab(
         // 主页（url 为空）或被主页盖住（parked）时，页面侧回调不得改写 url；引擎初始化产生的 about:blank 也忽略
         if (!parked && url.isNotEmpty() && !(isBlankPage(u) && !isBlankPage(url))) url = u
         pageHost = runCatching { Uri.parse(u).host }.getOrNull().orEmpty()
+        pageHasTopBar = false
+        statusKeepLatched = false
+        topBarChecked = false
         reader.reset()
         translate.onNavigation()
         loading = true
