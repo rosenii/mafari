@@ -5,6 +5,7 @@
 
 package com.rosenii.mafari
 
+import androidx.core.content.IntentCompat
 import com.rosenii.mafari.i18n.tr
 
 import com.rosenii.mafari.browser.PasswordCsv
@@ -32,8 +33,8 @@ class AutofillAuthActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val guid = intent.getStringExtra(EXTRA_GUID)
-        val passId = intent.getParcelableExtra(EXTRA_PASS_ID, AutofillId::class.java)
-        val userId = intent.getParcelableExtra(EXTRA_USER_ID, AutofillId::class.java)
+        val passId = IntentCompat.getParcelableExtra(intent, EXTRA_PASS_ID, AutofillId::class.java)
+        val userId = IntentCompat.getParcelableExtra(intent, EXTRA_USER_ID, AutofillId::class.java)
         if (guid == null || passId == null) {
             cancel()
             return

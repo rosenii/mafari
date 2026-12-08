@@ -5,6 +5,7 @@
 
 package com.rosenii.mafari.ui
 
+import com.rosenii.mafari.util.SharedStorage
 import top.yukonga.miuix.kmp.basic.DropdownItem
 
 import top.yukonga.miuix.kmp.basic.DropdownEntry
@@ -1769,20 +1770,14 @@ private fun exportBookmarks(context: android.content.Context, html: String) {
     runCatching {
         val name = "mafari-bookmarks-" +
             SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".html"
-        val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, name)
-            put(MediaStore.Downloads.MIME_TYPE, "text/html")
-            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/mafari")
-            put(MediaStore.Downloads.IS_PENDING, 1)
-        }
         val resolver = context.contentResolver
-        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        val uri = SharedStorage.create(context, Environment.DIRECTORY_DOWNLOADS + "/mafari", name, "text/html")
             ?: error(tr("无法创建文件"))
         resolver.openOutputStream(uri)?.use { it.write(html.toByteArray()) }
-        values.clear()
-        values.put(MediaStore.Downloads.IS_PENDING, 0)
-        resolver.update(uri, values, null, null)
-        Toast.makeText(context, tr("已导出到 Download/mafari/{0}", name), Toast.LENGTH_LONG).show()
+        SharedStorage.publish(resolver, uri)
+        // Android 8~9 实际落在应用专属目录，提示里不能写公共 Download
+        val shown = if (SharedStorage.usesMediaStore) "Download/mafari/$name" else "Android/data/${context.packageName}/files/Download/mafari/$name"
+        Toast.makeText(context, tr("已导出到 {0}", shown), Toast.LENGTH_LONG).show()
     }.onFailure {
         Toast.makeText(context, tr("导出失败：{0}", it.message), Toast.LENGTH_SHORT).show()
     }

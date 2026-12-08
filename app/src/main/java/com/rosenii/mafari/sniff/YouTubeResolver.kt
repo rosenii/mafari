@@ -5,6 +5,7 @@
 
 package com.rosenii.mafari.sniff
 
+import com.rosenii.mafari.util.readAtMost
 import com.rosenii.mafari.util.Diag
 import java.net.HttpURLConnection
 import java.net.URL
@@ -87,7 +88,7 @@ object YouTubeResolver {
             if (visitor.isNotBlank()) c.setRequestProperty("X-Goog-Visitor-Id", visitor)
             c.outputStream.use { it.write(YouTube.playerBody(videoId, client, visitor).toByteArray(Charsets.UTF_8)) }
             if (c.responseCode !in 200..299) error("${client.name} HTTP ${c.responseCode}")
-            val text = c.inputStream.use { it.readNBytes(4 * 1024 * 1024).toString(Charsets.UTF_8) }
+            val text = c.inputStream.use { it.readAtMost(4 * 1024 * 1024).toString(Charsets.UTF_8) }
             return YouTube.parse(text)
         } finally {
             c.disconnect()

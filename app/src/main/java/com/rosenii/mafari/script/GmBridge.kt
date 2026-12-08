@@ -5,6 +5,7 @@
 
 package com.rosenii.mafari.script
 
+import com.rosenii.mafari.util.SharedStorage
 import com.rosenii.mafari.GmNotifications
 import com.rosenii.mafari.data.GmStore
 import android.content.ClipData
@@ -322,14 +323,8 @@ class GmBridge(
     internal fun streamOpenImpl(name: String, mime: String): String = runCatching {
         val safe = name.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]"), "_").trim().trim('.').take(120)
             .ifBlank { "download_${System.currentTimeMillis()}" }
-        val values = android.content.ContentValues().apply {
-            put(android.provider.MediaStore.Downloads.DISPLAY_NAME, safe)
-            put(android.provider.MediaStore.Downloads.MIME_TYPE, mime.ifBlank { "application/octet-stream" })
-            put(android.provider.MediaStore.Downloads.RELATIVE_PATH, "Download/mafari")
-            put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
-        }
         val resolver = context.contentResolver
-        val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        val uri = SharedStorage.create(context, "Download/mafari", safe, mime.ifBlank { "application/octet-stream" })
             ?: error("insert failed")
         val out = resolver.openOutputStream(uri, "w") ?: run { resolver.delete(uri, null, null); error("open failed") }
         val id = java.util.UUID.randomUUID().toString()
@@ -356,11 +351,7 @@ class GmBridge(
     internal fun streamCloseImpl(id: String): String = runCatching {
         val s = streams.remove(id) ?: error("stream closed")
         s.out.flush(); s.out.close()
-        context.contentResolver.update(
-            s.uri,
-            android.content.ContentValues().apply { put(android.provider.MediaStore.Downloads.IS_PENDING, 0) },
-            null, null,
-        )
+        SharedStorage.publish(context.contentResolver, s.uri)
         ""
     }.getOrElse { it.message ?: "close failed" }
 

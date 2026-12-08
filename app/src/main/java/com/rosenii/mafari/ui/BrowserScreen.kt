@@ -5,6 +5,7 @@
 
 package com.rosenii.mafari.ui
 
+import com.rosenii.mafari.util.advancedMaterialSupported
 import com.rosenii.mafari.ext.ExtensionPermissionPrompt
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -297,9 +298,9 @@ fun BrowserScreen(
     // 所以网页态下底栏 / 弹窗也可以采样整页（含 WebView）使用高级材质。
     // Gecko 内核：SurfaceView 后端由系统合成器直接送显，采样不到，继续用假玻璃回退；
     // 选了 TextureView 后端（设置 → Gecko 调试 → 渲染方式）的标签，画面在 View 层级里，和 WebView 一样可以采样。
-    val webGlassAvailable = tab.url.isNotEmpty() && (!tab.isGecko || tab.geckoTextureGlass)
+    val webGlassAvailable = advancedMaterialSupported && tab.url.isNotEmpty() && (!tab.isGecko || tab.geckoTextureGlass)
     // 玻璃能否采样：主页（Compose 内容）或 WebView 网页态
-    val glassAvailable = homeBlurAvailable || webGlassAvailable
+    val glassAvailable = advancedMaterialSupported && (homeBlurAvailable || webGlassAvailable)
     // 底栏 / 弹窗统一用的 MIUIX 采样层：网页态必须取整页采集层（壁纸层此时没有绘制），主页沿用 homeBackdrop
     val glassBackdrop = if (webGlassAvailable) browserBackdrop else homeBackdrop
     // 新建标签页（首页）的滚动状态：每个标签独立，供顶部渐进模糊带跟随滚动淡入
@@ -709,14 +710,16 @@ fun BrowserScreen(
         WallpaperBlurCache.brightnessOverlay(settings.wallpaperBrightness)
     }
     // 首页文字明暗跟着壁纸走：深壁纸白字、浅壁纸深字（不再只看 App 深浅色模式）
+    // 只在开启模糊、缓存图还没生成好时补明暗层；不开模糊时壁纸原样显示
+    val wallpaperScrim = settings.wallpaperBlur && !wallpaperFromCache
     val wallpaperDark = rememberWallpaperIsDark(
         wallpaperBitmap,
         wallpaperOverlay,
-        if (wallpaperFromCache) null else WallpaperBlurCache.scrimColor(isAppDarkTheme()),
+        if (wallpaperScrim) WallpaperBlurCache.scrimColor(isAppDarkTheme()) else null,
     )
-    val globalWallpaper = remember(settings.wallpaperGlobal, wallpaperBitmap, wallpaperFromCache, wallpaperOverlay) {
+    val globalWallpaper = remember(settings.wallpaperGlobal, wallpaperBitmap, wallpaperScrim, wallpaperOverlay) {
         if (settings.wallpaperGlobal && wallpaperBitmap != null) {
-            GlobalWallpaper(wallpaperBitmap, scrim = !wallpaperFromCache, overlay = wallpaperOverlay)
+            GlobalWallpaper(wallpaperBitmap, scrim = wallpaperScrim, overlay = wallpaperOverlay)
         } else null
     }
     Box(modifier = Modifier.fillMaxSize()) {
@@ -781,6 +784,7 @@ fun BrowserScreen(
             tab = tab,
             wallpaperBitmap = wallpaperBitmap,
             wallpaperFromCache = wallpaperFromCache,
+            wallpaperScrim = wallpaperScrim,
             blurredWallpaper = blurredWallpaper,
             wallpaperLayout = wallpaperLayout,
             wallpaperOverlay = wallpaperOverlay,

@@ -5,6 +5,7 @@
 
 package com.rosenii.mafari
 
+import androidx.core.content.IntentCompat
 import android.app.Activity
 import android.content.ClipData
 import android.content.Intent
@@ -26,7 +27,7 @@ class VideoOpenActivity : Activity() {
         // 打开方式：地址在 data 里；分享菜单：地址在 EXTRA_STREAM（有的应用只放在 ClipData 里）
         val uri = if (src == null) null else when (src.action) {
             Intent.ACTION_VIEW -> src.data
-            Intent.ACTION_SEND -> src.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(src, Intent.EXTRA_STREAM, Uri::class.java)
                 ?: src.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
             else -> null
         }

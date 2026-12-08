@@ -5,6 +5,7 @@
 
 package com.rosenii.mafari.crypto
 
+import android.os.Build
 import com.rosenii.mafari.i18n.tr
 
 import com.rosenii.mafari.util.Diag
@@ -12,7 +13,6 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
-import android.security.keystore.StrongBoxUnavailableException
 import java.io.File
 import java.security.GeneralSecurityException
 import java.security.KeyStore
@@ -340,14 +340,14 @@ class AndroidKeyVault(context: Context) : KeyProvider {
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256)
-            .setIsStrongBoxBacked(strongBox)
+            .apply { if (strongBox && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) setIsStrongBoxBacked(true) }
             .build()
 
         val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KS_PROVIDER)
         return try {
             gen.init(spec(true))
             gen.generateKey()
-        } catch (e: StrongBoxUnavailableException) {
+        } catch (e: java.security.ProviderException) {
             gen.init(spec(false))
             gen.generateKey()
         }

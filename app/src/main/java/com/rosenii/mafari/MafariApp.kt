@@ -5,6 +5,7 @@
 
 package com.rosenii.mafari
 
+import android.os.Build
 import android.app.Application
 
 /**
@@ -18,6 +19,14 @@ class MafariApp : Application() {
     lateinit var container: AppContainer
         private set
 
+    /** [Application.getProcessName] 是 API 28；更低版本读 /proc。 */
+    private fun currentProcessName(): String =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Application.getProcessName()
+        } else {
+            runCatching { java.io.File("/proc/self/cmdline").readText().trimEnd('\u0000') }.getOrDefault(packageName)
+        }
+
     override fun onCreate() {
         super.onCreate()
         com.rosenii.mafari.i18n.I18n.init(this)
@@ -25,7 +34,7 @@ class MafariApp : Application() {
         // 书源脚本：下载文件的临时目录 + java.webView / startBrowserAwait 用的上下文
         com.rosenii.mafari.books.data.legado.LegadoEngine.cacheDir = java.io.File(cacheDir, "legado")
         com.rosenii.mafari.books.data.legado.LegadoWeb.appContext = this
-        if (Application.getProcessName() == packageName) {
+        if (currentProcessName() == packageName) {
             StartupCoordinator.onProcessCreate(this)
         }
     }

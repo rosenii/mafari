@@ -5,6 +5,7 @@
 
 package com.rosenii.mafari.ui
 
+import com.rosenii.mafari.util.advancedMaterialSupported
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -318,14 +319,17 @@ fun SettingsScreen(
                         summary = AppIconManager.CHOICES[settings.appIcon.coerceIn(0, AppIconManager.CHOICE_COUNT - 1)].label,
                         onClick = { showAppIcon = true },
                     )
-                    AppDropdownPreference(
-                        backdrop = if (glass) backdrop else null,
-                        title = tr("高级材质"),
-                        summary = tr("柔光玻璃 / 磨砂 / 液态玻璃 / 纯色"),
-                        items = listOf(tr("柔光玻璃"), tr("磨砂"), tr("液态玻璃"), tr("纯色")),
-                        selectedIndex = blurModes.indexOf(settings.blurMode).coerceAtLeast(0),
-                        onSelectedIndexChange = { settings.updateBlurMode(blurModes[it]) },
-                    )
+                    // 低于 Android 13 没有高级材质可选
+                    if (advancedMaterialSupported) {
+                        AppDropdownPreference(
+                            backdrop = if (glass) backdrop else null,
+                            title = tr("高级材质"),
+                            summary = tr("柔光玻璃 / 磨砂 / 液态玻璃 / 纯色"),
+                            items = listOf(tr("柔光玻璃"), tr("磨砂"), tr("液态玻璃"), tr("纯色")),
+                            selectedIndex = blurModes.indexOf(settings.blurMode).coerceAtLeast(0),
+                            onSelectedIndexChange = { settings.updateBlurMode(blurModes[it]) },
+                        )
+                    }
                     if (settings.blurMode == BLUR_MIUIX || settings.blurMode == BLUR_LIQUID) {
                         SettingsRow(
                             title = tr("自定义材质参数"),

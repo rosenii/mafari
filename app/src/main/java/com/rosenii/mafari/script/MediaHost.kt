@@ -5,6 +5,7 @@
 
 package com.rosenii.mafari.script
 
+import androidx.core.content.ContextCompat
 import com.rosenii.mafari.i18n.tr
 import com.rosenii.mafari.sniff.MediaFeatures
 
@@ -307,8 +308,12 @@ object MediaHost {
             .setAspectRatio(ratio(armW, armH))
             .setActions(actions)
             // Android 12+：播放中按 Home / 手势返回桌面，系统直接进画中画（比 onUserLeaveHint 更稳，没有切换闪烁）
-            .setAutoEnterEnabled(armed && MediaFeatures.autoPipActive && SystemClock.uptimeMillis() >= suppressUntil)
-            .setSeamlessResizeEnabled(false)
+            .apply {
+                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    setAutoEnterEnabled(armed && MediaFeatures.autoPipActive && SystemClock.uptimeMillis() >= suppressUntil)
+                    setSeamlessResizeEnabled(false)
+                }
+            }
             .build()
     }
 
@@ -342,7 +347,7 @@ object MediaHost {
                         emit(JSONObject().put("ev", "act").put("a", act))
                     }
                 }
-                a.registerReceiver(r, IntentFilter(ACTION_PIP), Context.RECEIVER_NOT_EXPORTED)
+                ContextCompat.registerReceiver(a, r, IntentFilter(ACTION_PIP), ContextCompat.RECEIVER_NOT_EXPORTED)
                 receiver = r
             }
         } else {

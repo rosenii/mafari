@@ -5,6 +5,7 @@
 
 package com.rosenii.mafari.data
 
+import com.rosenii.mafari.util.advancedMaterialSupported
 import com.rosenii.mafari.books.data.BookSort
 
 import com.rosenii.mafari.i18n.tr
@@ -172,7 +173,7 @@ class AppSettings(context: Context) {
         private set
 
     /** 模糊效果模式：0 = 柔光玻璃（miuix-glass + 折射），3 = 磨砂（miuix-glass 无折射），1 = liquid glass（Kyant0/AndroidLiquidGlass），2 = 关闭模糊。旧版布尔开关会迁移过来。 */
-    var blurMode by mutableStateOf(
+    private var storedBlurMode by mutableStateOf(
         if (prefs.contains(KEY_BLUR_MODE)) {
             prefs.getInt(KEY_BLUR_MODE, BLUR_MIUIX).coerceIn(BLUR_MIUIX, BLUR_FROST)
         } else if (prefs.contains(KEY_BLUR)) {
@@ -181,7 +182,9 @@ class AppSettings(context: Context) {
             BLUR_OFF // 默认纯色
         },
     )
-        private set
+
+    /** 实际生效的模式：低于 Android 13 固定为纯色；用户保存的选择不改写（备份恢复到新设备仍有效）。 */
+    val blurMode: Int get() = if (advancedMaterialSupported) storedBlurMode else BLUR_OFF
 
     /**
      * 模板下标迁移（版本号存在 glass_preset_ver）。现行顺序：0 miuix 默认、1 清透、2 水晶、3 晶边、4 雾霭、5 白亮。
@@ -916,8 +919,8 @@ class AppSettings(context: Context) {
     }
 
     fun updateBlurMode(mode: Int) {
-        blurMode = mode.coerceIn(BLUR_MIUIX, BLUR_FROST)
-        prefs.edit().putInt(KEY_BLUR_MODE, blurMode).apply()
+        storedBlurMode = mode.coerceIn(BLUR_MIUIX, BLUR_FROST)
+        prefs.edit().putInt(KEY_BLUR_MODE, storedBlurMode).apply()
     }
 
     /** 网页 window.open / target=_blank 打开的同站链接是否新开标签页（默认关：在当前标签打开） */

@@ -2,4 +2,6 @@
 <paths>
     <cache-path name="cache" path="." />
     <files-path name="files" path="." />
+    <!-- Android 8~9 的下载 / 图片（见 SharedStorage） -->
+    <external-files-path name="external" path="." />
 </paths>

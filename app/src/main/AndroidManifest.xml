@@ -551,6 +551,13 @@
                 android:resource="@xml/autofill_service_config" />
         </service>
 
+        <!-- Android 8~10 的锁屏凭据验证（见 BiometricGate） -->
+        <activity
+            android:name=".crypto.DeviceCredentialActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- 「填充前验证身份」的透明验证页，只由上面的服务通过 PendingIntent 启动 -->
         <activity
             android:name=".AutofillAuthActivity"

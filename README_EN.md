@@ -146,7 +146,7 @@ Supports the `GM_*` APIs and script menu commands, with import from a URL or fil
 
 ## Download and install
 
-Get the APK from [Releases](https://github.com/rosenii/mafari/releases). **Android 13 or later** is required.
+Get the APK from [Releases](https://github.com/rosenii/mafari/releases). **Android 8.0 (API 26) or later** is required; the advanced glass materials need Android 13 or later.
 
 | APK | Edition |
 | --- | --- |

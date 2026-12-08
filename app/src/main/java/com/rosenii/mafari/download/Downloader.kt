@@ -5,6 +5,7 @@
 
 package com.rosenii.mafari.download
 
+import com.rosenii.mafari.util.SharedStorage
 import com.rosenii.mafari.i18n.tr
 
 import com.rosenii.mafari.util.cancelCompat
@@ -962,12 +963,7 @@ object Downloader {
                     }
                 }
             }
-            app.contentResolver.update(
-                uri,
-                ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) },
-                null,
-                null,
-            )
+            SharedStorage.publish(app.contentResolver, uri)
         } catch (t: Throwable) {
             runCatching { app.contentResolver.delete(uri, null, null) }
             throw t
@@ -979,13 +975,7 @@ object Downloader {
     }
 
     private fun createEntry(context: Context, task: DownloadTask): Uri? = runCatching {
-        val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, task.name)
-            put(MediaStore.Downloads.MIME_TYPE, task.mime ?: "application/octet-stream")
-            put(MediaStore.Downloads.RELATIVE_PATH, "Download/mafari")
-            put(MediaStore.Downloads.IS_PENDING, 1)
-        }
-        context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        SharedStorage.create(context, "Download/mafari", task.name, task.mime ?: "application/octet-stream")
     }.getOrNull()
 
     /** 读取 MediaStore 实际落盘的显示名；同名文件已存在时系统会自动追加 (1) 等后缀 */
@@ -1015,23 +1005,12 @@ object Downloader {
         init(context)
         var uri: Uri? = null
         return runCatching {
-            val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                put(MediaStore.Downloads.MIME_TYPE, mime ?: "application/octet-stream")
-                put(MediaStore.Downloads.RELATIVE_PATH, "Download/mafari")
-                put(MediaStore.Downloads.IS_PENDING, 1)
-            }
-            val target = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            val target = SharedStorage.create(context, "Download/mafari", fileName, mime ?: "application/octet-stream")
                 ?: return@runCatching (false to null)
             uri = target
             val out = context.contentResolver.openOutputStream(target) ?: error("no output stream")
             out.use { o -> file.inputStream().use { it.copyTo(o, 64 * 1024) } }
-            context.contentResolver.update(
-                target,
-                ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) },
-                null,
-                null,
-            )
+            SharedStorage.publish(context.contentResolver, target)
             val size = file.length()
             val saved = DownloadTask(
                 name = actualName(context, target, fileName),
@@ -1057,21 +1036,10 @@ object Downloader {
     /** 直接把字节写入 Download/mafari（blob / data URL 共用） */
     fun saveBytes(context: Context, bytes: ByteArray, fileName: String, mime: String?): Boolean = runCatching {
         init(context)
-        val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-            put(MediaStore.Downloads.MIME_TYPE, mime ?: "application/octet-stream")
-            put(MediaStore.Downloads.RELATIVE_PATH, "Download/mafari")
-            put(MediaStore.Downloads.IS_PENDING, 1)
-        }
-        val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        val uri = SharedStorage.create(context, "Download/mafari", fileName, mime ?: "application/octet-stream")
             ?: return@runCatching false
         context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-        context.contentResolver.update(
-            uri,
-            ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) },
-            null,
-            null,
-        )
+        SharedStorage.publish(context.contentResolver, uri)
         val saved = DownloadTask(
             name = actualName(context, uri, fileName),
             url = "",

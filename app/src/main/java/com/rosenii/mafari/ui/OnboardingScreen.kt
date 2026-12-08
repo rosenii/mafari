@@ -5,6 +5,7 @@
 
 package com.rosenii.mafari.ui
 
+import com.rosenii.mafari.util.advancedMaterialSupported
 import com.rosenii.mafari.i18n.tr
 
 import com.rosenii.mafari.adblock.AdBlock
@@ -649,7 +650,7 @@ private fun MaterialStep(settings: AppSettings, bd: Backdrop?) {
         Triple(BLUR_FROST, tr("磨砂"), tr("半透明磨砂质感，柔和稳定，不做折射")),
         Triple(BLUR_LIQUID, tr("液态玻璃"), tr("带折射的液态质感，效果最华丽，更耗性能")),
         Triple(BLUR_OFF, tr("纯色"), tr("不做模糊与玻璃效果，最省电、最流畅")),
-    )
+    ).filter { advancedMaterialSupported || it.first == BLUR_OFF }
     GuideCard(bd) {
         options.forEachIndexed { index, (mode, title, summary) ->
             if (index > 0) RowDivider()

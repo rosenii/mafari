@@ -146,7 +146,7 @@ Mafari 是一款基于 **miuix** 设计风格的 Android 浏览器：界面简�
 
 ## 下载与安装
 
-前往 [Releases](https://github.com/rosenii/mafari/releases) 下载，要求 **Android 13 及以上**。
+前往 [Releases](https://github.com/rosenii/mafari/releases) 下载，要求 **Android 8.0（API 26）及以上**；高级材质（柔光玻璃 / 磨砂 / 液态玻璃）需 Android 13 及以上。
 
 | 安装包 | 对应版本 |
 | --- | --- |

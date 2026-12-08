@@ -5,6 +5,7 @@
 
 package com.rosenii.mafari
 
+import androidx.core.content.IntentCompat
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -69,7 +70,7 @@ class HtmlOpenActivity : Activity() {
 
     /** 分享来的文件地址：先取 EXTRA_STREAM，没有再看 ClipData 的第一项（有的应用只放在 ClipData 里）。 */
     private fun sharedStream(src: Intent): Uri? =
-        src.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        IntentCompat.getParcelableExtra(src, Intent.EXTRA_STREAM, Uri::class.java)
             ?: src.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
 
     private fun importFile(src: Uri, mime: String?) {

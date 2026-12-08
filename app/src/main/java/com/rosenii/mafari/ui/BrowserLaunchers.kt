@@ -5,6 +5,7 @@
 
 package com.rosenii.mafari.ui
 
+import com.rosenii.mafari.util.SharedStorage
 import com.rosenii.mafari.i18n.tr
 
 import com.rosenii.mafari.browser.BrowserState
@@ -97,15 +98,11 @@ internal fun BrowserUiState.rememberBrowserLaunchers(
         } else {
             out?.let { uri ->
                 runCatching {
-                    context.contentResolver.update(
-                        uri,
-                        android.content.ContentValues().apply {
-                            put(MediaStore.Images.Media.IS_PENDING, 0)
-                            put(MediaStore.Video.Media.IS_PENDING, 0)
-                        },
-                        null,
-                        null,
-                    )
+                    if (SharedStorage.usesMediaStore) {
+                        SharedStorage.publish(context.contentResolver, uri)
+                    } else {
+                        context.contentResolver.delete(uri, null, null)
+                    }
                 }
             }
             cb?.onReceiveValue(null)
@@ -200,25 +197,9 @@ internal fun BrowserUiState.rememberBrowserLaunchers(
         val resolver = context.contentResolver
         val uri = runCatching {
             if (video) {
-                val values = android.content.ContentValues().apply {
-                    put(MediaStore.Video.Media.DISPLAY_NAME, "rec_${System.currentTimeMillis()}.mp4")
-                    put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Mafari")
-                        put(MediaStore.Video.Media.IS_PENDING, 1)
-                    }
-                }
-                resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+                SharedStorage.create(context, "Movies/Mafari", "rec_${System.currentTimeMillis()}.mp4", "video/mp4")
             } else {
-                val values = android.content.ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME, "photo_${System.currentTimeMillis()}.jpg")
-                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Mafari")
-                        put(MediaStore.Images.Media.IS_PENDING, 1)
-                    }
-                }
-                resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                SharedStorage.create(context, "Pictures/Mafari", "photo_${System.currentTimeMillis()}.jpg", "image/jpeg")
             }
         }.getOrNull()
         if (uri == null) {

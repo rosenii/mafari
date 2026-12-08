@@ -5,6 +5,7 @@
 
 package com.rosenii.mafari.browser
 
+import com.rosenii.mafari.util.readAtMost
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -132,7 +133,7 @@ private fun probeOne(m: SniffedMedia, referer: String, ua: String, cookie: Strin
             if (referer.isNotBlank()) c.setRequestProperty("Referer", referer)
             if (cookie.isNotBlank()) c.setRequestProperty("Cookie", cookie)
             if (c.responseCode !in 200..299) return null
-            c.inputStream.use { it.readNBytes(256 * 1024).toString(Charsets.UTF_8) }
+            c.inputStream.use { it.readAtMost(256 * 1024).toString(Charsets.UTF_8) }
         } finally {
             c.disconnect()
         }

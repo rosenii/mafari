@@ -5,6 +5,7 @@
 
 package com.rosenii.mafari
 
+import android.os.Build
 import com.rosenii.mafari.i18n.tr
 
 import com.rosenii.mafari.browser.AfNode
@@ -342,7 +343,7 @@ class MafariAutofillService : AutofillService() {
         if (depth > MAX_DEPTH || nodes.size >= MAX_NODES) return
         val ownDomain = v.webDomain?.takeIf { it.isNotEmpty() }
         val domain = ownDomain ?: parentDomain
-        val scheme = if (ownDomain != null) v.webScheme?.takeIf { it.isNotEmpty() } else parentScheme
+        val scheme = if (ownDomain != null) (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) v.webScheme else null)?.takeIf { it.isNotEmpty() } else parentScheme
         val cls = v.className.orEmpty()
         val web = parentWeb || cls.endsWith("WebView") || cls.contains("GeckoView")
         val id = v.autofillId
@@ -399,7 +400,7 @@ class MafariAutofillService : AutofillService() {
         /** 原生 App 的显示名；查不到（包可见性限制 / 已卸载）退回包名。 */
         internal fun appLabel(ctx: Context, pkg: String): String = runCatching {
             val pm = ctx.packageManager
-            pm.getApplicationLabel(pm.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(0))).toString()
+            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
         }.getOrDefault(pkg)
 
         /** 下拉里一行：主标题用户名，副标题站点。 */

@@ -33,6 +33,7 @@ internal fun BrowserWallpaperLayer(
     tab: BrowserTab,
     wallpaperBitmap: ImageBitmap?,
     wallpaperFromCache: Boolean,
+    wallpaperScrim: Boolean,
     blurredWallpaper: ImageBitmap?,
     wallpaperLayout: WallpaperLayout,
     wallpaperOverlay: Color?,
@@ -68,8 +69,8 @@ internal fun BrowserWallpaperLayer(
                 wallpaperOverlay?.let { overlay ->
                     Box(modifier = Modifier.fillMaxSize().background(overlay))
                 }
-                // 压暗层：缓存图里已烘进，只有显示未模糊原图（模糊关闭 / 缓存未就绪）时才另盖
-                if (!wallpaperFromCache) {
+                // 明暗层：缓存图里已烘进；仅「模糊开启但缓存未就绪」时另盖。模糊关闭时按原图显示，不叠任何底色
+                if (wallpaperScrim) {
                     Box(modifier = Modifier.fillMaxSize().background(WallpaperBlurCache.scrimColor(isAppDarkTheme())))
                 }
             }

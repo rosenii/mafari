@@ -5,6 +5,7 @@
 
 package com.rosenii.mafari.crypto
 
+import android.os.Build
 import com.rosenii.mafari.i18n.tr
 
 import android.content.Context
@@ -19,7 +20,7 @@ import android.widget.Toast
  *
  * 这是界面层的把关（防止别人拿着已解锁的手机查看口令、恢复备份），并不把密钥绑定到生物识别——
  * 自动推送要在无人值守时用默认口令，所以口令本身仍由本机密钥库加密保存。
- * minSdk 33，直接用系统 android.hardware.biometrics，不引入额外依赖。
+ * Android 11+ 用系统 android.hardware.biometrics，更低版本见 DeviceCredentialActivity，不引入额外依赖。
  */
 object BiometricGate {
     private const val AUTHENTICATORS =
@@ -27,6 +28,11 @@ object BiometricGate {
 
     /** [onResult]：true = 验证通过（或设备没设锁屏、无从验证而放行）；false = 取消或失败。回调在主线程。 */
     fun authenticate(context: Context, title: String, subtitle: String, onResult: (Boolean) -> Unit) {
+        // Android 11 以下没有「生物识别或锁屏密码」的统一接口：用系统的锁屏凭据确认页
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            DeviceCredentialActivity.start(context, title, subtitle, onResult)
+            return
+        }
         val manager = context.getSystemService(BiometricManager::class.java)
         val can = manager?.canAuthenticate(AUTHENTICATORS) ?: BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE
         when (can) {

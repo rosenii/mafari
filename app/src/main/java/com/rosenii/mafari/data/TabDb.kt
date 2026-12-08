@@ -460,7 +460,9 @@ internal object TabThumbs {
 
     private fun encode(bmp: Bitmap): ByteArray {
         val out = java.io.ByteArrayOutputStream(24 * 1024)
-        bmp.compress(Bitmap.CompressFormat.WEBP_LOSSY, WEBP_QUALITY, out)
+        @Suppress("DEPRECATION")
+        val format = if (android.os.Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
+        bmp.compress(format, WEBP_QUALITY, out)
         return out.toByteArray()
     }
 }

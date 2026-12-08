@@ -5,6 +5,7 @@
 
 package com.rosenii.mafari.ui
 
+import com.rosenii.mafari.util.SharedStorage
 import com.rosenii.mafari.i18n.tr
 
 import com.rosenii.mafari.R
@@ -115,22 +116,16 @@ fun DonateSheet(show: Boolean, backdrop: Backdrop?, onDismiss: () -> Unit) {
     }
 }
 
-/** 把赞赏码存进系统相册（Pictures/Mafari）。minSdk 33：走 MediaStore，不需要存储权限。 */
+/** 把赞赏码存进系统相册（Pictures/Mafari）。写入方式见 SharedStorage，不需要存储权限。 */
 private fun saveDonateQr(context: Context): Boolean = runCatching {
     val resolver = context.contentResolver
-    val values = ContentValues().apply {
-        put(MediaStore.Images.Media.DISPLAY_NAME, "mafari_donate_qr.png")
-        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-        put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Mafari")
-        put(MediaStore.Images.Media.IS_PENDING, 1)
-    }
-    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+    val uri = SharedStorage.create(context, Environment.DIRECTORY_PICTURES + "/Mafari", "mafari_donate_qr.png", "image/png")
         ?: error("insert failed")
     try {
         resolver.openOutputStream(uri)!!.use { out ->
             context.resources.openRawResource(R.drawable.donate_qr).use { it.copyTo(out) }
         }
-        resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+        SharedStorage.publish(resolver, uri)
     } catch (t: Throwable) {
         runCatching { resolver.delete(uri, null, null) }
         throw t

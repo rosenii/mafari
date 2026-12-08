@@ -7,6 +7,7 @@
 
 package com.rosenii.mafari.player
 
+import androidx.core.app.ServiceCompat
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -67,7 +68,7 @@ class PlayerService : Service() {
                 return START_NOT_STICKY
             }
         }
-        startForeground(NOTIF_ID, buildNotification(p), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        ServiceCompat.startForeground(this, NOTIF_ID, buildNotification(p), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         publish()
         return START_NOT_STICKY
     }

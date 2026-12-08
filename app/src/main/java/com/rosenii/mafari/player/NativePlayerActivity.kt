@@ -7,6 +7,7 @@
 
 package com.rosenii.mafari.player
 
+import com.rosenii.mafari.util.SharedStorage
 import android.Manifest
 import android.app.PendingIntent
 import android.app.PictureInPictureParams
@@ -241,7 +242,11 @@ class NativePlayerActivity : ComponentActivity() {
 
     /** 卡片窗口最多能下移多少：屏幕高度减去窗口自己的高度 */
     private fun cardMaxY(): Int =
-        (windowManager.currentWindowMetrics.bounds.height() - window.decorView.height).coerceAtLeast(0)
+        (screenHeight() - window.decorView.height).coerceAtLeast(0)
+
+    private fun screenHeight(): Int =
+        if (android.os.Build.VERSION.SDK_INT >= 30) windowManager.currentWindowMetrics.bounds.height()
+        else resources.displayMetrics.heightPixels
 
     /** 拖动时把卡片窗口移到距顶部 [y] 像素（限制在屏幕内）；只在卡片态生效 */
     private fun moveCard(y: Int) {
@@ -555,18 +560,10 @@ class NativePlayerActivity : ComponentActivity() {
             Thread {
                 val ok = runCatching {
                     val name = "Mafari_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date()) + ".jpg"
-                    val values = ContentValues().apply {
-                        put(MediaStore.Images.Media.DISPLAY_NAME, name)
-                        put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                        put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Mafari")
-                        put(MediaStore.Images.Media.IS_PENDING, 1)
-                    }
-                    val uri = ctx.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("insert failed")
+                    val uri = SharedStorage.create(ctx, Environment.DIRECTORY_PICTURES + "/Mafari", name, "image/jpeg") ?: error("insert failed")
                     try {
                         ctx.contentResolver.openOutputStream(uri)!!.use { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it) }
-                        values.clear()
-                        values.put(MediaStore.Images.Media.IS_PENDING, 0)
-                        ctx.contentResolver.update(uri, values, null, null)
+                        SharedStorage.publish(ctx.contentResolver, uri)
                     } catch (e: Exception) {
                         ctx.contentResolver.delete(uri, null, null)
                         throw e
@@ -765,8 +762,12 @@ class NativePlayerActivity : ComponentActivity() {
                 ),
             )
             // 播放中按 Home / 手势返回桌面，系统直接进画中画（比 onUserLeaveHint 更稳，没有切换闪烁）
-            .setAutoEnterEnabled(playing && pipSupported() && SystemClock.uptimeMillis() >= pipSuppressUntil)
-            .setSeamlessResizeEnabled(false)
+            .apply {
+                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    setAutoEnterEnabled(playing && pipSupported() && SystemClock.uptimeMillis() >= pipSuppressUntil)
+                    setSeamlessResizeEnabled(false)
+                }
+            }
             .build()
     }
 
