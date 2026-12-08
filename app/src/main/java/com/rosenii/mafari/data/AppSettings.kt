@@ -1240,15 +1240,6 @@ class AppSettings(context: Context) {
         prefs.edit().putFloat(com.rosenii.mafari.player.PlayerPrefs.KEY_SPEED, playerDefaultSpeed).apply()
     }
 
-    /** 长按画面时的临时倍速（松手恢复） */
-    var playerLongPressSpeed by mutableStateOf(com.rosenii.mafari.player.PlayerPrefs.snap(prefs.getFloat(com.rosenii.mafari.player.PlayerPrefs.KEY_LONG_PRESS, 2f), com.rosenii.mafari.player.PlayerPrefs.LONG_PRESS_SPEEDS, 2f))
-        private set
-
-    fun updatePlayerLongPressSpeed(v: Float) {
-        playerLongPressSpeed = com.rosenii.mafari.player.PlayerPrefs.snap(v, com.rosenii.mafari.player.PlayerPrefs.LONG_PRESS_SPEEDS, 2f)
-        prefs.edit().putFloat(com.rosenii.mafari.player.PlayerPrefs.KEY_LONG_PRESS, playerLongPressSpeed).apply()
-    }
-
     /** 快捷菜单：悬浮播放器卡片下方的一排按钮（投屏 / 外部播放 / 下载 / 截屏 / 倍速 / 清晰度 / 视频源）总开关 */
     var playerQuickMenu by mutableStateOf(prefs.getBoolean(com.rosenii.mafari.player.PlayerPrefs.KEY_QUICK_MENU, true))
         private set

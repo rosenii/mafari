@@ -118,10 +118,14 @@ internal fun BrowserNav.SubPage(route: AppRoute) {
                 blurEnabled = settings.blurEnabled,
             )
         }
+        AppRoute.PlayerGesturePage -> {
+            PlayerGestureScreen(settings = settings, onBack = { popPage() }, blurEnabled = settings.blurEnabled)
+        }
         AppRoute.MediaSniffPage -> {
             MediaSniffScreen(
                 settings = settings,
                 onBack = { popPage() },
+                onOpenGestures = { pushPage(AppRoute.PlayerGesturePage) },
                 // 总开关：一键启停 M3U8 媒体下载器脚本；其余（嗅探、自动画中画、自动悬浮播放、宿主能力）由 MediaFeatures 即时生效
                 onMasterChange = { on -> extensions.setMediaScriptsEnabled(on) },
                 blurEnabled = settings.blurEnabled,

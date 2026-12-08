@@ -30,9 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rosenii.mafari.data.AppSettings
 import com.rosenii.mafari.i18n.tr
-import com.rosenii.mafari.player.PlayerPrefs
 import com.rosenii.mafari.player.PlayerTuning
-import com.rosenii.mafari.player.speedLabel
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -40,6 +38,7 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
@@ -47,7 +46,7 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
  * 设置 → 高级 → 媒体嗅探与播放（两个内核共用）：
  *  - 总开关：一键停用嗅探、原生悬浮播放、自动画中画、脚本宿主能力和 M3U8 媒体下载器脚本；
  *  - 嗅探媒体播放 / 退出自动画中画 / 自动悬浮播放（嗅探到视频直接用原生悬浮播放器打开）；
- *  - 播放器：渲染方式（TextureView / SurfaceView）、默认倍速、长按倍速、后台播放；
+ *  - 播放器：渲染方式（TextureView / SurfaceView）、播放器手势（含倍速，见 [PlayerGestureScreen]）、后台播放；
  *  - 快捷菜单：悬浮播放器下方那排按钮（投屏 / 外部播放 / 下载 / 截屏 / 倍速 / 清晰度 / 视频源）的总开关和各按钮开关；
  *  - 下载：HLS 转 MP4（原来在下载页里）；
  *  - Media3 高级选项：HDR / 清晰度上限、解码、缓冲与内存、其他、稳定性与实验（见 [PlayerTuning]，下次打开播放器生效）。
@@ -59,6 +58,7 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 fun MediaSniffScreen(
     settings: AppSettings,
     onBack: () -> Unit,
+    onOpenGestures: () -> Unit,
     onMasterChange: (Boolean) -> Unit = {},
     blurEnabled: Boolean = true,
 ) {
@@ -182,21 +182,10 @@ fun MediaSniffScreen(
                             selectedIndex = settings.playerRenderMode,
                             onSelectedIndexChange = { settings.updatePlayerRenderMode(it) },
                         )
-                        AppDropdownPreference(
-                            backdrop = if (glass) backdrop else null,
-                            title = tr("默认倍速"),
-                            summary = tr("每次打开播放器按这个速度起播，播放页里仍可临时修改"),
-                            items = PlayerPrefs.SPEEDS.map { speedLabel(it) },
-                            selectedIndex = PlayerPrefs.SPEEDS.indexOf(settings.playerDefaultSpeed).coerceAtLeast(0),
-                            onSelectedIndexChange = { settings.updatePlayerDefaultSpeed(PlayerPrefs.SPEEDS[it]) },
-                        )
-                        AppDropdownPreference(
-                            backdrop = if (glass) backdrop else null,
-                            title = tr("长按倍速"),
-                            summary = tr("长按播放画面时临时加速，松手恢复"),
-                            items = PlayerPrefs.LONG_PRESS_SPEEDS.map { speedLabel(it) },
-                            selectedIndex = PlayerPrefs.LONG_PRESS_SPEEDS.indexOf(settings.playerLongPressSpeed).coerceAtLeast(0),
-                            onSelectedIndexChange = { settings.updatePlayerLongPressSpeed(PlayerPrefs.LONG_PRESS_SPEEDS[it]) },
+                        ArrowPreference(
+                            title = tr("播放器手势"),
+                            summary = tr("倍速、滑动、点按、长按与缩放操作"),
+                            onClick = onOpenGestures,
                         )
                         AppSwitchPreference(
                             title = tr("后台播放"),

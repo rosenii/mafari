@@ -7,6 +7,15 @@
 
 package com.rosenii.mafari.player
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.DisposableEffect
+import android.media.AudioManager
+import android.content.ContextWrapper
+import android.content.Context
+import android.app.Activity
 import android.view.SurfaceView
 import android.view.TextureView
 import androidx.compose.animation.core.LinearEasing
@@ -20,6 +29,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -110,9 +124,9 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
  * 布局对应脚本里的 DOM：
  *   scrim 暗角 · 中部 后退10 / 播放 / 快进10 · 底部 时间 + 胶囊进度条 + 时间
  *   左下 静音 · 右下 倍速 / 画中画 / 全屏 · 左上 ✕（全屏时 ‹）· 右上 ⋯ 菜单（下载 / 复制 / 清晰度）
- * 手势：单击显隐，双击左 40% / 右 40% 快退 / 快进 10 秒，双击中间播放 / 暂停，长按倍速（默认 2x，设置里可改；松手恢复）。
- *   全屏时左右滑动快进 / 快退：整屏宽度 ≈ [SWIPE_SPAN_MS]（视频不足这么长就按整段），滑动中屏幕中央显示目标时间，松手跳转；
- *   直播 / 时长未知 / 长按倍速中 / 弹层开着时不响应；开了「拖动进度时实时预览」就和拖进度条一样边滑边预览。
+ * 手势：单击 / 双击（中间与两侧分别设动作）、长按左右倍速（松手恢复），见 [GestureSettings]。
+ *   全屏时：左右滑动快进 / 快退，左 / 右半屏上下滑动调亮度 / 音量，双指缩放 / 移动 / 点按复位；
+ *   直播 / 时长未知时不能滑动快进，长按倍速中 / 弹层开着时不响应滑动；开了「拖动进度时实时预览」就和拖进度条一样边滑边预览。
  *
  * 材质：按钮 / 弹层统一用 miuix-glass（GlassIconButton / glassPanel），采样源是视频层的 LayerBackdrop。
  * 视频必须用 TextureView（画进 View 层级，和 WebView 开硬件层同理）才能被采样；SurfaceView 是独立图层，采不到。
@@ -141,8 +155,13 @@ private const val POP_VOLUME = 3
 private const val HIDE_DELAY_MS = 3800L
 private const val SKIP_MS = 10_000L
 
-/** 全屏左右滑动：滑过整屏宽度对应的时间跨度（视频比它短就按整段时长） */
-private const val SWIPE_SPAN_MS = 180_000L
+/** 亮度 / 音量只响应屏幕纵向中段起手的滑动，避开顶部 / 底部栏和系统手势 */
+private const val LEVEL_ZONE_TOP = 0.25f
+private const val LEVEL_ZONE_BOTTOM = 0.75f
+private const val MIN_BRIGHTNESS = 0.01f
+private const val MAX_ZOOM = 4f
+
+private enum class DragMode { Undecided, Seek, Brightness, Volume, Ignored }
 
 private class Toast(val text: String)
 
@@ -185,7 +204,56 @@ internal fun PlayerSurface(
     var textureMode by remember { mutableStateOf(PlayerPrefs.renderMode(appCtx) == PlayerPrefs.RENDER_TEXTURE) }
     // 画面比例（填充方式）：设置里没有单独入口，⋯ 菜单里改，改了即存，下次打开沿用
     var aspect by remember { mutableIntStateOf(PlayerPrefs.aspectMode(appCtx)) }
-    val longPressSpeed = remember { PlayerPrefs.longPressSpeed(appCtx) } // 长按倍速（设置里可改，默认 2x）
+    val gs = remember { GestureSettings.read(appCtx) } // 播放器手势设置，打开播放器时读取
+    val haptic = LocalHapticFeedback.current
+    var speedToggleRestore by remember { mutableStateOf<Float?>(null) } // 双击倍速之前的速度
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var pan by remember { mutableStateOf(Offset.Zero) }
+    var lastSliderSecond by remember { mutableStateOf(-1L) }
+    // 亮度 / 音量
+    val context = LocalContext.current
+    val activity = remember(context) {
+        generateSequence(context) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()
+    }
+    val audio = remember { appCtx.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    val maxVolume = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
+    // 亮度只在播放器里覆盖，离开时还原
+    DisposableEffect(activity) {
+        val original = activity?.window?.attributes?.screenBrightness ?: -1f
+        onDispose { activity?.window?.let { w -> w.attributes = w.attributes.also { it.screenBrightness = original } } }
+    }
+    // 退出全屏后画面缩放复位
+    LaunchedEffect(fullscreen) {
+        if (!fullscreen) {
+            zoom = 1f
+            pan = Offset.Zero
+        }
+    }
+
+    fun runGesture(action: GestureAction, left: Boolean) {
+        when (action) {
+            GestureAction.None -> Unit
+            GestureAction.ToggleControls -> controls = !controls
+            GestureAction.PlayPause -> player.toggle()
+            GestureAction.SeekStep -> {
+                player.seekBy(if (left) -SKIP_MS else SKIP_MS)
+                toast = Toast(if (left) tr("-10 秒") else tr("+10 秒"))
+            }
+            GestureAction.Speed -> {
+                val target = if (left) gs.leftSpeed else gs.rightSpeed
+                val restore = speedToggleRestore
+                if (restore != null && player.speed == target) {
+                    player.changeSpeed(restore)
+                    speedToggleRestore = null
+                } else {
+                    if (restore == null) speedToggleRestore = player.speed
+                    player.changeSpeed(target)
+                }
+                toast = Toast(speedLabel(player.speed))
+            }
+        }
+        poke++
+    }
 
     // 进度刷新：暂停时也要刷（拖动后的位置要立刻反映）
     LaunchedEffect(player) {
@@ -246,7 +314,12 @@ internal fun PlayerSurface(
                 AndroidView(
                     factory = { ctx -> (if (textureMode) TextureView(ctx) else SurfaceView(ctx)).also { player.attach(it) } },
                     onRelease = { player.detach(it) },
-                    modifier = videoModifier,
+                    modifier = videoModifier.graphicsLayer {
+                        scaleX = zoom
+                        scaleY = zoom
+                        translationX = pan.x
+                        translationY = pan.y
+                    },
                 )
             }
         }
@@ -266,75 +339,154 @@ internal fun PlayerSurface(
                                 toast = null
                             }
                         },
-                        onLongPress = {
+                        onLongPress = { o ->
                             if (player.isPlaying && holdPrev == null) {
+                                val target = if (o.x < size.width / 2f) gs.leftSpeed else gs.rightSpeed
                                 holdPrev = player.speed
-                                player.changeSpeed(longPressSpeed)
-                                toast = Toast(tr("{0} 倍速播放中", speedLabel(longPressSpeed)))
+                                player.changeSpeed(target)
+                                if (gs.hapticLongPress) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                toast = Toast(tr("{0} 倍速播放中", speedLabel(target)))
                             }
                         },
-                        onTap = {
+                        onTap = { o ->
                             if (popup != POP_NONE) {
                                 popup = POP_NONE
                             } else {
-                                controls = !controls
-                                poke++
+                                val rel = o.x / size.width.coerceAtLeast(1)
+                                runGesture(if (rel in (1f / 3f)..(2f / 3f)) gs.tapCenter else gs.tapSides, rel < 0.5f)
                             }
                         },
                         onDoubleTap = { o ->
                             val rel = o.x / size.width.coerceAtLeast(1)
                             popup = POP_NONE
-                            when {
-                                rel < 0.4f -> { player.seekBy(-SKIP_MS); toast = Toast(tr("-10 秒")) }
-                                rel > 0.6f -> { player.seekBy(SKIP_MS); toast = Toast(tr("+10 秒")) }
-                                else -> player.toggle()
-                            }
-                            poke++
+                            runGesture(if (rel in (1f / 3f)..(2f / 3f)) gs.doubleTapCenter else gs.doubleTapSides, rel < 0.5f)
                         },
                     )
                 }
-                // 全屏左右滑动快进 / 快退：和上面的点按 / 长按各管各的——滑动一开始（过了 touch slop）点按就自动取消。
+                // 全屏单指滑动：横向快进 / 快退，纵向左亮度右音量。滑动过了 touch slop 点按就自动取消；
                 // 进度条、音量滑条在控件层里自己处理拖动，不会落到这里
                 .pointerInput(player, fullscreen) {
                     if (!fullscreen) return@pointerInput
+                    var mode = DragMode.Ignored
+                    var start = Offset.Zero
+                    var total = Offset.Zero
                     var from = 0L
-                    var acc = 0f
-                    var active = false
-                    detectHorizontalDragGestures(
-                        onDragStart = {
-                            acc = 0f
-                            from = player.positionMs
-                            // 长按倍速中、弹层开着、直播 / 时长未知时不接管这次滑动
-                            active = holdPrev == null && popup == POP_NONE && !player.isLive && player.durationMs > 0
-                        },
-                        onHorizontalDrag = { change, dx ->
-                            if (!active) return@detectHorizontalDragGestures
-                            change.consume()
-                            acc += dx
-                            val dur = player.durationMs
-                            val span = minOf(dur, SWIPE_SPAN_MS)
-                            val target = (from + (acc / size.width.coerceAtLeast(1) * span).toLong()).coerceIn(0L, dur)
-                            swipe = SwipeSeek(target, target - from)
-                            player.scrubTo(target) // 没开「拖动进度时实时预览」时什么也不做
-                        },
-                        onDragEnd = {
-                            val s = swipe
-                            swipe = null
-                            active = false
+                    var level = 0f
+                    var tick = -1L
+                    fun finish(cancelled: Boolean) {
+                        val s = swipe
+                        swipe = null
+                        if (mode == DragMode.Seek) {
                             player.endScrub()
+                            // 被打断（系统手势抢走 / 第二根手指落下）：回到滑动前的位置
                             if (s != null) {
-                                player.seekTo(s.target)
+                                player.seekTo(if (cancelled) from else s.target)
                                 poke++
                             }
+                        }
+                        mode = DragMode.Ignored
+                    }
+                    detectDragGestures(
+                        onDragStart = { o ->
+                            start = o
+                            total = Offset.Zero
+                            tick = -1L
+                            mode = if (holdPrev != null || popup != POP_NONE) DragMode.Ignored else DragMode.Undecided
                         },
-                        onDragCancel = {
-                            val s = swipe
-                            swipe = null
-                            active = false
-                            player.endScrub()
-                            if (s != null) player.seekTo(from) // 被打断（如系统手势抢走）：回到滑动前的位置
+                        onDrag = { change, amount ->
+                            if (mode == DragMode.Ignored) return@detectDragGestures
+                            change.consume()
+                            total += amount
+                            if (mode == DragMode.Undecided) {
+                                val inZone = start.y / size.height in LEVEL_ZONE_TOP..LEVEL_ZONE_BOTTOM
+                                val left = start.x < size.width / 2f
+                                mode = when {
+                                    kotlin.math.abs(total.x) > kotlin.math.abs(total.y) ->
+                                        if (gs.horizontalSeek && !player.isLive && player.durationMs > 0) DragMode.Seek else DragMode.Ignored
+                                    !inZone -> DragMode.Ignored
+                                    left && gs.leftBrightness -> DragMode.Brightness
+                                    !left && gs.rightVolume -> DragMode.Volume
+                                    else -> DragMode.Ignored
+                                }
+                                when (mode) {
+                                    DragMode.Seek -> from = player.positionMs
+                                    DragMode.Brightness -> {
+                                        val set = activity?.window?.attributes?.screenBrightness ?: -1f
+                                        level = if (set >= 0f) set else android.provider.Settings.System.getInt(
+                                            appCtx.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS, 128,
+                                        ) / 255f
+                                        level = level.coerceIn(MIN_BRIGHTNESS, 1f)
+                                    }
+                                    DragMode.Volume -> level = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume
+                                    else -> Unit
+                                }
+                            }
+                            val delta = -total.y / (size.height * gs.levelSpan)
+                            when (mode) {
+                                DragMode.Seek -> {
+                                    val dur = player.durationMs
+                                    val span = minOf(dur, gs.seekSpanMs)
+                                    val target = (from + (total.x / size.width.coerceAtLeast(1) * span).toLong()).coerceIn(0L, dur)
+                                    swipe = SwipeSeek(target, target - from)
+                                    player.scrubTo(target) // 没开「拖动进度时实时预览」时什么也不做
+                                    if (gs.hapticSwipeSeek && target / 1000 != tick) {
+                                        tick = target / 1000
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                }
+                                DragMode.Brightness -> {
+                                    val v = (level + delta).coerceIn(MIN_BRIGHTNESS, 1f)
+                                    activity?.window?.let { w -> w.attributes = w.attributes.also { it.screenBrightness = v } }
+                                    toast = Toast(tr("亮度 {0}%", (v * 100).toInt()))
+                                }
+                                DragMode.Volume -> {
+                                    val v = (level + delta).coerceIn(0f, 1f)
+                                    audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(v * maxVolume), 0)
+                                    // 系统音量之外还有播放器自己的静音 / 音量：上滑时要能出声
+                                    if (v > 0f && (player.muted || player.volume < 1f)) player.changeVolume(1f)
+                                    toast = Toast(tr("音量 {0}%", (v * 100).toInt()))
+                                }
+                                else -> Unit
+                            }
                         },
+                        onDragEnd = { finish(false) },
+                        onDragCancel = { finish(true) },
                     )
+                }
+                // 双指（仅全屏）：缩放、移动、快速点按复位；单指事件不处理
+                .pointerInput(fullscreen) {
+                    if (!fullscreen) return@pointerInput
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var maxPointers = 1
+                        var moved = 0f
+                        var zoomDrift = 0f
+                        var last = down.uptimeMillis
+                        do {
+                            val event = awaitPointerEvent()
+                            val pressed = event.changes.count { it.pressed }
+                            last = event.changes.first().uptimeMillis
+                            maxPointers = maxOf(maxPointers, pressed)
+                            if (pressed >= 2) {
+                                val z = event.calculateZoom()
+                                val p = event.calculatePan()
+                                moved += p.getDistance()
+                                zoomDrift += kotlin.math.abs(z - 1f)
+                                if (gs.pinchZoom) zoom = (zoom * z).coerceIn(1f, MAX_ZOOM)
+                                if (gs.twoFingerPan) pan += p
+                                val limitX = size.width * maxOf(zoom - 1f, 0.5f) / 2f
+                                val limitY = size.height * maxOf(zoom - 1f, 0.5f) / 2f
+                                pan = Offset(pan.x.coerceIn(-limitX, limitX), pan.y.coerceIn(-limitY, limitY))
+                                event.changes.forEach { it.consume() }
+                            }
+                        } while (event.changes.any { it.pressed })
+                        if (gs.twoFingerTapReset && maxPointers == 2 && last - down.uptimeMillis < 400L &&
+                            moved < viewConfiguration.touchSlop * 2 && zoomDrift < 0.1f
+                        ) {
+                            zoom = 1f
+                            pan = Offset.Zero
+                        }
+                    }
                 },
         )
 
@@ -394,6 +546,13 @@ internal fun PlayerSurface(
                             onScrub = { f ->
                                 scrub = f
                                 poke++
+                                if (f != null && gs.hapticSliderDrag) {
+                                    val second = (f * player.durationMs).toLong() / 1000
+                                    if (second != lastSliderSecond) {
+                                        lastSliderSecond = second
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                }
                                 if (f == null) player.endScrub() else player.scrubTo((f * player.durationMs).toLong())
                             },
                             onSeek = { player.seekTo(it) },

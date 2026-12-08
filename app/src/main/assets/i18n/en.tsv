@@ -2626,3 +2626,38 @@ Mafari 原生脚本的增删改查	Create, read, update and delete Mafari native
 如发现涉嫌侵权的内容，请停止使用，并通过版权投诉渠道反馈。	If you find content that may infringe copyright, stop using it and report it through the copyright complaint channel.
 浏览器运营方有权根据法律法规及有效版权投诉，对涉嫌侵权的相关功能或内容采取必要的限制措施。	The browser operator may, in accordance with laws and regulations and valid copyright complaints, take necessary restrictive measures against features or content suspected of infringement.
 用户应对其使用本功能获取、播放、保存或传播内容的行为依法承担相应责任，由此产生的法律后果与本软件及其运营方无关。	Users are legally responsible for obtaining, playing, saving or disseminating content with this feature; the resulting legal consequences are unrelated to this app and its operator.
+播放器手势	Player gestures
+倍速、滑动、点按、长按与缩放操作	Speed, swipe, tap, long-press and zoom
+低	Low
+中	Medium
+高	High
+显示 / 隐藏控制栏	Show / hide controls
+播放 / 暂停	Play / pause
+快退快进	Rewind / forward
+倍速播放	Change speed
+左侧长按 / 双击倍速	Left long-press / double-tap speed
+右侧长按 / 双击倍速	Right long-press / double-tap speed
+长按松手恢复；双击需在下方设为「倍速播放」	Long-press restores on release; for double tap choose “Change speed” below
+画面调节手势（全屏）	Picture gestures (fullscreen)
+双指缩放画面	Pinch to zoom
+双指移动画面	Two-finger move
+双指单击重置画面	Two-finger tap to reset
+进度调节手势（全屏）	Seek gestures (fullscreen)
+水平滑动调节进度	Swipe horizontally to seek
+水平滑动灵敏度	Horizontal sensitivity
+垂直滑动手势（全屏）	Vertical swipes (fullscreen)
+左边垂直滑动调节亮度	Left side: brightness
+右边垂直滑动调节音量	Right side: volume
+垂直滑动灵敏度	Vertical sensitivity
+单击手势	Single tap
+单击屏幕中间	Tap center
+单击屏幕两边	Tap sides
+双击手势	Double tap
+双击屏幕中间	Double-tap center
+双击屏幕两边	Double-tap sides
+震动反馈	Haptics
+长按屏幕	Long press
+滑动调节进度	Swipe seek
+拖动进度条	Dragging the progress bar
+亮度 {0}%	Brightness {0}%
+音量 {0}%	Volume {0}%

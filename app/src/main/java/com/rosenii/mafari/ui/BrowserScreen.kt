@@ -1115,6 +1115,7 @@ fun BrowserScreen(
     entry<AppRoute.Reader> { route -> nav.SubPage(route) }
     entry<AppRoute.AdBlockPage> { nav.SubPage(AppRoute.AdBlockPage) }
     entry<AppRoute.MediaSniffPage> { nav.SubPage(AppRoute.MediaSniffPage) }
+    entry<AppRoute.PlayerGesturePage> { nav.SubPage(AppRoute.PlayerGesturePage) }
     entry<AppRoute.CookiePage> { nav.SubPage(AppRoute.CookiePage) }
     entry<AppRoute.PasswordPage> { nav.SubPage(AppRoute.PasswordPage) }
     entry<AppRoute.FxaPage> { nav.SubPage(AppRoute.FxaPage) }
