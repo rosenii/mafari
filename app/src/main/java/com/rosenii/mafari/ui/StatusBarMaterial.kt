@@ -162,6 +162,10 @@ internal object StatusInsetPolicy {
         return immersiveScrolled || spent
     }
 
+    /** 状态栏是否用加载完成时的静态截图填充：网页没铺进状态栏，且（未滑动 / 回到顶部，或页面带固定顶栏） */
+    fun useSnapshot(hasPage: Boolean, collapsed: Boolean, stretchArmed: Boolean, keepStatusInset: Boolean): Boolean =
+        hasPage && !collapsed && (stretchArmed || keepStatusInset)
+
     /** 离开最顶部的阈值（px）：滚动偏移超过它才算「已滑动」 */
     const val LEAVE_TOP_PX = 12
 
@@ -214,7 +218,7 @@ internal fun FrozenStatusStrip(argb: Int, modifier: Modifier = Modifier) {
 }
 
 /** 状态栏渐进模糊在状态栏下沿以下继续向下渐隐的高度，用来盖住状态栏与网页之间的分割白块 */
-private val StatusBarRampExtra = 16.5.dp
+internal val StatusBarRampExtra = 16.5.dp
 
 /** 底部下沉背景比让位高度略向上多出的高度：顶边压在网页底边上，避免两者接缝处露出细分割线 */
 private val BottomBandOverlap = 2.dp

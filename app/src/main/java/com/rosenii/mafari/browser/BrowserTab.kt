@@ -131,6 +131,17 @@ class BrowserTab(
     var statusKeepLatched by mutableStateOf(false)
     /** 页面加载完成、还没滑动时取到的页面顶边底色（不透明 ARGB）；页面带顶栏的状态栏条滑动后用它铺，不再实时取样网页。换页清掉 */
     var statusFrozenColor by mutableStateOf<Int?>(null)
+    /** 本次加载截取的网页顶部极窄条（状态栏填充的取样源），每次加载只截一次；换页 / 重新加载清掉。见 StatusSnapshot.kt */
+    internal var statusStrip by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+    /** [statusStrip] 经拉伸 + miuix 渐进模糊后烘焙出的成品图；只生成一次，之后直接贴图 */
+    internal var statusBaked by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+    /** [statusStrip] 对应的视图宽度与深浅色，变了要重新截 */
+    internal var statusStripKey = ""
+    internal fun clearStatusSnapshot() {
+        statusStrip = null
+        statusBaked = null
+        statusStripKey = ""
+    }
     /** 顶栏 / 底栏探测已改走页面内事件驱动脚本（见 PageBarWatcher.kt）：为 true 时原生不再轮询；不支持时为 false，退回自适应轮询 */
     internal var barWatcherActive = false
     var errorText by mutableStateOf<String?>(null)

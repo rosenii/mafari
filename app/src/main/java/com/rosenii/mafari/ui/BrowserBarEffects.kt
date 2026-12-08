@@ -102,6 +102,7 @@ internal fun BrowserUiState.BarAutoHideEffects(
                     lastRearmAt = 0L
                     tab.statusKeepLatched = false
                     tab.statusFrozenColor = null
+                    tab.clearStatusSnapshot()
                 } else if (tab.pageHasTopBar) {
                     // 加载完成后读一次当前探测结果（探测脚本只在变化时回报，加载期间的回报会被上面清掉）
                     tab.statusKeepLatched = true

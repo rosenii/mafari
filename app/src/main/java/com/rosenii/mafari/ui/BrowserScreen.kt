@@ -551,8 +551,10 @@ fun BrowserScreen(
     val immersiveScrolled = barHidden || (barLayout.style.splitPills && ui.barCompact && tab.url.isNotEmpty())
     // 网页态状态栏背景（渐进模糊带）生效的条件：仅 WebView、非顶部停靠栏样式（停靠栏自己的底板已铺到状态栏下）
     val statusBandActive = webGlassAvailable && settings.blurEnabled && !barLayout.reservesTop
-    // 页面自己带固定顶栏时，上滑沉浸不让网页铺到状态栏下，状态栏区域保持原样；没有时才收起留白、让网页铺到屏幕顶
-    if (statusBandActive) {
+    // 固定顶栏保护：与模糊开关无关（关掉模糊时网页同样不该顶进状态栏）
+    val topBarGuard = tab.url.isNotEmpty() && !tab.isGecko && !barLayout.reservesTop
+    // 页面自己带固定顶栏时，上滑沉浸不让网页铺到状态栏下，状态栏区域保持加载完成时的填充；没有时才收起留白、让网页铺到屏幕顶
+    if (topBarGuard) {
         LaunchedEffect(tab.id, tab.url) {
             if (tab.url.isEmpty()) {
                 tab.pageHasTopBar = false
@@ -566,8 +568,8 @@ fun BrowserScreen(
     // 拉伸用掉之后沿用用掉那一刻的判定，探测结果来回翻转不再改变状态栏形态
     // 页面带固定顶栏：整次加载内一直给状态栏留白、不让网页顶满状态栏。探测到一次就记住（statusKeepLatched），
     // 页面滑动时顶栏收起 / 回落造成的探测结果翻转不再影响，页面重新加载才重新判断
-    val keepStatusInset = statusBandActive && tab.statusKeepLatched
-    if (statusBandActive) {
+    val keepStatusInset = topBarGuard && tab.statusKeepLatched
+    if (topBarGuard) {
         LaunchedEffect(tab.id, tab.pageHasTopBar) {
             if (tab.pageHasTopBar) tab.statusKeepLatched = true
         }
@@ -582,6 +584,10 @@ fun BrowserScreen(
                 StatusInsetPolicy.parseColor(raw)?.let { tab.statusFrozenColor = it }
             }
         }
+    }
+    // 加载完成且停在顶部时，截一次网页顶部极窄条作为状态栏填充源（StatusSnapshot.kt）
+    if (statusBandActive && !tab.isGecko) {
+        StatusStripCaptureEffect(tab)
     }
     // 页面加载完成后第一次离开顶部，就让网页铺到屏幕顶（不管栏是收起还是下滑后重新展开），状态栏的渐进模糊直接采样网页，
     // 范围包含整个状态栏；「留白 + 拉伸取样」只在页面（重新）加载完成后、未滑动时用一次，滑回顶部也不恢复（见 StatusInsetPolicy）
@@ -843,8 +849,12 @@ fun BrowserScreen(
         // 停靠在顶部的栏自己的底板已经铺到状态栏下，不叠加
         if (statusBandActive) {
             val frozenColor = tab.statusFrozenColor
-            if (!stretchArmed && keepStatusInset && !topInsetCollapsed && frozenColor != null) {
-                // 页面带顶栏、已经滑动过：状态栏条用固定色，不再拉伸实时取样（网页内容在下面滚动会让颜色跟着变）
+            val useSnapshot = StatusInsetPolicy.useSnapshot(tab.url.isNotEmpty(), topInsetCollapsed, stretchArmed, keepStatusInset)
+            if (useSnapshot && (tab.statusBaked != null || tab.statusStrip != null)) {
+                // 未滑动 / 回到顶部 / 带固定顶栏：贴加载完成时做好的那一张
+                StatusSnapshotBand(tab)
+            } else if (!stretchArmed && keepStatusInset && !topInsetCollapsed && frozenColor != null) {
+                // 带顶栏但还没来得及截图就滑走了：退回固定色
                 FrozenStatusStrip(frozenColor)
             } else {
                 StatusBarMaterialBand(

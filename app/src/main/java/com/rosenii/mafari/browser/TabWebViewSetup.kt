@@ -268,6 +268,12 @@ internal fun BrowserTab.setupWebView() {
             reader.reset()
     translate.onNavigation()
             applyMediaGesture()
+            // 新文档：上一页的顶栏探测结果和状态栏截图作废（否则旧的「带顶栏」会锁到新页面上）
+            pageHasTopBar = false
+            topBarMisses = 0
+            statusKeepLatched = false
+            statusFrozenColor = null
+            clearStatusSnapshot()
             loading = true
             errorText = null
             syncNav()

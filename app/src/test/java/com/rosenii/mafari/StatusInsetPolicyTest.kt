@@ -81,6 +81,17 @@ class StatusInsetPolicyTest {
         assertFalse(StatusInsetPolicy.nextSpent(false, loading = true, hasPage = true, atTop = false))
     }
 
+    @Test fun snapshotOnlyWhenPageIsBelowStatusBar() {
+        // 未滑动 / 回到顶部
+        assertTrue(StatusInsetPolicy.useSnapshot(true, collapsed = false, stretchArmed = true, keepStatusInset = false))
+        // 带固定顶栏：滑动后仍用
+        assertTrue(StatusInsetPolicy.useSnapshot(true, collapsed = false, stretchArmed = false, keepStatusInset = true))
+        // 网页已铺进状态栏：走直接取样的渐进模糊
+        assertFalse(StatusInsetPolicy.useSnapshot(true, collapsed = true, stretchArmed = false, keepStatusInset = false))
+        // 主页
+        assertFalse(StatusInsetPolicy.useSnapshot(false, collapsed = false, stretchArmed = true, keepStatusInset = false))
+    }
+
     @Test fun parseColor() {
         assertEquals(0xFF102030.toInt(), StatusInsetPolicy.parseColor("\"16,32,48\""))
         assertEquals(0xFFFFFFFF.toInt(), StatusInsetPolicy.parseColor("255,255,255"))
