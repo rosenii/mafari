@@ -565,9 +565,7 @@ fun BrowserScreen(
             tab.runPageBarProbe { tab.pollPageTopBar() }
         }
     }
-    // 拉伸用掉之后沿用用掉那一刻的判定，探测结果来回翻转不再改变状态栏形态
-    // 页面带固定顶栏：整次加载内一直给状态栏留白、不让网页顶满状态栏。探测到一次就记住（statusKeepLatched），
-    // 页面滑动时顶栏收起 / 回落造成的探测结果翻转不再影响，页面重新加载才重新判断
+    // statusKeepLatched = 页面固定顶栏当前是否在（带消失延迟）：顶栏在就给状态栏留白，顶栏随滑动收走后恢复铺满
     val keepStatusInset = topBarGuard && (tab.statusKeepLatched || !tab.topBarChecked)
     // 加载完成后原生主动检测（不依赖页面脚本「变化才回报」）；单页应用的顶栏渲染晚，所以隔几次再看
     if (topBarGuard) {
@@ -584,8 +582,14 @@ fun BrowserScreen(
         }
     }
     if (topBarGuard) {
+        // 跟随顶栏的实际显隐：出现立即让出状态栏；消失要持续一小段时间才铺满（期间又出现则本协程被取消）
         LaunchedEffect(tab.id, tab.pageHasTopBar) {
-            if (tab.pageHasTopBar) tab.statusKeepLatched = true
+            if (tab.pageHasTopBar) {
+                tab.statusKeepLatched = true
+            } else if (tab.statusKeepLatched) {
+                delay(StatusInsetPolicy.TOP_BAR_GONE_MS)
+                tab.statusKeepLatched = false
+            }
         }
     }
     val stretchArmed = !tab.statusStretchSpent

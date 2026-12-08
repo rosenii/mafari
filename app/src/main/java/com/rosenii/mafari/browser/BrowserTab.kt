@@ -129,7 +129,7 @@ class BrowserTab(
      * 直到页面重新加载（刷新 / 跳转）才重新武装。避免留白与滚动位置互相反馈造成闪烁，见 StatusInsetPolicy.nextSpent。
      */
     var statusStretchSpent by mutableStateOf(false)
-    /** 本次加载内是否探测到过「页面带固定顶栏」：探测到就一直为 true（顶栏随滑动收起 / 回落不影响），页面重新加载时清掉 */
+    /** 页面固定顶栏当前是否在（消失带 [com.rosenii.mafari.ui.StatusInsetPolicy.TOP_BAR_GONE_MS] 延迟）；为 true 时状态栏保持留白 */
     var statusKeepLatched by mutableStateOf(false)
     /** 页面加载完成、还没滑动时取到的页面顶边底色（不透明 ARGB）；页面带顶栏的状态栏条滑动后用它铺，不再实时取样网页。换页清掉 */
     var statusFrozenColor by mutableStateOf<Int?>(null)
@@ -716,7 +716,6 @@ class BrowserTab(
     /** Gecko：scroll-metrics.js 回报页面是否带固定顶栏 */
     internal fun geckoTopBar(has: Boolean) {
         pageHasTopBar = has
-        if (has) statusKeepLatched = true
     }
 
     /** Gecko：内容脚本回报页面是否有固定在底部的整宽栏（主线程） */

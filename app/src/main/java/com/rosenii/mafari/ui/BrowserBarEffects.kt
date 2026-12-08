@@ -80,6 +80,7 @@ internal fun BrowserUiState.BarAutoHideEffects(
         var settleUntil = 0L
         var wasHidden = barHidden
         var wasCompact = barCompact
+        var wasKeep = tab.statusKeepLatched
         // 状态栏拉伸的回顶稳定判定 + 熔断（见 StatusInsetPolicy.nextSpent）
         var atTopSince = 0L
         var lastRearmAt = 0L
@@ -109,11 +110,13 @@ internal fun BrowserUiState.BarAutoHideEffects(
                     tab.statusKeepLatched = true
                 }
                 atTopSince = if (pageAtTop) (if (atTopSince == 0L) now else atTopSince) else 0L
-                val quiet = atTopSince != 0L && now - atTopSince >= StatusInsetPolicy.REARM_QUIET_MS && now >= settleUntil
-                val spent = StatusInsetPolicy.nextSpent(tab.statusStretchSpent, tab.loading, hasPage, pageAtTop, quiet, locked, navigated)
+                // 抖动过（locked）不再永久熔断，只是要在顶部停得更久才恢复：回到顶部最终一定恢复留白
+                val quietNeed = if (locked) StatusInsetPolicy.REARM_LOCKED_QUIET_MS else StatusInsetPolicy.REARM_QUIET_MS
+                val quiet = atTopSince != 0L && now - atTopSince >= quietNeed && now >= settleUntil
+                val spent = StatusInsetPolicy.nextSpent(tab.statusStretchSpent, tab.loading, hasPage, pageAtTop, quiet, navigated = navigated)
                 if (spent != tab.statusStretchSpent) {
                     if (spent) {
-                        // 重新武装后很快又被用掉：页面在顶部附近反复抖动，熔断，本次加载内不再恢复留白
+                        // 重新武装后很快又被用掉：页面在顶部附近反复抖动，之后恢复要停得更久
                         if (lastRearmAt != 0L && now - lastRearmAt < StatusInsetPolicy.BREAKER_WINDOW_MS) locked = true
                     } else if (hasPage && !tab.loading) {
                         lastRearmAt = now
@@ -122,11 +125,13 @@ internal fun BrowserUiState.BarAutoHideEffects(
                     settleUntil = now + BAR_SETTLE_MS
                 }
                 // 已用掉、页面回到了顶部但还没稳定够久：到点自己醒来再判一次（回顶后不一定还有滚动事件）
-                waitRearm = spent && pageAtTop && !locked && !quiet
+                waitRearm = spent && pageAtTop && !quiet
                 // 已用掉、本次还没探测到页面顶栏：滑动停下后补几次快速探测（页面顶栏常在上滑时才露出来，
                 // 内置探测脚本要等滚动停稳 + 空闲才跑，慢且偶尔漏）
                 probeWanted = spent && !tab.statusKeepLatched && !tab.isGecko && !tab.loading && hasPage
-                if (wasHidden != barHidden || wasCompact != barCompact) {
+                // 状态栏留白随顶栏显隐变化也会改变视口，同样进入稳定期
+                if (wasHidden != barHidden || wasCompact != barCompact || wasKeep != tab.statusKeepLatched) {
+                    wasKeep = tab.statusKeepLatched
                     wasHidden = barHidden
                     wasCompact = barCompact
                     settleUntil = android.os.SystemClock.uptimeMillis() + BAR_SETTLE_MS
@@ -152,7 +157,7 @@ internal fun BrowserUiState.BarAutoHideEffects(
                         return@runCatching
                     }
                     val offset = tab.scrollOffsetY.coerceAtLeast(0)
-                    if (settling) {
+                    if (settling && offset > 12) {
                         last = offset
                         scrollDownAccum = 0f
                         scrollUpAccum = 0f
@@ -221,7 +226,7 @@ internal fun BrowserUiState.BarAutoHideEffects(
                     return@runCatching
                 }
                 val offset = tab.scrollOffsetY.coerceAtLeast(0)
-                if (settling) {
+                if (settling && offset > 12) {
                     last = offset
                     scrollDownAccum = 0f
                     scrollUpAccum = 0f
