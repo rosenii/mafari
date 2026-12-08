@@ -6,7 +6,9 @@
 package com.rosenii.mafari
 
 import com.rosenii.mafari.ui.StatusInsetPolicy
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -68,10 +70,25 @@ class StatusInsetPolicyTest {
         assertTrue(StatusInsetPolicy.nextSpent(true, loading = false, hasPage = true, atTop = true, quietAtTop = true, locked = true))
     }
 
-    @Test fun reloadOrNavigationRearms() {
-        assertFalse(StatusInsetPolicy.nextSpent(true, loading = true, hasPage = true, atTop = false))
+    @Test fun navigationRearmsButLoadingJitterDoesNot() {
+        // 换页：重新武装
+        assertFalse(StatusInsetPolicy.nextSpent(true, loading = true, hasPage = true, atTop = false, navigated = true))
         // 回到主页（没有页面）也重新武装
         assertFalse(StatusInsetPolicy.nextSpent(true, loading = false, hasPage = false, atTop = false))
+        // 没换页、页面滑到中段时 loading 抖一下：保持已用掉，不能重新拉伸实时取样
+        assertTrue(StatusInsetPolicy.nextSpent(true, loading = true, hasPage = true, atTop = false))
+        // 加载中武装状态保持武装（不在加载过程中用掉）
+        assertFalse(StatusInsetPolicy.nextSpent(false, loading = true, hasPage = true, atTop = false))
+    }
+
+    @Test fun parseColor() {
+        assertEquals(0xFF102030.toInt(), StatusInsetPolicy.parseColor("\"16,32,48\""))
+        assertEquals(0xFFFFFFFF.toInt(), StatusInsetPolicy.parseColor("255,255,255"))
+        assertNull(StatusInsetPolicy.parseColor("\"\""))
+        assertNull(StatusInsetPolicy.parseColor("null"))
+        assertNull(StatusInsetPolicy.parseColor("1,2"))
+        assertNull(StatusInsetPolicy.parseColor("1,2,300"))
+        assertNull(StatusInsetPolicy.parseColor(null))
     }
 
     @Test fun atTopHasHysteresis() {

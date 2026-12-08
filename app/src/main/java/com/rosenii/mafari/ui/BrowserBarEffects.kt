@@ -6,6 +6,7 @@
 package com.rosenii.mafari.ui
 
 import com.rosenii.mafari.browser.BrowserTab
+import com.rosenii.mafari.browser.pollPageTopBar
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -84,22 +85,32 @@ internal fun BrowserUiState.BarAutoHideEffects(
         var lastRearmAt = 0L
         var locked = false
         var waitRearm = false
+        var lastUrl = tab.url
+        var probeWanted = false
+        var probeBudget = 3
         while (true) {
             runCatching {
                 val hasPage = tab.url.isNotEmpty()
                 pageAtTop = StatusInsetPolicy.atTop(pageAtTop, tab.scrollOffsetY, hasPage)
                 // 状态栏「拉伸取样」一次性锁存：加载完成后第一次离开顶部用掉，此后只有页面重新加载才重新武装
                 val now = android.os.SystemClock.uptimeMillis()
-                if (!hasPage || tab.loading) {
+                // 换页（地址变了）才重新武装：只有 loading 抖动、或页面内跳转时页面已滑到中段，不重新拉伸
+                val navigated = tab.url != lastUrl && (tab.loading || pageAtTop)
+                lastUrl = tab.url
+                if (!hasPage || navigated) {
                     locked = false
                     lastRearmAt = 0L
+                    tab.statusKeepLatched = false
+                    tab.statusFrozenColor = null
+                } else if (tab.pageHasTopBar) {
+                    // 加载完成后读一次当前探测结果（探测脚本只在变化时回报，加载期间的回报会被上面清掉）
+                    tab.statusKeepLatched = true
                 }
                 atTopSince = if (pageAtTop) (if (atTopSince == 0L) now else atTopSince) else 0L
                 val quiet = atTopSince != 0L && now - atTopSince >= StatusInsetPolicy.REARM_QUIET_MS && now >= settleUntil
-                val spent = StatusInsetPolicy.nextSpent(tab.statusStretchSpent, tab.loading, hasPage, pageAtTop, quiet, locked)
+                val spent = StatusInsetPolicy.nextSpent(tab.statusStretchSpent, tab.loading, hasPage, pageAtTop, quiet, locked, navigated)
                 if (spent != tab.statusStretchSpent) {
                     if (spent) {
-                        tab.statusKeepLatched = tab.pageHasTopBar
                         // 重新武装后很快又被用掉：页面在顶部附近反复抖动，熔断，本次加载内不再恢复留白
                         if (lastRearmAt != 0L && now - lastRearmAt < StatusInsetPolicy.BREAKER_WINDOW_MS) locked = true
                     } else if (hasPage && !tab.loading) {
@@ -110,6 +121,9 @@ internal fun BrowserUiState.BarAutoHideEffects(
                 }
                 // 已用掉、页面回到了顶部但还没稳定够久：到点自己醒来再判一次（回顶后不一定还有滚动事件）
                 waitRearm = spent && pageAtTop && !locked && !quiet
+                // 已用掉、本次还没探测到页面顶栏：滑动停下后补几次快速探测（页面顶栏常在上滑时才露出来，
+                // 内置探测脚本要等滚动停稳 + 空闲才跑，慢且偶尔漏）
+                probeWanted = spent && !tab.statusKeepLatched && !tab.isGecko && !tab.loading && hasPage
                 if (wasHidden != barHidden || wasCompact != barCompact) {
                     wasHidden = barHidden
                     wasCompact = barCompact
@@ -250,10 +264,19 @@ internal fun BrowserUiState.BarAutoHideEffects(
             }
             // 纯事件驱动：只在引擎滚动事件（CONFLATED 合并，只取最新位置）或下面补发的信号到来时处理一次。
             // 底栏阈值按 dy 累计，与采样间隔无关，所以不再需要 80ms 定时采样，也不再有静止时的超时唤醒。
-            if (waitRearm) {
-                kotlinx.coroutines.withTimeoutOrNull(StatusInsetPolicy.REARM_QUIET_MS) { tab.scrollSignal.receive() }
+            if (waitRearm || (probeWanted && probeBudget > 0)) {
+                val timeout = if (probeWanted && probeBudget > 0) 200L else StatusInsetPolicy.REARM_QUIET_MS
+                val got = kotlinx.coroutines.withTimeoutOrNull(timeout) { tab.scrollSignal.receive() }
+                if (got != null) {
+                    probeBudget = 3
+                } else if (probeWanted && probeBudget > 0) {
+                    probeBudget--
+                    runCatching { tab.pollPageTopBar() }
+                    if (tab.pageHasTopBar) tab.statusKeepLatched = true
+                }
             } else {
                 tab.scrollSignal.receive()
+                probeBudget = 3
             }
         }
     }

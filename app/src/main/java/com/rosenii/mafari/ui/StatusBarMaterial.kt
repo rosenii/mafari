@@ -6,7 +6,9 @@
 package com.rosenii.mafari.ui
 
 import android.os.Build
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.RectangleShape
@@ -118,10 +121,25 @@ internal object StatusInsetPolicy {
         atTop: Boolean,
         quietAtTop: Boolean = false,
         locked: Boolean = false,
+        navigated: Boolean = false,
     ): Boolean {
-        if (!hasPage || loading) return false
+        // 没有页面 / 换了页面（地址变了）：重新武装
+        if (!hasPage || navigated) return false
+        val rearm = atTop && quietAtTop && !locked
+        // 加载中：不因为 loading 本身重新武装已用掉的状态（页面滑到一半时 loading 抖一下，不能重新拉伸实时取样网页中段内容）；
+        // 武装中则保持武装（不在加载过程中用掉）
+        if (loading) return spent && !rearm
         if (!spent) return !atTop
-        return !(atTop && quietAtTop && !locked)
+        return !rearm
+    }
+
+    /** 把页面回报的 "r,g,b"（可能带 JSON 引号）解析成不透明 ARGB；格式不对返回 null */
+    fun parseColor(raw: String?): Int? {
+        val parts = raw?.trim()?.trim('"')?.split(',') ?: return null
+        if (parts.size != 3) return null
+        val v = parts.map { it.trim().toIntOrNull() ?: return null }
+        if (v.any { it !in 0..255 }) return null
+        return (0xFF shl 24) or (v[0] shl 16) or (v[1] shl 8) or v[2]
     }
 
     /** 回到顶部后要稳定停住这么久（毫秒）才恢复留白 */
@@ -157,6 +175,42 @@ internal object StatusInsetPolicy {
     /** 是否用「拉伸取样」；否则直接采样网页 */
     fun stretched(stretchArmed: Boolean, keepStatusInset: Boolean, collapsed: Boolean): Boolean =
         (stretchArmed || keepStatusInset) && !collapsed
+}
+
+/**
+ * 读屏幕最顶边（页面顶栏 / 页面背景）的不透明底色，返回 "r,g,b"；读不到返回空串。
+ * 页面加载完成、还没滑动时取一次，之后页面带顶栏的状态栏条用这个固定颜色铺，不再实时取样滚动中的网页。
+ */
+internal const val STATUS_COLOR_JS = """(function(){try{
+function op(e){var bg=getComputedStyle(e).backgroundColor||'';var m=bg.match(/rgba?\(([^)]+)\)/);if(!m)return '';var p=m[1].split(',');
+if(p.length>=4&&parseFloat(p[3])<0.9)return '';return Math.round(parseFloat(p[0]))+','+Math.round(parseFloat(p[1]))+','+Math.round(parseFloat(p[2]));}
+var st=document.elementsFromPoint(window.innerWidth*0.5,3);
+for(var i=0;i<st.length&&i<8;i++){var e=st[i];while(e&&e.nodeType===1){var c=op(e);if(c)return c;e=e.parentElement;}}
+return op(document.body)||op(document.documentElement)||'';
+}catch(x){return '';}})()"""
+
+/**
+ * 页面带顶栏、状态栏留白保留且已经滑动过时的状态栏条：用加载完成时取到的固定颜色铺满状态栏，
+ * 并在状态栏下沿向下渐隐一小段（颜色与页面顶栏同色，几乎看不出）。不采样滚动中的网页，所以不会随内容滚动变色 / 闪。
+ */
+@Composable
+internal fun FrozenStatusStrip(argb: Int, modifier: Modifier = Modifier) {
+    val density = LocalDensity.current
+    val topPx = WindowInsets.statusBars.getTop(density).toFloat()
+    val rampPx = with(density) { StatusBarRampExtra.toPx() }
+    val total = topPx + rampPx
+    if (total <= 0f) return
+    val c = Color(argb)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(with(density) { total.toDp() })
+            .background(
+                Brush.verticalGradient(
+                    colorStops = arrayOf(0f to c, (topPx / total).coerceIn(0f, 1f) to c, 1f to c.copy(alpha = 0f)),
+                ),
+            ),
+    )
 }
 
 /** 状态栏渐进模糊在状态栏下沿以下继续向下渐隐的高度，用来盖住状态栏与网页之间的分割白块 */

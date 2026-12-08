@@ -127,8 +127,10 @@ class BrowserTab(
      * 直到页面重新加载（刷新 / 跳转）才重新武装。避免留白与滚动位置互相反馈造成闪烁，见 StatusInsetPolicy.nextSpent。
      */
     var statusStretchSpent by mutableStateOf(false)
-    /** 拉伸用掉那一刻「页面带固定顶栏」的判定结果，之后一直沿用（探测结果来回翻转不再影响状态栏形态） */
+    /** 本次加载内是否探测到过「页面带固定顶栏」：探测到就一直为 true（顶栏随滑动收起 / 回落不影响），页面重新加载时清掉 */
     var statusKeepLatched by mutableStateOf(false)
+    /** 页面加载完成、还没滑动时取到的页面顶边底色（不透明 ARGB）；页面带顶栏的状态栏条滑动后用它铺，不再实时取样网页。换页清掉 */
+    var statusFrozenColor by mutableStateOf<Int?>(null)
     /** 顶栏 / 底栏探测已改走页面内事件驱动脚本（见 PageBarWatcher.kt）：为 true 时原生不再轮询；不支持时为 false，退回自适应轮询 */
     internal var barWatcherActive = false
     var errorText by mutableStateOf<String?>(null)

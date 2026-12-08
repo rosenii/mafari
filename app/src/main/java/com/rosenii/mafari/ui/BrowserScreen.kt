@@ -564,15 +564,25 @@ fun BrowserScreen(
         }
     }
     // 拉伸用掉之后沿用用掉那一刻的判定，探测结果来回翻转不再改变状态栏形态
-    // 只允许「没有 → 有」单向升级：探测到页面带固定顶栏就保持留白，之后探测结果翻转（页面滑动时顶栏会收起）也不再撤销，
-    // 直到页面重新加载；没探测到的页面，顶栏之后才出现（如 YouTube 上滑后顶栏回落）也能跟上。最多切换一次，不会闪
-    val keepStatusInset = statusBandActive && (tab.pageHasTopBar || (tab.statusStretchSpent && tab.statusKeepLatched))
+    // 页面带固定顶栏：整次加载内一直给状态栏留白、不让网页顶满状态栏。探测到一次就记住（statusKeepLatched），
+    // 页面滑动时顶栏收起 / 回落造成的探测结果翻转不再影响，页面重新加载才重新判断
+    val keepStatusInset = statusBandActive && tab.statusKeepLatched
     if (statusBandActive) {
-        LaunchedEffect(tab.id, tab.pageHasTopBar, tab.statusStretchSpent) {
-            if (tab.statusStretchSpent && tab.pageHasTopBar) tab.statusKeepLatched = true
+        LaunchedEffect(tab.id, tab.pageHasTopBar) {
+            if (tab.pageHasTopBar) tab.statusKeepLatched = true
         }
     }
     val stretchArmed = !tab.statusStretchSpent
+    // 页面加载完成、还没滑动时取一次页面顶边底色：带顶栏的页面滑动后状态栏条用它固定铺，不实时取样滚动中的网页
+    if (statusBandActive) {
+        LaunchedEffect(tab.id, tab.url, tab.loading, tab.pageHasTopBar, tab.statusStretchSpent) {
+            if (tab.url.isEmpty() || tab.loading || tab.isGecko || tab.statusStretchSpent) return@LaunchedEffect
+            delay(350)
+            tab.evaluateJs(STATUS_COLOR_JS) { raw ->
+                StatusInsetPolicy.parseColor(raw)?.let { tab.statusFrozenColor = it }
+            }
+        }
+    }
     // 页面加载完成后第一次离开顶部，就让网页铺到屏幕顶（不管栏是收起还是下滑后重新展开），状态栏的渐进模糊直接采样网页，
     // 范围包含整个状态栏；「留白 + 拉伸取样」只在页面（重新）加载完成后、未滑动时用一次，滑回顶部也不恢复（见 StatusInsetPolicy）
     val topInsetCollapsed = StatusInsetPolicy.collapsed(
@@ -832,10 +842,16 @@ fun BrowserScreen(
         // 其余所有时刻（上滑下滑都一样）网页铺满到状态栏，直接采样下层网页（不镜像不拉伸）的渐进模糊，半径 13。
         // 停靠在顶部的栏自己的底板已经铺到状态栏下，不叠加
         if (statusBandActive) {
-            StatusBarMaterialBand(
-                backdrop = browserBackdrop,
-                stretched = StatusInsetPolicy.stretched(stretchArmed, keepStatusInset, topInsetCollapsed),
-            )
+            val frozenColor = tab.statusFrozenColor
+            if (!stretchArmed && keepStatusInset && !topInsetCollapsed && frozenColor != null) {
+                // 页面带顶栏、已经滑动过：状态栏条用固定色，不再拉伸实时取样（网页内容在下面滚动会让颜色跟着变）
+                FrozenStatusStrip(frozenColor)
+            } else {
+                StatusBarMaterialBand(
+                    backdrop = browserBackdrop,
+                    stretched = StatusInsetPolicy.stretched(stretchArmed, keepStatusInset, topInsetCollapsed),
+                )
+            }
         }
 
         // ---- 悬浮三段式沉到底部、网页在它上面结束时，那一行的背景：miuix 渐进模糊（direction = Bottom）----
