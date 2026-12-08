@@ -563,17 +563,19 @@ fun BrowserScreen(
             tab.runPageBarProbe { tab.pollPageTopBar() }
         }
     }
-    val keepStatusInset = statusBandActive && tab.pageHasTopBar
-    // 页面一离开顶部就让网页铺到屏幕顶（不管栏是收起还是下滑后重新展开），状态栏的渐进模糊直接采样网页，
-    // 范围包含整个状态栏；只有初始 / 滑回最顶部才是「留白 + 拉伸取样」（见 StatusInsetPolicy）
+    // 拉伸用掉之后沿用用掉那一刻的判定，探测结果来回翻转不再改变状态栏形态
+    val keepStatusInset = statusBandActive && (if (tab.statusStretchSpent) tab.statusKeepLatched else tab.pageHasTopBar)
+    val stretchArmed = !tab.statusStretchSpent
+    // 页面加载完成后第一次离开顶部，就让网页铺到屏幕顶（不管栏是收起还是下滑后重新展开），状态栏的渐进模糊直接采样网页，
+    // 范围包含整个状态栏；「留白 + 拉伸取样」只在页面（重新）加载完成后、未滑动时用一次，滑回顶部也不恢复（见 StatusInsetPolicy）
     val topInsetCollapsed = StatusInsetPolicy.collapsed(
         immersiveScrolled = immersiveScrolled,
         keepStatusInset = keepStatusInset,
         statusBandActive = statusBandActive,
         hasPage = tab.url.isNotEmpty(),
-        pageAtTop = ui.pageAtTop,
+        stretchArmed = stretchArmed,
     )
-    // 「拉伸取样」只在页面处于顶部的初始状态（含滑回顶部）使用；离开顶部后（下滑唤出状态栏等）直接采样下层网页、不拉伸。
+    // 「拉伸取样」只在页面加载完成后的初始状态使用一次；离开顶部后（下滑唤出状态栏等）直接采样下层网页、不拉伸。
     // 页面自带固定顶栏时顶边静止，仍用拉伸
     // 顶栏停靠且页面已深入栏下：留白归零，网页铺到屏幕顶（栏的玻璃盖在网页上）
     val topInsetTarget = if (topInsetCollapsed || (barLayout.reservesTop && ui.barOverlap)) 0.dp else topReserved
@@ -819,13 +821,13 @@ fun BrowserScreen(
         } // backdrop capture layer ends before the floating toolbar
 
         // ---- 网页态的状态栏背景：高级材质，以网页最顶部一条区域为采样层（仅 WebView；Gecko 保持原样）----
-        // 只有两种形态、硬切换（无透明度动画）：加载完成未滑动 / 滑回最顶部 / 页面带固定顶栏 → 采样「拉伸的网页顶边」；
+        // 只有两种形态、硬切换（无透明度动画）：加载完成未滑动（一次性，刷新前不再回来）/ 页面带固定顶栏 → 采样「拉伸的网页顶边」；
         // 其余所有时刻（上滑下滑都一样）网页铺满到状态栏，直接采样下层网页（不镜像不拉伸）的渐进模糊，半径 13。
         // 停靠在顶部的栏自己的底板已经铺到状态栏下，不叠加
         if (statusBandActive) {
             StatusBarMaterialBand(
                 backdrop = browserBackdrop,
-                stretched = StatusInsetPolicy.stretched(ui.pageAtTop, keepStatusInset, topInsetCollapsed),
+                stretched = StatusInsetPolicy.stretched(stretchArmed, keepStatusInset, topInsetCollapsed),
             )
         }
 

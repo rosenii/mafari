@@ -119,6 +119,11 @@ open class WebAppActivity : ComponentActivity() {
     private var topPad = 0
     private var topCollapsed = false
     private var topAnimator: ValueAnimator? = null
+    private var topPadTarget = -1
+    /** 自定义标签页：状态栏「留白 + 拉伸取样」一次性——页面加载完成后第一次收起就用掉，之后（含滑回顶部）不再恢复留白，直到页面重新加载 */
+    private var stretchSpent = false
+    /** 留白变化 / 视口重排期间（毫秒时间戳之前）忽略滚动事件：页面随视口变化重排产生的滚动抖动不能再反过来触发收起 / 回落 */
+    private var scrollSettleUntil = 0L
 
     // 下拉刷新
     internal lateinit var refreshSpinner: RefreshSpinnerView
@@ -342,7 +347,7 @@ open class WebAppActivity : ComponentActivity() {
             sideRight = bars.right
             // Gecko：键盘动画期间不跟着每一帧改边距（GeckoView 每帧重排会让窗口抖），只在动画开始 / 结束时各定一次
             if (!(geckoMode && imeAnimating)) imeBottom = ime.bottom
-            if (topAnimator?.isRunning != true) topPad = if (topCollapsed) 0 else topInset
+            if (topAnimator?.isRunning != true) topPad = wantedTopPad()
             applyRootPadding()
             insets
         }
@@ -561,6 +566,12 @@ open class WebAppActivity : ComponentActivity() {
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 progress.visibility = View.VISIBLE
                 onLoadingChanged(true)
+                // 页面（重新）加载：重新武装拉伸取样，留白放回
+                if (customTabMode && stretchSpent) {
+                    stretchSpent = false
+                    setTopCollapsed(false)
+                    animateTopPad()
+                }
                 if (!cosmeticDocStart) view.evaluateJavascript(AdBlock.documentStartScript(), null)
                 fpInjector.onPageStarted(url)
             }
@@ -870,11 +881,25 @@ open class WebAppActivity : ComponentActivity() {
         if (customTabMode) onTopPadChanged(topPad)
     }
 
+    private fun wantedTopPad(): Int = if (topCollapsed || (customTabMode && stretchSpent)) 0 else topInset
+
     private fun setTopCollapsed(collapsed: Boolean) {
-        if (topCollapsed == collapsed) return
-        topCollapsed = collapsed
-        onImmersiveCollapsed(collapsed)
-        val target = if (collapsed) 0 else topInset
+        if (collapsed && customTabMode) stretchSpent = true
+        if (topCollapsed != collapsed) {
+            topCollapsed = collapsed
+            onImmersiveCollapsed(collapsed)
+        }
+        animateTopPad()
+    }
+
+    private fun animateTopPad() {
+        val target = wantedTopPad()
+        if (target == (if (topPadTarget < 0) topPad else topPadTarget)) {
+            topPadTarget = target
+            return
+        }
+        topPadTarget = target
+        scrollSettleUntil = android.os.SystemClock.uptimeMillis() + 360
         topAnimator?.cancel()
         topAnimator = ValueAnimator.ofInt(topPad, target).apply {
             duration = 260
@@ -895,6 +920,13 @@ open class WebAppActivity : ComponentActivity() {
         webView.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
             val offset = scrollY.coerceAtLeast(0)
             val dy = offset - oldScrollY.coerceAtLeast(0)
+            if (android.os.SystemClock.uptimeMillis() < scrollSettleUntil) {
+                // 留白动画 / 视口重排期间：只重置累计，不做收起 / 回落判定
+                lastShow = offset
+                downAccum = 0f
+                upAccum = 0f
+                return@setOnScrollChangeListener
+            }
             when {
                 offset <= 12 -> {
                     setTopCollapsed(false)

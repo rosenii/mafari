@@ -10,45 +10,60 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 状态栏留白 / 拉伸取样的切换：拉伸只在初始或最顶部，其余滑动时刻一律铺到屏幕顶、直接采样 */
+/** 状态栏留白 / 拉伸取样：拉伸只在页面加载完成后、第一次滑动之前用一次；之后（含滑回顶部）直到页面重新加载都不再拉伸 */
 class StatusInsetPolicyTest {
-    private fun collapsed(imm: Boolean = false, keep: Boolean = false, band: Boolean = true, page: Boolean = true, top: Boolean) =
-        StatusInsetPolicy.collapsed(imm, keep, band, page, top)
+    private fun collapsed(imm: Boolean = false, keep: Boolean = false, band: Boolean = true, page: Boolean = true, armed: Boolean) =
+        StatusInsetPolicy.collapsed(imm, keep, band, page, armed)
 
-    @Test fun initialAtTopKeepsInsetAndStretches() {
-        val c = collapsed(top = true)
+    @Test fun initialArmedKeepsInsetAndStretches() {
+        val c = collapsed(armed = true)
         assertFalse(c)
         assertTrue(StatusInsetPolicy.stretched(true, false, c))
     }
 
-    @Test fun leavingTopCollapsesEvenWhenBarIsShown() {
-        // 下滑唤出栏（imm = false）但页面不在顶部：不能把留白放回来
-        val c = collapsed(imm = false, top = false)
+    @Test fun spentCollapsesEvenWhenBarIsShown() {
+        // 下滑唤出栏（imm = false）：已用掉就不能把留白放回来
+        val c = collapsed(imm = false, armed = false)
         assertTrue(c)
         assertFalse(StatusInsetPolicy.stretched(false, false, c))
     }
 
     @Test fun scrollingDownWithBarHiddenCollapses() {
-        val c = collapsed(imm = true, top = false)
+        val c = collapsed(imm = true, armed = false)
         assertTrue(c)
         assertFalse(StatusInsetPolicy.stretched(false, false, c))
     }
 
-    @Test fun backAtTopRestoresInsetAndStretch() {
-        val c = collapsed(imm = false, top = true)
-        assertFalse(c)
-        assertTrue(StatusInsetPolicy.stretched(true, false, c))
-    }
-
     @Test fun pageWithFixedTopBarAlwaysKeepsInsetAndStretches() {
-        val c = collapsed(imm = true, keep = true, top = false)
+        val c = collapsed(imm = true, keep = true, armed = false)
         assertFalse(c)
         assertTrue(StatusInsetPolicy.stretched(false, true, c))
     }
 
     @Test fun homePageAndInactiveBandAreNotCollapsedByScroll() {
-        assertFalse(collapsed(page = false, top = false))
-        assertFalse(collapsed(band = false, top = false))
+        assertFalse(collapsed(page = false, armed = false))
+        assertFalse(collapsed(band = false, armed = false))
+    }
+
+    @Test fun spentOnlyAfterLoadedAndLeavingTop() {
+        // 加载中：即使滚动位置不在顶部也不用掉（导航后偏移还没重置 / 页面在重排）
+        assertFalse(StatusInsetPolicy.nextSpent(false, loading = true, hasPage = true, atTop = false))
+        // 加载完成仍在顶部：保持武装
+        assertFalse(StatusInsetPolicy.nextSpent(false, loading = false, hasPage = true, atTop = true))
+        // 加载完成后第一次离开顶部：用掉
+        assertTrue(StatusInsetPolicy.nextSpent(false, loading = false, hasPage = true, atTop = false))
+    }
+
+    @Test fun spentStaysSpentWhenBackAtTop() {
+        // 滑回顶部（或页面重排把偏移抖回顶部）不能重新拉伸——这正是闪烁的来源
+        assertTrue(StatusInsetPolicy.nextSpent(true, loading = false, hasPage = true, atTop = true))
+        assertTrue(StatusInsetPolicy.nextSpent(true, loading = false, hasPage = true, atTop = false))
+    }
+
+    @Test fun reloadOrNavigationRearms() {
+        assertFalse(StatusInsetPolicy.nextSpent(true, loading = true, hasPage = true, atTop = false))
+        // 回到主页（没有页面）也重新武装
+        assertFalse(StatusInsetPolicy.nextSpent(true, loading = false, hasPage = false, atTop = false))
     }
 
     @Test fun atTopHasHysteresis() {

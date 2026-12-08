@@ -91,29 +91,42 @@ internal fun StatusBarMaterialBand(
 internal const val DirectBlurRadius = 13f
 
 /**
- * 网页态状态栏的两种形态，由页面滚动位置决定（纯函数，见 StatusInsetPolicyTest）。
- * 拉伸 + 模糊只在「加载完成未滑动 / 滑回最顶部 / 页面带固定顶栏」出现，其余时刻状态栏区域一律是铺满的网页，
+ * 网页态状态栏的两种形态（纯函数，见 StatusInsetPolicyTest）。
+ * 拉伸 + 模糊只在「页面加载完成、还没滑动过 / 页面带固定顶栏」出现；第一次离开顶部后就一次性用掉，
+ * 之后（包括滑回顶部）直到页面重新加载都不再拉伸，状态栏区域一律是铺满的网页，
  * 不存在任何自绘的状态栏底色或透明度过渡：
  *
  * - **留白 + 拉伸取样**：网页从状态栏下面开始（状态栏这一条是空的），用「拉伸的网页顶边」填出渐进模糊。
- *   只在初始加载完成、页面还没滑动，以及从下面彻底滑回最顶部时使用；页面自带固定顶栏时顶边静止，也用它。
+ *   只在初始加载完成、页面还没滑动时使用（刷新 / 跳转后重新武装）；页面自带固定顶栏时顶边静止，也用它。
  * - **铺到屏幕顶 + 直接取样**：网页铺到屏幕顶，渐进模糊直接采样状态栏下的网页（不拉伸），渐进范围从屏幕顶边算起、
  *   包含整个状态栏区域。页面一离开顶部就是这一种，不管底栏当前是收起还是因下滑重新展开——
  *   否则下滑唤出栏时留白会回落，状态栏区域是空的，只剩状态栏以下那一小段在模糊，层级就断了。
+ *   滑回顶部也保持这一种，不再恢复留白（恢复会改变视口、引发页面重排和来回闪烁）。
  */
 internal object StatusInsetPolicy {
-    /** 状态栏留白是否收起（网页铺到屏幕顶） */
+    /**
+     * 拉伸取样的一次性锁存（见 BrowserTab.statusStretchSpent）：
+     * - 没有页面 / 页面正在（重新）加载：重新武装（false）——刷新、跳转后重新取样一次；
+     * - 加载完成后第一次离开顶部：用掉（true），之后无论滑到哪、是否滑回顶部都保持 true，直到下一次加载。
+     * 这样状态栏形态在一次浏览中最多切换一次，不会因为留白改变视口 → 页面重排 → 滚动位置跳动 → 又切换而闪烁。
+     */
+    fun nextSpent(spent: Boolean, loading: Boolean, hasPage: Boolean, atTop: Boolean): Boolean {
+        if (!hasPage || loading) return false
+        return spent || !atTop
+    }
+
+    /** 状态栏留白是否收起（网页铺到屏幕顶）。[stretchArmed] = 拉伸取样尚未用掉（= !spent） */
     fun collapsed(
         immersiveScrolled: Boolean,
         keepStatusInset: Boolean,
         statusBandActive: Boolean,
         hasPage: Boolean,
-        pageAtTop: Boolean,
+        stretchArmed: Boolean,
     ): Boolean {
         if (keepStatusInset) return false
-        // 页面已经离开顶部：栏是否收起都不再给状态栏留白
-        val offTop = statusBandActive && hasPage && !pageAtTop
-        return immersiveScrolled || offTop
+        // 拉伸已用掉：此后一直不给状态栏留白（滑回顶部也一样），网页铺到屏幕顶
+        val spent = statusBandActive && hasPage && !stretchArmed
+        return immersiveScrolled || spent
     }
 
     /** 离开最顶部的阈值（px）：滚动偏移超过它才算「已滑动」 */
@@ -127,8 +140,8 @@ internal object StatusInsetPolicy {
         !hasPage || offsetY <= (if (wasAtTop) LEAVE_TOP_PX else RETURN_TOP_PX)
 
     /** 是否用「拉伸取样」；否则直接采样网页 */
-    fun stretched(pageAtTop: Boolean, keepStatusInset: Boolean, collapsed: Boolean): Boolean =
-        (pageAtTop || keepStatusInset) && !collapsed
+    fun stretched(stretchArmed: Boolean, keepStatusInset: Boolean, collapsed: Boolean): Boolean =
+        (stretchArmed || keepStatusInset) && !collapsed
 }
 
 /** 状态栏渐进模糊在状态栏下沿以下继续向下渐隐的高度，用来盖住状态栏与网页之间的分割白块 */

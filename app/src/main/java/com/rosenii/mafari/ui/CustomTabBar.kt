@@ -118,7 +118,7 @@ internal fun CustomTabScreen(
                     StatusBarMaterialBand(
                         backdrop = browserBackdrop,
                         stretched = StatusInsetPolicy.stretched(
-                            pageAtTop = topPadPx > 0, keepStatusInset = false, collapsed = topPadPx == 0,
+                            stretchArmed = topPadPx > 0, keepStatusInset = false, collapsed = topPadPx == 0,
                         ),
                     )
                 }

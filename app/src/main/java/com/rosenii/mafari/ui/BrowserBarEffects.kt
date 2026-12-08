@@ -19,6 +19,9 @@ import androidx.compose.runtime.LaunchedEffect
  */
 internal const val BAR_LEGACY_RECALL = false
 
+/** 栏收起 / 展开、状态栏留白变化之后的稳定期（毫秒）：期间页面因视口变化重排产生的滚动事件不参与判定 */
+internal const val BAR_SETTLE_MS = 350L
+
 @Composable
 internal fun BrowserUiState.BarAutoHideEffects(
     tab: BrowserTab,
@@ -71,9 +74,28 @@ internal fun BrowserUiState.BarAutoHideEffects(
         var lastShow = 0
         var scrollDownAccum = 0f
         var scrollUpAccum = 0f
+        // 栏状态翻转 / 状态栏留白变化会改变视口，页面随之重排并抛出一串滚动事件；这段时间内的事件只更新基准，
+        // 不参与收起 / 展开判定，避免「栏收起 → 页面重排 → 判定反转 → 栏展开 → ……」的来回闪烁
+        var settleUntil = 0L
+        var wasHidden = barHidden
+        var wasCompact = barCompact
         while (true) {
             runCatching {
-                pageAtTop = StatusInsetPolicy.atTop(pageAtTop, tab.scrollOffsetY, tab.url.isNotEmpty())
+                val hasPage = tab.url.isNotEmpty()
+                pageAtTop = StatusInsetPolicy.atTop(pageAtTop, tab.scrollOffsetY, hasPage)
+                // 状态栏「拉伸取样」一次性锁存：加载完成后第一次离开顶部用掉，此后只有页面重新加载才重新武装
+                val spent = StatusInsetPolicy.nextSpent(tab.statusStretchSpent, tab.loading, hasPage, pageAtTop)
+                if (spent != tab.statusStretchSpent) {
+                    if (spent) tab.statusKeepLatched = tab.pageHasTopBar
+                    tab.statusStretchSpent = spent
+                    settleUntil = android.os.SystemClock.uptimeMillis() + BAR_SETTLE_MS
+                }
+                if (wasHidden != barHidden || wasCompact != barCompact) {
+                    wasHidden = barHidden
+                    wasCompact = barCompact
+                    settleUntil = android.os.SystemClock.uptimeMillis() + BAR_SETTLE_MS
+                }
+                val settling = android.os.SystemClock.uptimeMillis() < settleUntil
                 if (tab.geckoFullscreen) {
                     barHidden = true
                     return@runCatching
@@ -94,6 +116,14 @@ internal fun BrowserUiState.BarAutoHideEffects(
                         return@runCatching
                     }
                     val offset = tab.scrollOffsetY.coerceAtLeast(0)
+                    if (settling) {
+                        last = offset
+                        scrollDownAccum = 0f
+                        scrollUpAccum = 0f
+                        lastShow = offset
+                        barOverlap = barCompact
+                        return@runCatching
+                    }
                     val dy = offset - last
                     when {
                         offset <= 12 -> {
@@ -105,7 +135,7 @@ internal fun BrowserUiState.BarAutoHideEffects(
                         dy > 0 -> {
                             scrollUpAccum = 0f
                             scrollDownAccum += dy
-                            if (scrollDownAccum >= 100f && offset - lastShow >= 96f) {
+                            if (!tab.loading && scrollDownAccum >= 100f && offset - lastShow >= 96f) {
                                 barCompact = true
                                 scrollDownAccum = 0f
                                 scrollUpAccum = 0f
@@ -155,6 +185,13 @@ internal fun BrowserUiState.BarAutoHideEffects(
                     return@runCatching
                 }
                 val offset = tab.scrollOffsetY.coerceAtLeast(0)
+                if (settling) {
+                    last = offset
+                    scrollDownAccum = 0f
+                    scrollUpAccum = 0f
+                    lastShow = offset
+                    return@runCatching
+                }
                 val dy = offset - last
                 when {
                     offset <= 12 -> {
@@ -168,7 +205,8 @@ internal fun BrowserUiState.BarAutoHideEffects(
                         scrollUpAccum = 0f
                         scrollDownAccum += dy
                         // 向下累计约 100px 且离开顶部足够远才隐藏，降低误触
-                        if (scrollDownAccum >= 100f && offset - lastShow >= 96f) {
+                        // 页面加载中（重排、滚动位置还在跳）不收起栏
+                        if (!tab.loading && scrollDownAccum >= 100f && offset - lastShow >= 96f) {
                             barHidden = true
                             scrollDownAccum = 0f
                             scrollUpAccum = 0f
