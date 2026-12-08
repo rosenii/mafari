@@ -564,7 +564,14 @@ fun BrowserScreen(
         }
     }
     // 拉伸用掉之后沿用用掉那一刻的判定，探测结果来回翻转不再改变状态栏形态
-    val keepStatusInset = statusBandActive && (if (tab.statusStretchSpent) tab.statusKeepLatched else tab.pageHasTopBar)
+    // 只允许「没有 → 有」单向升级：探测到页面带固定顶栏就保持留白，之后探测结果翻转（页面滑动时顶栏会收起）也不再撤销，
+    // 直到页面重新加载；没探测到的页面，顶栏之后才出现（如 YouTube 上滑后顶栏回落）也能跟上。最多切换一次，不会闪
+    val keepStatusInset = statusBandActive && (tab.pageHasTopBar || (tab.statusStretchSpent && tab.statusKeepLatched))
+    if (statusBandActive) {
+        LaunchedEffect(tab.id, tab.pageHasTopBar, tab.statusStretchSpent) {
+            if (tab.statusStretchSpent && tab.pageHasTopBar) tab.statusKeepLatched = true
+        }
+    }
     val stretchArmed = !tab.statusStretchSpent
     // 页面加载完成后第一次离开顶部，就让网页铺到屏幕顶（不管栏是收起还是下滑后重新展开），状态栏的渐进模糊直接采样网页，
     // 范围包含整个状态栏；「留白 + 拉伸取样」只在页面（重新）加载完成后、未滑动时用一次，滑回顶部也不恢复（见 StatusInsetPolicy）
