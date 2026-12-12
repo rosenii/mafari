@@ -138,7 +138,7 @@ BrowserChunk {
                 summary = downloadRequest?.let {
                     it.fileName + "\n" +
                         when {
-                            it.tempPath != null -> tr("页面内文件（blob）")
+                            it.tempPath != null || it.deferred != null -> tr("页面内文件（blob）")
                             it.dataUri != null -> tr("页面内文件（data）")
                             else -> tr("保存到 /sdcard/Download/mafari")
                         }
@@ -170,6 +170,13 @@ BrowserChunk {
                                 onClick = {
                                     val req = downloadRequest
                                     pendingDownload = null
+                                    val deferred = req.deferred
+                                    if (deferred != null) {
+                                        // blob 先确认再读取：确认后才开始读，读完自动保存
+                                        deferred.invoke()
+                                        android.widget.Toast.makeText(context, tr("正在读取文件，读完将自动保存。期间请勿关闭或离开本页"), android.widget.Toast.LENGTH_LONG).show()
+                                        return@AppDialogButton
+                                    }
                                     val temp = req.tempPath?.let { java.io.File(it) }
                                     val handed = temp != null && ExternalDownloader.active(context) &&
                                         ExternalDownloader.handLocal(context, temp, req.fileName, req.mime)

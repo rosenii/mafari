@@ -296,6 +296,9 @@ class BrowserTab(
     /** 下载请求回调（交给界面弹确认框）。blob/data 由 extractBlob 抽取后走 onBlobReady。 */
     var onDownload: ((url: String, userAgent: String?, disposition: String?, mime: String?) -> Unit)? = null
 
+    /** blob 下载（设置里开了「先确认再读取」时）：先交给界面弹保存确认，确认后再调 [extractBlob]（autoSave = true） */
+    var onBlobAsk: ((url: String, userAgent: String?, disposition: String?, mime: String?) -> Unit)? = null
+
     /** 页面要求选文件 / 拍照 / 录像：由界面拉起系统选择器或相机 */
     var onShowFileChooser: (
         params: WebChromeClient.FileChooserParams,
@@ -550,7 +553,8 @@ class BrowserTab(
         userAgent: String? = null,
         disposition: String? = null,
         mime: String? = null,
-    ) = blob.extract(url, userAgent, disposition, mime)
+        autoSave: Boolean = false,
+    ) = blob.extract(url, userAgent, disposition, mime, autoSave)
 
     /**
      * onPageStarted 只在导航开始时给一次（重定向前）的地址：http→https、短链跳转、站内 pushState 之后

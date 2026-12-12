@@ -29,6 +29,8 @@ internal data class DownloadRequest(
     val dataUri: String? = null,
     /** 大 blob 分片写入的缓存临时文件路径，确认后拷到 Download/mafari */
     val tempPath: String? = null,
+    /** blob 先确认再读取：确认后调用它才开始读取（读完自动保存，不再二次确认） */
+    val deferred: (() -> Unit)? = null,
     /** GM_download 要结果：取消 / 被顶替 → (false, ...)；确认后交给 Downloader 在终态回调 */
     val onResult: ((ok: Boolean, error: String?) -> Unit)? = null,
 )

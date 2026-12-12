@@ -56,6 +56,7 @@ internal fun BrowserUiState.BindTabCallbacks(
             tab.onBlobReady = null
             tab.onBlobError = null
             tab.onBlobStart = null
+            tab.onBlobAsk = null
             fileChooserChoice = null
             customView = null
             // 未决的权限请求按拒绝收尾，否则 WebView 回调 / 重定向待决标记会一直悬空
@@ -241,6 +242,17 @@ internal fun BrowserUiState.BindTabCallbacks(
                 withCookies = !tab.incognito,
                 geckoCookies = tab.engineKind == EngineKind.GECKO,
                 onResult = onResult,
+            )
+        }
+        tab.onBlobAsk = { url, ua, disposition, mime ->
+            // 先弹保存确认（此时还没读 blob，文件名取下载头 / 地址里的，读取时页面给了原名会改用原名）；确认后才开始读取
+            pendingDownload?.tempPath?.let { p -> runCatching { java.io.File(p).delete() } }
+            pendingDownload = DownloadRequest(
+                url = "",
+                userAgent = null,
+                fileName = Downloader.withExtension(Downloader.fileNameFrom(url, disposition), mime),
+                mime = mime,
+                deferred = { tab.extractBlob(url, ua, disposition, mime, autoSave = true) },
             )
         }
         tab.onBlobStart = {

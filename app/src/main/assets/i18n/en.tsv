@@ -2669,3 +2669,6 @@ Mafari 原生脚本的增删改查	Create, read, update and delete Mafari native
 H.264 兼容性最好；VP9 / AV1 画质更高，音视频由 App 自行合并	H.264 has the best compatibility; VP9 / AV1 offer higher quality, with audio and video merged by the app
 正在读取清晰度…	Reading available qualities…
 推荐	Recommended
+网页文件先确认再读取	Confirm web files before reading
+blob 文件先弹出保存确认，确认后在后台读取并自动保存；关闭则要先读完整个文件才弹确认。读取期间不要关闭或离开该网页	Ask to save blob files first, then read and save them in the background; when off, the whole file is read before asking. Don't close or leave the page while it is being read
+正在读取文件，读完将自动保存。期间请勿关闭或离开本页	Reading the file; it will be saved automatically. Don't close or leave this page meanwhile

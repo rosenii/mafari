@@ -100,6 +100,8 @@ internal fun BrowserNav.SubPage(route: AppRoute) {
                 blurEnabled = settings.blurEnabled,
                 multiThread = settings.downloadMultiThread,
                 onMultiThreadChange = { settings.updateDownloadMultiThread(it) },
+                blobConfirmFirst = settings.downloadBlobConfirmFirst,
+                onBlobConfirmFirstChange = { settings.updateDownloadBlobConfirmFirst(it) },
                 threads = settings.downloadThreads,
                 onThreadsChange = { settings.updateDownloadThreads(it) },
                 multiThreadMinMb = settings.downloadMultiThreadMinMb,

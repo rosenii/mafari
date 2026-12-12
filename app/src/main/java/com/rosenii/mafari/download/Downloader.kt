@@ -1095,6 +1095,10 @@ object Downloader {
     @Volatile
     var multiThreadEnabled = true
 
+    /** 网页 blob 下载先弹保存确认、确认后再在后台读取并直接保存（设置里可开；关闭 = 先读完整个文件再弹确认） */
+    @Volatile
+    var blobConfirmFirst = false
+
     /** m3u8 下载完成后，把 TS 转封装成 MP4（设置里可关闭） */
     @Volatile
     var hlsToMp4 = true

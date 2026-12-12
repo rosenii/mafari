@@ -601,6 +601,16 @@ class AppSettings(context: Context) {
         prefs.edit().putBoolean(KEY_DL_MULTI, enabled).apply()
     }
 
+    /** 网页 blob 下载先确认再读取：默认关闭（沿用先读完再确认） */
+    var downloadBlobConfirmFirst by mutableStateOf(prefs.getBoolean(KEY_DL_BLOB_FIRST, false))
+        private set
+
+    fun updateDownloadBlobConfirmFirst(enabled: Boolean) {
+        downloadBlobConfirmFirst = enabled
+        Downloader.blobConfirmFirst = enabled
+        prefs.edit().putBoolean(KEY_DL_BLOB_FIRST, enabled).apply()
+    }
+
     /** 多线程阈值：文件超过该大小（MB）才使用多线程下载，默认 200 MB */
     var downloadMultiThreadMinMb by mutableStateOf(
         prefs.getInt(KEY_DL_MIN_MB, DOWNLOAD_MIN_MB_DEFAULT).let { if (it in DOWNLOAD_MIN_MB_OPTIONS) it else DOWNLOAD_MIN_MB_DEFAULT },
@@ -648,6 +658,7 @@ class AppSettings(context: Context) {
         Downloader.segments = downloadThreads
         Downloader.multiThreadEnabled = downloadMultiThread
         Downloader.hlsToMp4 = hlsToMp4
+        Downloader.blobConfirmFirst = downloadBlobConfirmFirst
         Downloader.segmentMinBytes = downloadMultiThreadMinMb * 1024L * 1024L
     }
 
@@ -1514,6 +1525,7 @@ class AppSettings(context: Context) {
         const val KEY_DL_MIN_MB = "download_multithread_min_mb"
         const val KEY_DL_MULTI = "download_multithread_enabled"
         const val KEY_DL_EXTERNAL = "download_external_app"
+        const val KEY_DL_BLOB_FIRST = "download_blob_confirm_first"
         const val KEY_DL_HLS_MP4 = "download_hls_to_mp4"
         const val KEY_DL_DELETE_LOCAL = "download_delete_local_file"
         const val KEY_UA = "ua"

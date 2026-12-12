@@ -636,8 +636,14 @@ internal fun BrowserTab.setupWebView() {
         when {
             isUserScriptUrl(link) -> onUserScriptLink?.invoke(link)
             // blob：HTTP 下载器拉不到，走页面内抽取
-            link.startsWith("blob:", ignoreCase = true) ->
-                extractBlob(link, userAgent, contentDisposition, mimeType)
+            link.startsWith("blob:", ignoreCase = true) -> {
+                val ask = onBlobAsk
+                if (com.rosenii.mafari.download.Downloader.blobConfirmFirst && ask != null) {
+                    ask(link, userAgent, contentDisposition, mimeType) // 先弹保存确认，确认后才读取
+                } else {
+                    extractBlob(link, userAgent, contentDisposition, mimeType)
+                }
+            }
             // data URL 附件：直接交给界面落盘
             link.startsWith("data:", ignoreCase = true) -> {
                 val dataMime = link.substringAfter("data:").substringBefore(',').substringBefore(';')

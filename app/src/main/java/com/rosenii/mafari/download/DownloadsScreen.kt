@@ -223,6 +223,8 @@ fun DownloadsScreen(
     blurEnabled: Boolean = true,
     multiThread: Boolean = true,
     onMultiThreadChange: (Boolean) -> Unit = {},
+    blobConfirmFirst: Boolean = false,
+    onBlobConfirmFirstChange: (Boolean) -> Unit = {},
     threads: Int = 4,
     onThreadsChange: (Int) -> Unit = {},
     multiThreadMinMb: Int = DOWNLOAD_MIN_MB_DEFAULT,
@@ -311,6 +313,12 @@ fun DownloadsScreen(
                                 items = extLabels,
                                 selectedIndex = extIndex,
                                 onSelectedIndexChange = { onExternalDownloaderChange(extValues[it]) },
+                            )
+                            AppSwitchPreference(
+                                title = tr("网页文件先确认再读取"),
+                                summary = tr("blob 文件先弹出保存确认，确认后在后台读取并自动保存；关闭则要先读完整个文件才弹确认。读取期间不要关闭或离开该网页"),
+                                checked = blobConfirmFirst,
+                                onCheckedChange = onBlobConfirmFirstChange,
                             )
                             if (extIndex == 0) {
                                 AppSwitchPreference(

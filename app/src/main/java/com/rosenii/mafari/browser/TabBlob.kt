@@ -32,6 +32,8 @@ internal class TabBlob(private val tab: BrowserTab) {
     ) {
         /** 文件名来自页面（download 属性 / File.name）：保存时不得再改名 */
         var keepName = false
+        /** 先确认再读取：读完直接保存到 Download/mafari，不再回调界面二次确认 */
+        var autoSave = false
         var written = 0L
         var failed = false
         var finished = false
@@ -51,8 +53,31 @@ internal class TabBlob(private val tab: BrowserTab) {
         sessions.keys.toList().forEach { discard(it) }
     }
 
+    private fun toast(message: String) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(tab.appContext, message, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun reportError(message: String) {
-        tab.webView.post { tab.onBlobError?.invoke(message) }
+        // 界面回调在切走标签时会被摘掉：这时也要让用户知道失败了
+        tab.webView.post { tab.onBlobError?.invoke(message) ?: toast(message) }
+    }
+
+    /** 先确认再读取的 blob 读完了：不经界面，后台直接保存（切到别的标签也能完成） */
+    private fun autoSaveFile(file: java.io.File, name: String, mime: String?) {
+        Thread({
+            val ctx = tab.appContext
+            val handed = com.rosenii.mafari.download.ExternalDownloader.active(ctx) &&
+                com.rosenii.mafari.download.ExternalDownloader.handLocal(ctx, file, name, mime)
+            if (handed) {
+                toast(tr("已交给 {0} 下载", com.rosenii.mafari.download.ExternalDownloader.labelOf(com.rosenii.mafari.download.ExternalDownloader.target)))
+            } else {
+                val ok = runCatching { Downloader.saveFile(ctx, file, name, mime) }.getOrDefault(false)
+                runCatching { file.delete() }
+                toast(if (ok) tr("已保存到 Download/mafari") else tr("保存失败"))
+            }
+        }, "mafari-blob-save").start()
     }
 
     /** 以 "MafariBlob" 名挂到 WebView 的 JS 桥 */
@@ -113,6 +138,10 @@ internal class TabBlob(private val tab: BrowserTab) {
             val name = if (session.keepName) session.name else Downloader.withExtension(session.name, session.mime)
             val mime = session.mime
             val path = session.file.absolutePath
+            if (session.autoSave) {
+                autoSaveFile(session.file, name, mime)
+                return
+            }
             tab.webView.post { tab.onBlobReady?.invoke(null, name, mime, path) }
         }
 
@@ -134,6 +163,7 @@ internal class TabBlob(private val tab: BrowserTab) {
         userAgent: String? = null,
         disposition: String? = null,
         mime: String? = null,
+        autoSave: Boolean = false,
     ) {
         val fileName = Downloader.fileNameFrom(url, disposition)
         val preferredMime = mime ?: "application/octet-stream"
@@ -144,6 +174,7 @@ internal class TabBlob(private val tab: BrowserTab) {
             return
         }
         sessions[token] = BlobSession(file, stream, fileName, mime?.takeIf { it.isNotBlank() && it != "application/octet-stream" })
+            .also { it.autoSave = autoSave }
         // 分片 256KB 二进制 → base64 约 350KB，避开 JS 桥接/字符串上限
         val js = """
             (function(){
