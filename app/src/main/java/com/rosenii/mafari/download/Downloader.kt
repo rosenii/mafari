@@ -397,8 +397,10 @@ object Downloader {
         referer: String?,
         withCookies: Boolean,
         geckoCookies: Boolean,
+        /** 画质弹窗里选的流（[HlsDownload.Option.key]）；null = 默认（H.264 里码率最高的） */
+        variantKey: String? = null,
     ): Long = startInternal(
-        context.applicationContext, url, userAgent, fileName, HlsDownload.MIME_MARK,
+        context.applicationContext, HlsDownload.withVariant(url, variantKey), userAgent, fileName, HlsDownload.MIME_MARK,
         null, referer, withCookies, geckoCookies,
     )
 

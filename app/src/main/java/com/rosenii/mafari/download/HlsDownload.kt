@@ -49,7 +49,50 @@ internal object HlsDownload {
     private class Playlist(val segs: List<Seg>, val mapUrl: String?)
     /** 一次要下载的分片：属于视频轨还是音频轨由 [dir] 区分（两条轨的分片序号各自从 0 起） */
     private class Job(val seg: Seg, val dir: File, val stripTs: Boolean)
-    private class Variant(val url: String, val audioGroup: String?)
+    private class Variant(
+        val url: String, val audioGroup: String?, val bw: Long, val codecs: String,
+        val width: Int, val height: Int, val fps: Int,
+    ) {
+        /** 用户选的画质靠它在（可能重新取回的）主清单里认出同一条流 */
+        val key: String get() = variantKey(bw, width, height, fps, codecs)
+    }
+
+    /** 画质弹窗里的一项（HlsQualityPicker 用） */
+    internal data class Option(
+        val key: String, val width: Int, val height: Int, val fps: Int, val bandwidth: Long,
+        /** H.264 / H.265 / VP9 / AV1 … */
+        val codec: String,
+        /** 系统 MediaMuxer 封不进 MP4 的编码：音视频要走自写的 box 合并 */
+        val boxMerge: Boolean,
+    )
+
+    /** 选画质后，把所选流的 key 挂在任务地址的 fragment 上（HTTP 请求不会带 fragment；随任务落库，重试 / 重启后仍然生效） */
+    private const val VARIANT_MARK = "#mafari-hls="
+
+    private fun variantKey(bw: Long, w: Int, h: Int, fps: Int, codecs: String) = "$bw|${w}x$h|$fps|$codecs"
+
+    fun withVariant(url: String, key: String?): String =
+        if (key.isNullOrEmpty()) url else url.substringBefore(VARIANT_MARK) + VARIANT_MARK + java.net.URLEncoder.encode(key, "UTF-8")
+
+    /** CODECS 里的视频编码（第一个不是音频的那项） */
+    private fun videoCodecOf(codecs: String): String? =
+        codecs.lowercase().split(',').map { it.trim() }
+            .firstOrNull { it.isNotEmpty() && !it.startsWith("mp4a") && !it.startsWith("opus") && !it.startsWith("ec-3") && !it.startsWith("ac-3") && !it.startsWith("flac") && !it.startsWith("vorbis") }
+
+    private fun codecLabel(c: String?): String = when {
+        c == null -> "?"
+        c.startsWith("avc") -> "H.264"
+        c.startsWith("hvc1") || c.startsWith("hev1") -> "H.265"
+        c.startsWith("vp09") || c.startsWith("vp9") -> "VP9"
+        c.startsWith("av01") -> "AV1"
+        else -> c.substringBefore('.').uppercase()
+    }
+
+    /** 不是 H.264 / H.265（也不是「清单没写」）：系统 MediaMuxer 的 MP4 容器不保证封得进去 */
+    private fun needsBoxMerge(codecs: String): Boolean {
+        val c = videoCodecOf(codecs) ?: return false
+        return !(c.startsWith("avc") || c.startsWith("hvc1") || c.startsWith("hev1"))
+    }
 
     // ───────────────────────── 清单解析 ─────────────────────────
 
@@ -74,19 +117,67 @@ internal object HlsDownload {
         return iv
     }
 
-    /** 主清单：取码率最高的子清单；不是主清单返回 null */
-    private fun pickVariant(base: String, text: String): Variant? {
+    private fun parseVariants(base: String, text: String): List<Variant> {
         val lines = text.lines().map { it.trim() }
-        var bestBw = -1L
-        var best: Variant? = null
+        val out = ArrayList<Variant>()
         for (i in lines.indices) {
             if (!lines[i].startsWith("#EXT-X-STREAM-INF:")) continue
             val a = attrs(lines[i].substringAfter(':'))
-            val bw = a["BANDWIDTH"]?.toLongOrNull() ?: 0L
             val uri = (i + 1 until lines.size).map { lines[it] }.firstOrNull { it.isNotEmpty() && !it.startsWith("#") } ?: continue
-            if (bw > bestBw) { bestBw = bw; best = Variant(resolve(base, uri), a["AUDIO"]) }
+            val res = a["RESOLUTION"]?.lowercase()?.split('x')
+            val fps = a["FRAME-RATE"]?.toDoubleOrNull()?.let { Math.round(it).toInt() } ?: 0
+            out += Variant(
+                resolve(base, uri), a["AUDIO"], a["BANDWIDTH"]?.toLongOrNull() ?: 0L, a["CODECS"].orEmpty(),
+                res?.getOrNull(0)?.toIntOrNull() ?: 0, res?.getOrNull(1)?.toIntOrNull() ?: 0, fps,
+            )
         }
-        return best
+        return out
+    }
+
+    /**
+     * 主清单：选子清单；不是主清单返回 null。
+     * [prefKey]：用户在画质弹窗里选的流，认得出就用它。
+     * 没指定时的默认（低画质方案，和以前一样走系统封装）：先按 CODECS 过滤出 avc1 > hvc1/hev1 的流，同一档里取码率最高；
+     * 清单没写 CODECS 或没有兼容的才退回「全局码率最高」。YouTube 主清单里码率最高的往往是 VP9 / AV1，默认不选它们。
+     */
+    private fun pickVariant(base: String, text: String, prefKey: String?): Variant? {
+        val all = parseVariants(base, text)
+        if (all.isEmpty()) return null
+        if (prefKey != null) all.firstOrNull { it.key == prefKey }?.let { return it }
+        fun rank(v: Variant): Int {
+            val c = v.codecs.lowercase()
+            return when {
+                c.isEmpty() -> 1
+                c.contains("avc1") -> 3
+                c.contains("hvc1") || c.contains("hev1") -> 2
+                else -> 0
+            }
+        }
+        val best = all.maxOf { rank(it) }
+        val pool = if (best >= 1) all.filter { rank(it) == best } else all
+        return pool.maxByOrNull { it.bw }?.also {
+            com.rosenii.mafari.util.Diag.log("hls pick variant rank=${rank(it)} bw=${it.bw} codecs=${it.codecs} of ${all.size}")
+        }
+    }
+
+    /**
+     * 取主清单，列出可选画质（给下载前的画质弹窗）。不是主清单 / 只有一档时返回空 / 单项，调用方直接用默认下载。
+     * 只列有分辨率的视频流；排序：分辨率高 → 低，同分辨率 H.264 在前，再按码率。
+     */
+    suspend fun probeOptions(url: String, ua: String?, referer: String?, withCookies: Boolean, gecko: Boolean): List<Option> {
+        val clean = url.substringBefore(VARIANT_MARK)
+        val task = DownloadTask(
+            name = "", url = clean, userAgent = ua, mime = MIME_MARK,
+            referer = referer?.takeIf { it.startsWith("http", ignoreCase = true) }, withCookies = withCookies, geckoCookies = gecko,
+        )
+        val text = String(fetchBytes(task, clean), Charsets.UTF_8)
+        if (!text.contains("#EXT-X-STREAM-INF")) return emptyList()
+        val vs = parseVariants(clean, text)
+        val withRes = vs.filter { it.height > 0 }.ifEmpty { vs }
+        return withRes
+            .map { v -> Option(v.key, v.width, v.height, v.fps, v.bw, codecLabel(videoCodecOf(v.codecs)), needsBoxMerge(v.codecs)) }
+            .distinctBy { it.key }
+            .sortedWith(compareByDescending<Option> { it.height }.thenBy { if (it.codec == "H.264") 0 else 1 }.thenByDescending { it.bandwidth })
     }
 
     /**
@@ -238,12 +329,16 @@ internal object HlsDownload {
         val dir = Downloader.taskDir(Downloader.app, id).apply { mkdirs() }
         val hdir = File(dir, "hls").apply { mkdirs() }
 
-        var url = task.url
+        val prefKey = task.url.substringAfter(VARIANT_MARK, "").takeIf { it.isNotEmpty() }
+            ?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrNull() }
+        var url = task.url.substringBefore(VARIANT_MARK)
         var text = String(fetchBytes(task, url), Charsets.UTF_8)
         var audioUrl: String? = null
+        var chosen: Variant? = null
         repeat(3) {
             if (text.contains("#EXT-X-STREAM-INF")) {
-                val v = pickVariant(url, text) ?: throw IllegalStateException(tr("无法解析 m3u8 清单"))
+                val v = pickVariant(url, text, if (chosen == null) prefKey else null) ?: throw IllegalStateException(tr("无法解析 m3u8 清单"))
+                if (chosen == null) chosen = v
                 audioUrl = pickAudio(url, text, v.audioGroup) ?: audioUrl
                 url = v.url
                 text = String(fetchBytes(task, url), Charsets.UTF_8)
@@ -267,10 +362,12 @@ internal object HlsDownload {
 
         // 续传依据：分片数没变才沿用已下载的分片
         val sig = File(hdir, "count")
-        if (sig.exists() && sig.readText() != jobs.size.toString()) hdir.listFiles()?.forEach { it.deleteRecursively() }
+        // 签名里带上所选子清单 / 音频清单的地址：重试时若换了编码（如从 VP9 改选 H.264），分片数相同也不能沿用旧分片
+        val sigText = "${jobs.size}|${url.hashCode()}|${audioUrl?.hashCode() ?: 0}"
+        if (sig.exists() && sig.readText() != sigText) hdir.listFiles()?.forEach { it.deleteRecursively() }
         hdir.mkdirs()
         if (audioPl != null) adir.mkdirs()
-        sig.writeText(jobs.size.toString())
+        sig.writeText(sigText)
 
         val keys = ConcurrentHashMap<String, ByteArray>()
         val initFile = File(hdir, "init.bin")
@@ -380,7 +477,9 @@ internal object HlsDownload {
             runCatching { audioPart.delete() }
             concat(audioPart, if (audioMap != null) audioInit else null, jobs.filter { it.dir == adir })
             var lastNotify = 0L
-            val ok = HlsRemux.muxAv(part, audioPart, mux) { p ->
+            // 默认（H.264 / H.265）走系统封装；VP9 / AV1 等系统封不进 MP4 的编码直接走自写的 box 合并，系统封装失败时也回退到它
+            val preferBox = chosen?.let { needsBoxMerge(it.codecs) } == true
+            val ok = HlsRemux.mergeAv(part, audioPart, mux, preferBox) { p ->
                 val now = System.currentTimeMillis()
                 if (now - lastNotify >= 500) {
                     lastNotify = now

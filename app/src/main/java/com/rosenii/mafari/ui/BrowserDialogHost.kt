@@ -567,6 +567,8 @@ BrowserChunk {
             },
             onDismiss = { sniffDialogShow = false },
         )
+        // 悬浮播放器「下载」遇到多画质的 HLS 时的画质选择
+        HlsQualityDialog(backdrop = if (glassAvailable) glassBackdrop else null)
 
         val permPrompt = webPermPrompt
         // 「记住此网站的选择」：只有 Gecko 的网站权限带 permKey，选了之后写进例外网站

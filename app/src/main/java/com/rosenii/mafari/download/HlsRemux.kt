@@ -9,6 +9,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import com.rosenii.mafari.util.Diag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -119,6 +120,28 @@ internal object HlsRemux {
     }
 
     /**
+     * 音视频合成一个带声音的 MP4（只合并、不重新编码）。
+     * [preferBox] 为 false：先用系统 MediaMuxer（H.264 / H.265 + AAC），失败再回退到自写的 box 合并；
+     * 为 true：直接走 [Mp4Merge]（VP9 / AV1 / Opus 等 MediaMuxer 封不进 MP4 的编码）。
+     */
+    suspend fun mergeAv(video: File, audio: File, dst: File, preferBox: Boolean, onProgress: (Float) -> Unit): Boolean {
+        if (!preferBox && muxAv(video, audio, dst, onProgress)) return true
+        val ctx = currentCoroutineContext()
+        runCatching { dst.delete() }
+        return try {
+            Mp4Merge.merge(video, audio, dst, onProgress) { ctx.ensureActive() }
+            (dst.length() > 0).also { if (!it) runCatching { dst.delete() } }
+        } catch (e: CancellationException) {
+            runCatching { dst.delete() }
+            throw e
+        } catch (e: Exception) {
+            Diag.log("box merge failed: ${e::class.java.simpleName}: ${e.message}")
+            runCatching { dst.delete() }
+            false
+        }
+    }
+
+    /**
      * 把分开下载的视频轨和音频轨（YouTube 这类 HLS 把音频放在独立的 EXT-X-MEDIA 音频轨里）合成一个带声音的 MP4。
      * 两条轨各取第一条视频 / 音频轨，按时间戳交错写入，不重新编码；两个文件的起点取较小者作为 0，保持原有的音画相对偏移。
      * 系统不支持的编码、缺少视频 / 音频轨、或任何一步出错都返回 false 并清掉半成品。
@@ -148,7 +171,11 @@ internal object HlsRemux {
                 val f = ax.getTrackFormat(i)
                 if ((f.getString(MediaFormat.KEY_MIME) ?: continue).startsWith("audio/")) { ai = i; af = f; break }
             }
-            if (vi < 0 || ai < 0 || vf == null || af == null) return false
+            if (vi < 0 || ai < 0 || vf == null || af == null) {
+                Diag.log("muxAv: missing track v=$vi(${vx.trackCount}) a=$ai(${ax.trackCount})")
+                return false
+            }
+            Diag.log("muxAv: video=${vf.getString(MediaFormat.KEY_MIME)} audio=${af.getString(MediaFormat.KEY_MIME)}")
             vx.selectTrack(vi)
             ax.selectTrack(ai)
 
@@ -185,7 +212,7 @@ internal object HlsRemux {
                     onProgress((read / total).coerceIn(0f, 1f))
                 }
             }
-            if (count == 0) return false
+            if (count == 0) { Diag.log("muxAv: no samples"); return false }
             m.stop()
             started = false
             m.release()
@@ -194,7 +221,8 @@ internal object HlsRemux {
             return ok
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Diag.log("muxAv failed: ${e::class.java.simpleName}: ${e.message}")
             return false
         } finally {
             runCatching { vx.release() }

@@ -307,7 +307,9 @@ class NativePlayerActivity : ComponentActivity() {
     @androidx.compose.runtime.Composable
     private fun PlayerPage(p: MafariPlayer, title: String) {
         val cast = if (p.request.isLocal) null else cast // 本地文件不能投屏
-        val pickerOpen = cast?.pickerUi?.show == true
+        // 「投屏到」面板和下载画质弹窗共用「窗口临时铺满」的宿主
+        val qualityOpen = com.rosenii.mafari.ui.HlsQualityPicker.pending != null
+        val pickerOpen = cast?.pickerUi?.show == true || qualityOpen
         // 弹窗出现：先挂宿主并撑满窗口；收起动画结束（onDismissFinished）再还原
         LaunchedEffect(pickerOpen) { if (pickerOpen) castSheetHost = true }
         LaunchedEffect(castSheetHost) { applyWindowMode() }
@@ -420,21 +422,28 @@ class NativePlayerActivity : ComponentActivity() {
             }
         }
         // 「投屏到」：抽象层的底部弹窗（和浏览器里其它 sheet 同一套材质）。弹窗层要 Scaffold 当宿主，只在需要时挂
-        if (cast != null && castSheetHost) {
+        if (castSheetHost) {
             Scaffold(
                 modifier = Modifier.matchParentSize(),
                 containerColor = Color.Transparent,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
             ) { _ ->
-                AppBottomSheet(
-                    show = cast.pickerUi.show,
-                    title = tr("投屏到"),
-                    backdrop = null,
-                    onDismissRequest = { cast.pickerUi.cancel() },
-                    onDismissFinished = { castSheetHost = false },
-                ) {
-                    CastPickerBody(cast.pickerUi)
+                if (cast != null) {
+                    AppBottomSheet(
+                        show = cast.pickerUi.show,
+                        title = tr("投屏到"),
+                        backdrop = null,
+                        onDismissRequest = { cast.pickerUi.cancel() },
+                        onDismissFinished = { if (com.rosenii.mafari.ui.HlsQualityPicker.pending == null) castSheetHost = false },
+                    ) {
+                        CastPickerBody(cast.pickerUi)
+                    }
                 }
+                // 下载画质（HLS 多画质）：抽象层的 glass 对话框
+                com.rosenii.mafari.ui.HlsQualityDialog(
+                    backdrop = null,
+                    onDismissFinished = { if (cast?.pickerUi?.show != true) castSheetHost = false },
+                )
             }
         }
         }
@@ -689,7 +698,7 @@ class NativePlayerActivity : ComponentActivity() {
         val name = r.downloadName()
         val ctx = applicationContext
         if (r.isHls()) {
-            Downloader.startHls(ctx, r.url, ua, name, referer, true, r.gecko)
+            com.rosenii.mafari.ui.HlsQualityPicker.download(ctx, r.url, ua, name, referer, true, r.gecko)
         } else {
             Downloader.start(ctx, r.url, ua, name, null, null, referer, true, r.gecko)
         }

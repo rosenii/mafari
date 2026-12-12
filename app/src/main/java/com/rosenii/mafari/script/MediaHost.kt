@@ -231,7 +231,7 @@ object MediaHost {
                         val gecko = engine == "gecko"
                         val hls = o.optString("type") == "hls"
                         if (hls) {
-                            com.rosenii.mafari.download.Downloader.startHls(ctx, url, ua, name, referer, true, gecko)
+                            com.rosenii.mafari.ui.HlsQualityPicker.download(ctx, url, ua, name, referer, true, gecko)
                         } else {
                             com.rosenii.mafari.download.Downloader.start(
                                 ctx, url, ua, name, null, null, referer, true, gecko,
