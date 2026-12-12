@@ -16,7 +16,7 @@ import java.io.RandomAccessFile
  * 在 MP4 的 box 层面把「视频 fMP4」和「音频 fMP4」合成一个普通（非分片）MP4：不重新编码、不经过系统编码器，
  * 所以 VP9 / AV1 / Opus 这类 MediaMuxer 封不进 MP4 的编码也能合。纯 JVM 代码，不依赖 android.*。
  *
- * 输入：HLS 下载器拼好的文件，形如 `init(ftyp+moov) + (styp/sidx/moof+mdat)*`。
+ * 输入：HLS 下载器拼好的文件，形如 `init(ftyp+moov) + (styp/sidx/moof+mdat)*`；也接受普通（非分片）MP4。
  * 输出：`ftyp + moov(带完整的样本表) + mdat`，moov 在前（边下边播 / 相册预览 / 拖动进度都友好）。
  *
  * 做法：
@@ -182,6 +182,7 @@ internal object Mp4Merge {
             }
         }
         if (!gotMoov) throw Unsupported("no moov in ${f.name}")
+        if (td.sizes.n == 0) readStbl(td, f.length()) // 普通（非分片）MP4：样本信息在 moov 的样本表里
         if (td.sizes.n == 0) throw Unsupported("no samples in ${f.name}")
         return td
     }
@@ -244,6 +245,65 @@ internal object Mp4Merge {
             }
         }
         return running
+    }
+
+    /** 从普通 MP4 的 stbl 读样本（TS / AAC 经系统 MediaMuxer 换封装后就是这种） */
+    private fun readStbl(td: TrackData, fileLen: Long) {
+        val stbl = td.trak.child("mdia")?.child("minf")?.child("stbl") ?: return
+        val stsz = stbl.child("stsz")?.payload ?: return
+        val stsc = stbl.child("stsc")?.payload ?: return
+        val stts = stbl.child("stts")?.payload ?: return
+        val stco = stbl.child("stco")?.payload
+        val co = stco ?: stbl.child("co64")?.payload ?: return
+        val uniform = u32(stsz, 4)
+        val count = u32(stsz, 8).toInt()
+        if (count == 0) return
+
+        for (i in 0 until u32(stts, 4).toInt()) {
+            val d = i32(stts, 12 + i * 8)
+            repeat(u32(stts, 8 + i * 8).toInt()) { td.durs.add(d) }
+        }
+        if (td.durs.n != count) throw Unsupported("stts / stsz mismatch")
+        stbl.child("ctts")?.payload?.let { c ->
+            for (i in 0 until u32(c, 4).toInt()) {
+                val v = i32(c, 12 + i * 8)
+                if (v != 0) td.hasCto = true
+                if (v < 0) td.hasNegCto = true
+                repeat(u32(c, 8 + i * 8).toInt()) { td.ctos.add(v) }
+            }
+        }
+        while (td.ctos.n < count) td.ctos.add(0)
+        for (i in 0 until count) td.sizes.add(if (uniform != 0L) uniform.toInt() else i32(stsz, 12 + i * 4))
+        val stss = stbl.child("stss")?.payload
+        if (stss == null) {
+            for (i in 1..count) td.syncIdx.add(i)
+        } else {
+            td.allSync = false
+            for (i in 0 until u32(stss, 4).toInt()) td.syncIdx.add(i32(stss, 8 + i * 4))
+        }
+
+        val entries = u32(stsc, 4).toInt()
+        var e = 0
+        var s = 0
+        var time = 0L
+        for (chunk in 0 until u32(co, 4).toInt()) {
+            while (e + 1 < entries && u32(stsc, 8 + (e + 1) * 12) <= chunk + 1) e++
+            val n = minOf(u32(stsc, 12 + e * 12).toInt(), count - s)
+            if (n <= 0) break
+            val off = if (stco != null) u32(co, 8 + chunk * 4) else u64(co, 8 + chunk * 8)
+            var len = 0L
+            var dur = 0L
+            for (i in s until s + n) { len += td.sizes.a[i].toLong(); dur += td.durs.a[i].toLong() }
+            if (off + len > fileLen) throw Unsupported("sample data out of range")
+            td.chunks += Chunk(td, off, len, time.toDouble() / td.timescale, n)
+            td.chunkSamples.add(n)
+            td.bytes += len
+            time += dur
+            s += n
+        }
+        if (s != count) throw Unsupported("incomplete sample table")
+        td.startDts = 0L
+        td.totalDur = time
     }
 
     // ───────────────────────── 建样本表 ─────────────────────────

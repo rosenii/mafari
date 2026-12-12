@@ -172,6 +172,9 @@ object Downloader {
     /** 终态回调（GM_download 的 onload / onerror）：完成、最终失败、被删除各触发一次；暂停不算终态 */
     private val completions = ConcurrentHashMap<Long, (Boolean, String?) -> Unit>()
 
+    /** 重试也不会成功的错误（合并失败、所选画质消失等）：直接把任务标记为失败 */
+    internal class FatalDownload(message: String) : Exception(message)
+
     private fun settle(id: Long, ok: Boolean, error: String? = null) {
         val cb = completions.remove(id) ?: return
         android.os.Handler(android.os.Looper.getMainLooper()).post { runCatching { cb(ok, error) } }
@@ -514,6 +517,11 @@ object Downloader {
                     toast(app, tr("下载完成：{0}", finished?.name ?: tr("文件")))
                     return@launch
                 } catch (e: CancellationException) {
+                    return@launch
+                } catch (e: FatalDownload) {
+                    if (!isActive) return@launch
+                    Diag.log("download $id failed: ${e.message}")
+                    failTask(id, e.message ?: e.javaClass.simpleName)
                     return@launch
                 } catch (e: RestartDownload) {
                     if (!isActive) return@launch

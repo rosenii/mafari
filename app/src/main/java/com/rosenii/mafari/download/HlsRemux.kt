@@ -30,7 +30,7 @@ internal object HlsRemux {
     private const val JUMP_BACK_US = 2_000_000L
 
     /** @param onProgress 0f..1f，按已读字节占源文件的比例估算 */
-    suspend fun tsToMp4(src: File, dst: File, onProgress: (Float) -> Unit): Boolean {
+    suspend fun tsToMp4(src: File, dst: File, requireVideo: Boolean = true, onProgress: (Float) -> Unit): Boolean {
         runCatching { dst.delete() }
         val ex = MediaExtractor()
         var mux: MediaMuxer? = null
@@ -51,7 +51,7 @@ internal object HlsRemux {
                     else -> {}
                 }
             }
-            if (!hasVideo) return false
+            if (picked.isEmpty() || (requireVideo && !hasVideo)) return false
 
             val m = MediaMuxer(dst.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             mux = m
@@ -120,36 +120,55 @@ internal object HlsRemux {
     }
 
     /**
-     * 音视频合成一个带声音的 MP4（只合并、不重新编码）。
-     * 两条轨都是 fMP4（[bothFmp4]，HLS 带 EXT-X-MAP）时，**先走自写的 [Mp4Merge]**：纯 box 层面合并，任何编码（H.264 / H.265 / VP9 / AV1 + AAC / Opus）都行，
-     * 不依赖设备的 MediaExtractor / MediaMuxer（它们对分片 MP4、HE-AAC、Opus、VP9 的支持因机型 / 系统版本而异，之前总是先在这里失败再回退）；
-     * 失败再回退系统 MediaMuxer。有 TS 分片（不是 fMP4）时 [Mp4Merge] 处理不了，只能走系统封装。
-     * [preferBox] 为 true 且不是 [bothFmp4]：系统封装不了的编码，没有别的办法，直接返回 false。
+     * 音视频合成一个带声音的 MP4（只合并、不重新编码）。成功返回 null，失败返回原因。
+     * 至少一条轨是 MP4 / fMP4（按文件内容判断，不看清单有没有 EXT-X-MAP），或系统封装不了（[preferBox]）时走 [Mp4Merge]；
+     * 另一条是 TS / AAC 的话先用系统组件换成 MP4 容器（YouTube 会出现「视频 fMP4 + 音频 TS」的组合）。
+     * [Mp4Merge] 失败再回退系统 MediaMuxer。
      */
-    suspend fun mergeAv(video: File, audio: File, dst: File, preferBox: Boolean, bothFmp4: Boolean = true, onProgress: (Float) -> Unit): Boolean {
+    suspend fun mergeAv(video: File, audio: File, dst: File, preferBox: Boolean, onProgress: (Float) -> Unit): String? {
         val ctx = currentCoroutineContext()
-        Diag.log("mergeAv: video=${video.length()}B audio=${audio.length()}B bothFmp4=$bothFmp4 preferBox=$preferBox")
-        if (bothFmp4) {
-            runCatching { dst.delete() }
+        val videoMp4 = isMp4(video)
+        val audioMp4 = isMp4(audio)
+        Diag.log("mergeAv: video=${video.length()}B mp4=$videoMp4 audio=${audio.length()}B mp4=$audioMp4 preferBox=$preferBox")
+        var reason: String? = null
+        if (videoMp4 || audioMp4 || preferBox) {
+            val vTmp = File(dst.path + ".v")
+            val aTmp = File(dst.path + ".a")
             try {
-                Mp4Merge.merge(video, audio, dst, onProgress) { ctx.ensureActive() }
-                if (dst.length() > 0) { Diag.log("mergeAv: box merge ok ${dst.length()}B"); return true }
-                Diag.log("mergeAv: box merge produced empty file")
+                runCatching { dst.delete() }
+                val v = if (videoMp4) video else vTmp.also {
+                    check(tsToMp4(video, it) {}) { "cannot convert video TS" }
+                }
+                val a = if (audioMp4) audio else aTmp.also {
+                    check(tsToMp4(audio, it, requireVideo = false) {}) { "cannot convert audio TS/AAC" }
+                }
+                Mp4Merge.merge(v, a, dst, onProgress) { ctx.ensureActive() }
+                if (dst.length() > 0) { Diag.log("mergeAv: box merge ok ${dst.length()}B"); return null }
+                reason = "empty output"
             } catch (e: CancellationException) {
                 runCatching { dst.delete() }
                 throw e
             } catch (e: Throwable) { // 含 OOM / 越界等：别让合并的异常把任务弄崩，回退系统封装
-                Diag.log("mergeAv: box merge failed: ${e::class.java.simpleName}: ${e.message}")
+                reason = "${e::class.java.simpleName}: ${e.message}"
+            } finally {
+                runCatching { vTmp.delete() }
+                runCatching { aTmp.delete() }
             }
+            Diag.log("mergeAv: box merge failed: $reason")
             runCatching { dst.delete() }
         }
-        if (!bothFmp4 || !preferBox) {
-            if (muxAv(video, audio, dst, onProgress)) { Diag.log("mergeAv: system mux ok ${dst.length()}B"); return true }
-            Diag.log("mergeAv: system mux failed")
-        }
+        if (muxAv(video, audio, dst, onProgress)) { Diag.log("mergeAv: system mux ok ${dst.length()}B"); return null }
+        Diag.log("mergeAv: system mux failed")
         runCatching { dst.delete() }
-        return false
+        return reason ?: "system muxer failed"
     }
+
+    /** 按首个 box 类型判断是不是 MP4 / fMP4（TS 以 0x47 开头，裸 AAC 以 ID3 / ADTS 头开头） */
+    private fun isMp4(f: File): Boolean = runCatching {
+        val head = ByteArray(8)
+        java.io.RandomAccessFile(f, "r").use { it.readFully(head) }
+        String(head, 4, 4, Charsets.ISO_8859_1) in setOf("ftyp", "styp", "moov", "moof", "sidx", "emsg", "free", "prft", "uuid")
+    }.getOrDefault(false)
 
     /**
      * 把分开下载的视频轨和音频轨（YouTube 这类 HLS 把音频放在独立的 EXT-X-MEDIA 音频轨里）合成一个带声音的 MP4。

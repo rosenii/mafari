@@ -144,7 +144,8 @@ internal object HlsDownload {
     private fun pickVariant(base: String, text: String, prefKey: String?): Variant? {
         val all = parseVariants(base, text)
         if (all.isEmpty()) return null
-        if (prefKey != null) all.firstOrNull { it.key == prefKey }?.let { return it }
+        // 用户指定过画质：认不出就返回 null（由调用方报错），绝不静默换成别的清晰度
+        if (prefKey != null) return matchVariant(all, prefKey)
         fun rank(v: Variant): Int {
             val c = v.codecs.lowercase()
             return when {
@@ -159,6 +160,28 @@ internal object HlsDownload {
         return pool.maxByOrNull { it.bw }?.also {
             com.rosenii.mafari.util.Diag.log("hls pick variant rank=${rank(it)} bw=${it.bw} codecs=${it.codecs} of ${all.size}")
         }
+    }
+
+    /** 清单重新取回后 BANDWIDTH 可能有浮动：先精确匹配，再按「分辨率 + 帧率 + 编码」匹配，取码率最接近的那条 */
+    private fun matchVariant(all: List<Variant>, key: String): Variant? {
+        all.firstOrNull { it.key == key }?.let { return it }
+        val p = key.split('|')
+        if (p.size < 4) return null
+        val bw = p[0].toLongOrNull() ?: 0L
+        fun close(list: List<Variant>) = list.minByOrNull { Math.abs(it.bw - bw) }
+        val same = all.filter { "${it.width}x${it.height}" == p[1] && it.fps.toString() == p[2] }
+        return close(same.filter { it.codecs == p[3] })
+            ?: close(same.filter { codecLabel(videoCodecOf(it.codecs)) == codecLabel(videoCodecOf(p[3])) })
+    }
+
+    /**
+     * 续传签名里标识一条流：清单地址里的签名 / 过期时间参数每次请求都不同，不能整个拿来比。
+     * googlevideo 取 itag（和 xtags，区分配音语言），其它站点取去掉 query 的地址。
+     */
+    private fun streamId(url: String): String {
+        val itag = Regex("/itag/(\\d+)").find(url)?.groupValues?.get(1) ?: return url.substringBefore('?')
+        val xtags = Regex("/xtags/([^/]+)").find(url)?.groupValues?.get(1).orEmpty()
+        return "itag$itag:$xtags"
     }
 
     /**
@@ -338,7 +361,10 @@ internal object HlsDownload {
         var chosen: Variant? = null
         repeat(3) {
             if (text.contains("#EXT-X-STREAM-INF")) {
-                val v = pickVariant(url, text, if (chosen == null) prefKey else null) ?: throw IllegalStateException(tr("无法解析 m3u8 清单"))
+                val want = if (chosen == null) prefKey else null
+                val v = pickVariant(url, text, want) ?: throw if (want != null) {
+                    Downloader.FatalDownload(tr("所选清晰度已不可用，请回到页面重新选择"))
+                } else IllegalStateException(tr("无法解析 m3u8 清单"))
                 if (chosen == null) chosen = v
                 audioUrl = pickAudio(url, text, v.audioGroup) ?: audioUrl
                 url = v.url
@@ -363,8 +389,8 @@ internal object HlsDownload {
 
         // 续传依据：分片数没变才沿用已下载的分片
         val sig = File(hdir, "count")
-        // 签名里带上所选子清单 / 音频清单的地址：重试时若换了编码（如从 VP9 改选 H.264），分片数相同也不能沿用旧分片
-        val sigText = "${jobs.size}|${url.hashCode()}|${audioUrl?.hashCode() ?: 0}"
+        // 签名里带上所选视频 / 音频流的标识（见 streamId）：重试时若换了编码（如从 VP9 改选 H.264），分片数相同也不能沿用旧分片
+        val sigText = "${pl.segs.size}+${audioPl?.segs?.size ?: 0}|${streamId(url)}|${audioUrl?.let { streamId(it) }}|${chosen?.let { "${it.width}x${it.height}|${it.fps}|${it.codecs}" }}"
         if (sig.exists() && sig.readText() != sigText) hdir.listFiles()?.forEach { it.deleteRecursively() }
         hdir.mkdirs()
         if (audioPl != null) adir.mkdirs()
@@ -481,7 +507,7 @@ internal object HlsDownload {
             // 默认（H.264 / H.265）走系统封装；VP9 / AV1 等系统封不进 MP4 的编码直接走自写的 box 合并，系统封装失败时也回退到它
             val preferBox = chosen?.let { needsBoxMerge(it.codecs) } == true
             Diag.log("hls merge: video=${if (pl.mapUrl != null) "fmp4" else "ts"}(${pl.segs.size}) audio=${if (audioMap != null) "fmp4" else "ts"}(${audioPl.segs.size}) codecs=${chosen?.codecs}")
-            val ok = HlsRemux.mergeAv(part, audioPart, mux, preferBox, bothFmp4 = pl.mapUrl != null && audioMap != null) { p ->
+            val error = HlsRemux.mergeAv(part, audioPart, mux, preferBox) { p ->
                 val now = System.currentTimeMillis()
                 if (now - lastNotify >= 500) {
                     lastNotify = now
@@ -489,9 +515,11 @@ internal object HlsDownload {
                 }
             }
             runCatching { audioPart.delete() }
-            if (!ok || !mux.renameTo(part)) {
+            if (error != null || !mux.renameTo(part)) {
                 runCatching { mux.delete() }
-                throw IllegalStateException(tr("音视频合并失败（编码不受系统支持）"))
+                runCatching { part.delete() } // 分片还在，手动重试只需重新合并
+                // 合并失败是确定性的，自动重试没有意义：直接报失败
+                throw Downloader.FatalDownload(tr("音视频合并失败：{0}", error ?: tr("无法写入文件")))
             }
             remuxed = true
         }

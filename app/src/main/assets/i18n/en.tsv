@@ -2160,7 +2160,8 @@ m3u8 下载完成后把 TS 转封装成 MP4（不重新编码；编码不支持�
 合并音视频… {0}%	Merging audio and video… {0}%
 网页滑动手势	Web swipe gestures
 在网页上快速向右滑后退、向左滑前进；需要明显的横向长滑，贴近屏幕边缘的滑动留给系统返回手势	Swipe right on a page to go back, left to go forward. Needs a clear, long horizontal swipe; swipes starting near the screen edges are left to the system back gesture
-音视频合并失败（编码不受系统支持）	Failed to merge audio and video (codec not supported by the system)
+音视频合并失败：{0}	Failed to merge audio and video: {0}
+所选清晰度已不可用，请回到页面重新选择	The selected quality is no longer available. Go back to the page and choose again
 -10 秒	-10 s
 +10 秒	+10 s
 缓冲中…	Buffering…
