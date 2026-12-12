@@ -314,6 +314,21 @@ internal object HlsDownload {
         if (!f.delete() || !out.renameTo(f)) { runCatching { out.delete() }; throw IllegalStateException(tr("无法写入文件")) }
     }
 
+    /** 文件开头连续的 ID3v2 标签总长度；没有返回 0 */
+    private fun id3Length(f: File): Long = java.io.RandomAccessFile(f, "r").use { r ->
+        val h = ByteArray(10)
+        var off = 0L
+        while (off + 10 <= r.length()) {
+            r.seek(off)
+            r.readFully(h)
+            if (h[0] != 'I'.code.toByte() || h[1] != 'D'.code.toByte() || h[2] != '3'.code.toByte()) break
+            var size = 0L
+            for (k in 6..9) size = (size shl 7) or (h[k].toLong() and 0x7F)
+            off += 10 + size + if (h[5].toInt() and 0x10 != 0) 10 else 0 // 0x10：带 10 字节尾标
+        }
+        minOf(off, r.length())
+    }
+
     private suspend fun fetchSeg(task: DownloadTask, seg: Seg, dest: File, tmp: File, keys: ConcurrentHashMap<String, ByteArray>, stripTs: Boolean) {
         var last: Exception? = null
         repeat(SEG_RETRY) { n ->
@@ -478,7 +493,8 @@ internal object HlsDownload {
         suspend fun concat(dst: File, init: File?, segs: List<Job>) {
             java.io.FileOutputStream(dst).use { out ->
                 val buf = ByteArray(256 * 1024)
-                fun append(f: File) = f.inputStream().use { i ->
+                fun append(f: File, skip: Long = 0L) = java.io.FileInputStream(f).use { i ->
+                    if (skip > 0) i.channel.position(skip)
                     while (true) {
                         val r = i.read(buf)
                         if (r <= 0) break
@@ -488,7 +504,10 @@ internal object HlsDownload {
                 if (init != null) append(init)
                 for (j in segs) {
                     currentCoroutineContext().ensureActive()
-                    append(segFile(j))
+                    // 裸 AAC 分片（YouTube 音频）每片开头都带一个 ID3 时间戳标签，原样拼接后系统解析器读到
+                    // 第二个标签就当作结束，成片只有前几秒有声音。TS / fMP4 分片不以 "ID3" 开头，不受影响
+                    val f = segFile(j)
+                    append(f, id3Length(f))
                 }
                 out.flush()
                 out.fd.sync()
