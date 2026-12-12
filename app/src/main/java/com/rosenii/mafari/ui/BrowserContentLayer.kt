@@ -76,6 +76,7 @@ internal fun BrowserUiState.BrowserContentLayer(
     onHomePullDown: () -> Unit = {},
 ) {
     val swipeHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val swipeScope = androidx.compose.runtime.rememberCoroutineScope()
     val homePadding = barLayout.style.homePadding(barLayout.edge)
     val navBars = WindowInsets.navigationBars
     // 悬浮三段式：首页的区域也铺到屏幕底（导航栏那一段不再被预留），首页自己把导航栏高度补进底部内边距
@@ -113,17 +114,19 @@ internal fun BrowserUiState.BrowserContentLayer(
                     },
                 )
                 .topInsetPx { if (nativeInset) 0 else contentTopPx() }
-                // 网页左右滑动：向右滑后退、向左滑前进（只观察触摸，不影响网页自己的手势；防误触条件见 webSwipeNav）
+                // 网页左右滑动翻页：网页跟手平移，向右滑后退、向左滑前进（确认是翻页手势前只观察触摸；防误触条件见 webSwipeNav）
                 .webSwipeNav(
                     key = tab.id,
                     enabled = {
                         settings.webSwipeNav && tab.url.isNotEmpty() && !editing && sheet == Sheet.None &&
                             !showGroupPopup && !showFavEditor && !showBookmarkCreate
                     },
+                    scope = swipeScope,
                     contentView = { tab.contentView },
-                    onBack = { tab.goBackBySwipe() },
-                    onForward = { tab.goForwardBySwipe() },
-                    onTriggered = { swipeHaptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+                    canNavigate = { back -> if (back) tab.canSwipeBack() else tab.canSwipeForward() },
+                    navigate = { back -> if (back) tab.goBackBySwipe() else tab.goForwardBySwipe() },
+                    pageKey = { tab.url },
+                    onThreshold = { swipeHaptic.performHapticFeedback(HapticFeedbackType.LongPress) },
                 ),
         ) {
             key(tab.id) {

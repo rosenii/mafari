@@ -1695,18 +1695,25 @@ class BrowserTab(
      * 不会像返回键那样在链接打开的第一页把标签关掉——手势误触不能丢标签。返回是否真的执行了。
      */
     fun goBackBySwipe(): Boolean {
-        if (url.isEmpty() || readerActive || customView != null || gecko?.inFullScreen == true) return false
-        if (!engineCanGoBack() && !fromHome) return false
+        if (!canSwipeBack()) return false
         goBack()
         return true
     }
 
     /** 网页上左右滑动手势用的前进；返回是否真的执行了。 */
     fun goForwardBySwipe(): Boolean {
-        if (url.isEmpty() || readerActive || customView != null || gecko?.inFullScreen == true || !engineCanGoForward()) return false
+        if (!canSwipeForward()) return false
         goForward()
         return true
     }
+
+    private fun swipeBlocked(): Boolean =
+        url.isEmpty() || readerActive || customView != null || gecko?.inFullScreen == true
+
+    /** 手势开始前问「这个方向有页可翻吗」（只查询，不动页面） */
+    fun canSwipeBack(): Boolean = !swipeBlocked() && (engineCanGoBack() || fromHome)
+
+    fun canSwipeForward(): Boolean = !swipeBlocked() && engineCanGoForward()
 
     fun goForward() {
         if (url.isEmpty()) return
