@@ -1008,6 +1008,11 @@ JavaScript 会在页面加载完成后执行	JavaScript runs after the page fini
 匹配（可留空，如 *://*.example.com/*）	Match (optional, e.g. *://*.example.com/*)
 启用	Enable
 支持 .user.js 链接或本地文件；去广告规则会自动转交「去广告」	Supports .user.js links or local files; ad-block rules are handed over to "Ad blocking" automatically
+支持 .user.js 链接或本地文件（含篡改猴备份 zip）；去广告规则会自动转交「去广告」	Supports .user.js links or local files (including Tampermonkey backup zips); ad-block rules are handed over to "Ad blocking" automatically
+压缩包无法读取	Couldn't read the archive
+压缩包里没有找到油猴脚本	No userscripts found in the archive
+已导入 {0} 个脚本，更新 {1} 个，跳过 {2} 个	Imported {0} scripts, updated {1}, skipped {2}
+，恢复 {0} 条脚本数据	, restored {0} script values
 脚本地址（http / https，.user.js）	Script URL (http / https, .user.js)
 安装中…	Installing…
 安装	Install
@@ -2197,6 +2202,9 @@ m3u8 下载完成后把 TS 转封装成 MP4（不重新编码；编码不支持�
 发现视频	Video found
 用原生播放器打开，支持画中画和后台播放	Open in the native player, with picture-in-picture and background playback
 忽略	Dismiss
+重新嗅探	Re-sniff
+正在重新嗅探…	Re-sniffing…
+没有发现视频	No video found
 媒体嗅探与播放	Media sniffing & playback
 嗅探 · 悬浮播放 · 自动画中画 · HLS 转 MP4	Sniffing · Floating player · Auto picture-in-picture · HLS to MP4
 总开关	Master switch

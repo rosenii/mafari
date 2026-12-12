@@ -20,6 +20,7 @@ import com.rosenii.mafari.crypto.EncryptionInfoDialog
 import com.rosenii.mafari.crypto.EncryptionLockButton
 import com.rosenii.mafari.data.AppSettings
 import com.rosenii.mafari.script.ExtensionStore
+import com.rosenii.mafari.script.TampermonkeyBackup
 import com.rosenii.mafari.script.UserScript
 import com.rosenii.mafari.script.UserscriptEngine
 import com.rosenii.mafari.script.fetchUserScriptText
@@ -159,12 +160,32 @@ fun ExtensionsScreen(store: ExtensionStore, settings: AppSettings, onBack: () ->
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: android.net.Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val text = withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val bytes = withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching {
-                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 }.getOrNull()
             }
             val fileName = uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.').orEmpty()
+            // 篡改猴「导出」的 zip 备份包：解析里面的脚本 / 启用状态 / GM 数据后批量导入
+            if (bytes != null && TampermonkeyBackup.isZip(bytes)) {
+                val parsed = withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    runCatching { TampermonkeyBackup.parse(bytes) }
+                }
+                parsed.onFailure { toast(tr("压缩包无法读取")) }
+                parsed.onSuccess { p ->
+                    if (p.scripts.isEmpty()) {
+                        toast(tr("压缩包里没有找到油猴脚本"))
+                    } else {
+                        val r = store.importTampermonkey(p.scripts)
+                        toast(
+                            tr("已导入 {0} 个脚本，更新 {1} 个，跳过 {2} 个", r.added, r.updated, r.unchanged + p.skipped) +
+                                if (r.values > 0) tr("，恢复 {0} 条脚本数据", r.values) else "",
+                        )
+                    }
+                }
+                return@launch
+            }
+            val text = bytes?.toString(Charsets.UTF_8)
             when {
                 text == null -> toast(tr("读取文件失败"))
                 text.contains("==UserScript==") -> {
@@ -619,7 +640,7 @@ internal fun ImportDialog(
     onImport: (String) -> Unit,
     onPickFile: () -> Unit,
     title: String = tr("导入脚本"),
-    summary: String = tr("支持 .user.js 链接或本地文件；去广告规则会自动转交「去广告」"),
+    summary: String = tr("支持 .user.js 链接或本地文件（含篡改猴备份 zip）；去广告规则会自动转交「去广告」"),
     urlLabel: String = tr("脚本地址（http / https，.user.js）"),
 ) {
     var url by remember(show) { mutableStateOf("") }

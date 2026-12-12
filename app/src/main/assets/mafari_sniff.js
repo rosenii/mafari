@@ -249,6 +249,14 @@
     ['loadstart', 'loadedmetadata', 'durationchange', 'play', 'playing'].forEach(function (n) {
       document.addEventListener(n, onMedia, true);
     });
+    // 手动「重新嗅探」（原生发 mafari-rescan 事件）：重扫静态地址，并把页面里所有 <video> 当前在播的地址再报一遍
+    document.addEventListener('mafari-rescan', function () {
+      try {
+        scanStatic();
+        var vs = document.querySelectorAll('video');
+        for (var i = 0; i < vs.length && i < 8; i++) onMedia({ target: vs[i] });
+      } catch (e) {}
+    });
 
     var xo = XMLHttpRequest.prototype.open;
     XMLHttpRequest.prototype.open = function () {

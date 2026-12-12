@@ -29,6 +29,57 @@ object YouTubeResolver {
 
     @Synchronized private fun remember(id: String, r: Result) { cache[id] = System.currentTimeMillis() to r }
 
+    /** 手动「重新嗅探」：丢掉这个视频的缓存结果，下一次 [resolve] 重新请求 */
+    @Synchronized fun invalidate(id: String) { cache.remove(id) }
+
+    /**
+     * 逐条探一下解析出来的地址能不能真的取到（原生请求，带上和播放器一样的 UA / Referer / Origin），
+     * 只剔除明确失败的（HTTP 403 / 404 / 410，或 HLS 清单不是 #EXTM3U）：这类条目放进列表只会点了播不出来。
+     * 网络错误 / 超时当作「不确定」保留。阻塞，必须在 IO 线程调用；各条并行，总耗时不超过 [PROBE_TOTAL_MS]。
+     * [pageUa]：条目没带 UA（页内解析的）时播放器用的当前页 UA。
+     */
+    fun validate(items: List<SniffedMedia>, pageUa: String): List<SniffedMedia> {
+        if (items.isEmpty()) return items
+        val alive = arrayOfNulls<Boolean>(items.size)
+        val threads = items.mapIndexed { i, m ->
+            Thread({ alive[i] = runCatching { probeAlive(m, pageUa) }.getOrDefault(true) }, "yt-probe").also { it.isDaemon = true; it.start() }
+        }
+        val end = System.currentTimeMillis() + PROBE_TOTAL_MS
+        threads.forEach { t -> t.join(maxOf(1L, end - System.currentTimeMillis())) }
+        val kept = items.filterIndexed { i, _ -> alive[i] != false }
+        if (kept.size != items.size) {
+            Diag.log("youtube validate: dropped ${items.size - kept.size}/${items.size} unplayable (${items.filterIndexed { i, _ -> alive[i] == false }.joinToString { it.type + ":" + it.label.removePrefix("YouTube · ") }})")
+        }
+        return kept
+    }
+
+    private const val PROBE_TOTAL_MS = 7000L
+
+    /** false = 明确取不到；true = 能取到或说不准 */
+    private fun probeAlive(m: SniffedMedia, pageUa: String): Boolean {
+        val c = URL(m.url).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 4000
+            c.readTimeout = 5000
+            val ua = m.ua.ifBlank { pageUa }
+            if (ua.isNotBlank()) c.setRequestProperty("User-Agent", ua)
+            if (m.referer.isNotBlank()) c.setRequestProperty("Referer", m.referer)
+            if (m.origin.isNotBlank()) c.setRequestProperty("Origin", m.origin)
+            if (m.type != "hls") c.setRequestProperty("Range", "bytes=0-1")
+            val code = c.responseCode
+            if (code == 403 || code == 404 || code == 410) return false
+            if (m.type == "hls" && code in 200..299) {
+                val head = c.inputStream.use { it.readAtMost(64).toString(Charsets.UTF_8) }
+                if (!head.trimStart().startsWith("#EXTM3U")) return false
+            }
+            return true
+        } catch (_: Exception) {
+            return true
+        } finally {
+            c.disconnect()
+        }
+    }
+
     /** [cookie]：页面里 youtube.com 的 Cookie（WebView 取得到，Gecko 传空）；只有 [YouTube.Client.withCookies] 的客户端会带 */
     fun resolve(videoId: String, cookie: String = "", visitorData0: String = ""): Result? {
         cached(videoId)?.let { Diag.log("youtube $videoId: cache hit (${it.clientName})"); return it }
