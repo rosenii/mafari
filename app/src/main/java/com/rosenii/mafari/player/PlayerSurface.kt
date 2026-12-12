@@ -182,7 +182,8 @@ internal fun PlayerSurface(
     onToggleFullscreen: () -> Unit,
     modifier: Modifier = Modifier,
     onPip: (() -> Unit)? = null,
-    onDownload: (() -> Unit)? = null,
+    /** 返回 true 表示已经入队（立刻提示「已加入下载」）；false 表示稍后才入队（如 HLS 要先选画质），由下载流程自己提示 */
+    onDownload: (() -> Boolean)? = null,
     onCopyLink: (() -> Unit)? = null,
     /** 「投屏」菜单项：弹「投屏到」面板（见 [NativeCast]）；null 时灰掉 */
     onCast: (() -> Unit)? = null,
@@ -699,8 +700,8 @@ internal fun PlayerSurface(
                             radius = 13.dp * scale,
                         ) {
                             MenuItem(MiuixIcons.Symbol.Download.toImageVector(), tr("下载视频"), enabled = onDownload != null, scale = scale) {
-                                onDownload?.invoke(); popup = POP_NONE
-                                toast = Toast(tr("已加入下载"))
+                                val queued = onDownload?.invoke() == true; popup = POP_NONE
+                                if (queued) toast = Toast(tr("已加入下载"))
                             }
                             Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
                             MenuItem(MiuixIcons.Symbol.Link.toImageVector(), tr("复制视频链接"), enabled = onCopyLink != null, scale = scale) {

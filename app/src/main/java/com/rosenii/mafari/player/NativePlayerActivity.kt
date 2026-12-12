@@ -493,8 +493,7 @@ class NativePlayerActivity : ComponentActivity() {
                         "cast" -> QuickAction(AppIcons.ScreenMirror, tr("投屏"), Modifier.weight(1f), enabled = cast != null) { cast?.openPicker() }
                         "external" -> QuickAction(AppIcons.External, tr("外部播放"), Modifier.weight(1f)) { openExternal(p) }
                         "download" -> QuickAction(MiuixIcons.Symbol.Download.toImageVector(), tr("下载"), Modifier.weight(1f), enabled = !p.request.isLocal) {
-                            download(p)
-                            Toast.makeText(this@NativePlayerActivity, tr("已加入下载"), Toast.LENGTH_SHORT).show()
+                            if (download(p)) Toast.makeText(this@NativePlayerActivity, tr("已加入下载"), Toast.LENGTH_SHORT).show()
                         }
                         "shot" -> QuickAction(AppIcons.Screenshot, tr("截屏"), Modifier.weight(1f)) { screenshot(p) }
                         "speed" -> QuickAction(AppIcons.Speed, if (p.speed == 1f) tr("倍速") else speedLabel(p.speed), Modifier.weight(1f)) { page = 1 }
@@ -691,16 +690,19 @@ class NativePlayerActivity : ComponentActivity() {
     // ------------------------------------------------------------------ 下载 / 复制链接
 
     /** 交给 App 下载器：普通文件按设置里选的下载器；m3u8 由 App 自己取清单、下分片、合并（前台服务，离开页面也不中断）。 */
-    private fun download(p: MafariPlayer) {
+    private fun download(p: MafariPlayer): Boolean {
         val r = p.currentRequest
         val ua = r.ua.takeIf { it.isNotBlank() }
         val referer = r.referer.takeIf { it.isNotBlank() }
         val name = r.downloadName()
         val ctx = applicationContext
         if (r.isHls()) {
+            // 先取清单、可能还要弹画质弹窗，选完才入队：「已加入下载」由 HlsQualityPicker 在真正入队后提示，这里不提前弹
             com.rosenii.mafari.ui.HlsQualityPicker.download(ctx, r.url, ua, name, referer, true, r.gecko)
+            return false
         } else {
             Downloader.start(ctx, r.url, ua, name, null, null, referer, true, r.gecko)
+            return true
         }
     }
 

@@ -74,10 +74,12 @@ object HlsQualityPicker {
                 main.removeCallbacks(hint)
                 if (options.size < 2) {
                     Downloader.startHls(app, url, userAgent, name, referer, withCookies, gecko)
+                    Toast.makeText(app, tr("已加入下载"), Toast.LENGTH_SHORT).show()
                 } else {
                     pending = Pending(name, options) { opt ->
                         pending = null
                         Downloader.startHls(app, url, userAgent, name, referer, withCookies, gecko, opt.key)
+                        Toast.makeText(app, tr("已加入下载"), Toast.LENGTH_SHORT).show() // 选完画质真正入队后才提示
                     }
                 }
             }
@@ -96,8 +98,11 @@ internal fun HlsQualityDialog(backdrop: Backdrop?, onDismissFinished: (() -> Uni
     val keep = remember { arrayOfNulls<HlsQualityPicker.Pending>(1) }
     if (p != null) keep[0] = p
     val shown = keep[0]
-    // 推荐项：H.264 里分辨率最高的一档（和不选画质时的默认一致）
-    val recommended = shown?.options?.filter { it.codec == "H.264" }?.maxByOrNull { it.height * 1_000_000_000L + it.bandwidth }?.key
+    // 推荐项：H.264 里分辨率最高的一档（和不选画质时的默认一致）；清单没写编码（多数非 YouTube 站点）时取分辨率 / 码率最高的一档
+    val recommended = shown?.options?.let { opts ->
+        (opts.filter { it.codec == "H.264" }.ifEmpty { opts.filter { it.codec == "?" } }.ifEmpty { opts })
+            .maxByOrNull { it.height * 1_000_000_000L + it.bandwidth }
+    }?.key
     AppGlassDialog(
         show = p != null,
         title = tr("选择下载画质"),
@@ -133,12 +138,14 @@ internal fun HlsQualityDialog(backdrop: Backdrop?, onDismissFinished: (() -> Uni
 private fun QualityRow(o: HlsDownload.Option, recommended: Boolean, onClick: () -> Unit) {
     val title = when {
         o.height > 0 -> "${o.height}p" + if (o.fps > 30) " ${o.fps}fps" else ""
+        // 没有分辨率信息（不少站点只给码率）：用码率当标题，免得几行都叫「默认」分不出来
+        o.bandwidth > 0 -> "%.1f Mbps".format(o.bandwidth / 1_000_000.0)
         else -> tr("默认")
     }
     val detail = buildString {
-        append(o.codec)
-        if (o.bandwidth > 0) append(" · ").append("%.1f Mbps".format(o.bandwidth / 1_000_000.0))
-        if (recommended) append(" · ").append(tr("推荐"))
+        if (o.codec != "?") append(o.codec) // 清单没写 CODECS 时不显示问号
+        if (o.bandwidth > 0 && o.height > 0) { if (isNotEmpty()) append(" · "); append("%.1f Mbps".format(o.bandwidth / 1_000_000.0)) }
+        if (recommended) { if (isNotEmpty()) append(" · "); append(tr("推荐")) }
     }
     Row(
         modifier = Modifier
