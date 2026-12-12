@@ -121,24 +121,34 @@ internal object HlsRemux {
 
     /**
      * 音视频合成一个带声音的 MP4（只合并、不重新编码）。
-     * [preferBox] 为 false：先用系统 MediaMuxer（H.264 / H.265 + AAC），失败再回退到自写的 box 合并；
-     * 为 true：直接走 [Mp4Merge]（VP9 / AV1 / Opus 等 MediaMuxer 封不进 MP4 的编码）。
+     * 两条轨都是 fMP4（[bothFmp4]，HLS 带 EXT-X-MAP）时，**先走自写的 [Mp4Merge]**：纯 box 层面合并，任何编码（H.264 / H.265 / VP9 / AV1 + AAC / Opus）都行，
+     * 不依赖设备的 MediaExtractor / MediaMuxer（它们对分片 MP4、HE-AAC、Opus、VP9 的支持因机型 / 系统版本而异，之前总是先在这里失败再回退）；
+     * 失败再回退系统 MediaMuxer。有 TS 分片（不是 fMP4）时 [Mp4Merge] 处理不了，只能走系统封装。
+     * [preferBox] 为 true 且不是 [bothFmp4]：系统封装不了的编码，没有别的办法，直接返回 false。
      */
-    suspend fun mergeAv(video: File, audio: File, dst: File, preferBox: Boolean, onProgress: (Float) -> Unit): Boolean {
-        if (!preferBox && muxAv(video, audio, dst, onProgress)) return true
+    suspend fun mergeAv(video: File, audio: File, dst: File, preferBox: Boolean, bothFmp4: Boolean = true, onProgress: (Float) -> Unit): Boolean {
         val ctx = currentCoroutineContext()
-        runCatching { dst.delete() }
-        return try {
-            Mp4Merge.merge(video, audio, dst, onProgress) { ctx.ensureActive() }
-            (dst.length() > 0).also { if (!it) runCatching { dst.delete() } }
-        } catch (e: CancellationException) {
+        Diag.log("mergeAv: video=${video.length()}B audio=${audio.length()}B bothFmp4=$bothFmp4 preferBox=$preferBox")
+        if (bothFmp4) {
             runCatching { dst.delete() }
-            throw e
-        } catch (e: Exception) {
-            Diag.log("box merge failed: ${e::class.java.simpleName}: ${e.message}")
+            try {
+                Mp4Merge.merge(video, audio, dst, onProgress) { ctx.ensureActive() }
+                if (dst.length() > 0) { Diag.log("mergeAv: box merge ok ${dst.length()}B"); return true }
+                Diag.log("mergeAv: box merge produced empty file")
+            } catch (e: CancellationException) {
+                runCatching { dst.delete() }
+                throw e
+            } catch (e: Throwable) { // 含 OOM / 越界等：别让合并的异常把任务弄崩，回退系统封装
+                Diag.log("mergeAv: box merge failed: ${e::class.java.simpleName}: ${e.message}")
+            }
             runCatching { dst.delete() }
-            false
         }
+        if (!bothFmp4 || !preferBox) {
+            if (muxAv(video, audio, dst, onProgress)) { Diag.log("mergeAv: system mux ok ${dst.length()}B"); return true }
+            Diag.log("mergeAv: system mux failed")
+        }
+        runCatching { dst.delete() }
+        return false
     }
 
     /**

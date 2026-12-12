@@ -6,6 +6,7 @@
 package com.rosenii.mafari.download
 
 import com.rosenii.mafari.i18n.tr
+import com.rosenii.mafari.util.Diag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -479,7 +480,8 @@ internal object HlsDownload {
             var lastNotify = 0L
             // 默认（H.264 / H.265）走系统封装；VP9 / AV1 等系统封不进 MP4 的编码直接走自写的 box 合并，系统封装失败时也回退到它
             val preferBox = chosen?.let { needsBoxMerge(it.codecs) } == true
-            val ok = HlsRemux.mergeAv(part, audioPart, mux, preferBox) { p ->
+            Diag.log("hls merge: video=${if (pl.mapUrl != null) "fmp4" else "ts"}(${pl.segs.size}) audio=${if (audioMap != null) "fmp4" else "ts"}(${audioPl.segs.size}) codecs=${chosen?.codecs}")
+            val ok = HlsRemux.mergeAv(part, audioPart, mux, preferBox, bothFmp4 = pl.mapUrl != null && audioMap != null) { p ->
                 val now = System.currentTimeMillis()
                 if (now - lastNotify >= 500) {
                     lastNotify = now

@@ -90,6 +90,7 @@ object MediaSniff {
     fun classify(url: String, contentType: String? = null, length: Long = -1, fromMediaElement: Boolean = false): String? {
         if (!isHttp(url)) return null
         if (XVideo.isNoise(url)) return null // X：音频清单 / fMP4 初始化段不是视频
+        if (YouTube.isNoise(url)) return null // YouTube 页面播放器自己的媒体分片
         val path = url.substringBefore('#').substringBefore('?').lowercase()
         val ct = contentType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
         if (ct in SEGMENT_CT) return null

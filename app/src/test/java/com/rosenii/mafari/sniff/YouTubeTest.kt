@@ -71,4 +71,22 @@ class YouTubeTest {
         assertEquals(id, body.getString("videoId"))
         assertEquals(YouTube.CLIENTS.first().name, body.getJSONObject("context").getJSONObject("client").getString("clientName"))
     }
+
+    @Test fun pagePlayerMediaChunksAreNoise() {
+        // 页面播放器自己的 googlevideo 分片：不收，免得把嗅探列表占满
+        assertNull(MediaSniff.classify("https://rr3---sn-abc.googlevideo.com/videoplayback?expire=1&itag=137&range=0-999", "video/mp4"))
+        assertTrue(YouTube.isNoise("https://rr1.googlevideo.com/videoplayback?a=1"))
+        assertEquals("hls", MediaSniff.classify("https://manifest.googlevideo.com/api/manifest/hls_variant/x/index.m3u8"))
+        assertTrue(!YouTube.isNoise("https://example.com/videoplayback"))
+    }
+
+    @Test fun resolvedItemsAreNotRejectedWhenListIsFull() {
+        val l = SniffList()
+        repeat(MediaSniff.MAX_ITEMS) { l.offer(SniffedMedia("https://x.com/$it.mp4", "mp4", "x.com")) }
+        assertEquals(MediaSniff.MAX_ITEMS, l.items.size)
+        val hls = SniffedMedia("https://manifest.googlevideo.com/a/index.m3u8", "hls", "manifest.googlevideo.com", source = YouTube.SOURCE_PREFIX + id)
+        assertTrue(l.offer(hls))
+        assertEquals(MediaSniff.MAX_ITEMS, l.items.size)
+        assertTrue(l.items.any { it.type == "hls" })
+    }
 }

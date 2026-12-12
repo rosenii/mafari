@@ -37,6 +37,11 @@ object YouTubeResolver {
         var visitor = visitorData0
         val attempts = YouTube.CLIENTS.map { it to false } +
             if (cookie.isNotBlank()) YouTube.CLIENTS.filter { !it.withCookies }.map { it to true } else emptyList()
+        // 只要还没拿到 HLS 就继续试下一个客户端：visionOS / Android VR 常常只返回 360p 合流 mp4，
+        // 之前「第一个有流的为准」会让只有 iOS / 网页端才给的 HLS（自适应清晰度、能下载带声音的高清）永远出不来。
+        val collected = ArrayList<SniffedMedia>()
+        var title = ""
+        var firstClient = ""
         for ((client, useCookie) in attempts) {
             val tag = client.name + if (useCookie && !client.withCookies) "+cookie" else ""
             val parsed = runCatching { fetch(videoId, client, if (useCookie || client.withCookies) cookie else "", visitor) }
@@ -49,10 +54,19 @@ object YouTubeResolver {
             }
             val items = toItems(videoId, parsed, client.userAgent)
             Diag.log("youtube $tag: ${items.size} streams (${items.joinToString { it.type + (if (it.label.isNotBlank()) ":" + it.label.removePrefix("YouTube · ") else "") }})")
-            return Result(items, parsed.title, client.name).also { remember(videoId, it) }
+            if (title.isEmpty()) title = parsed.title
+            if (firstClient.isEmpty()) firstClient = client.name
+            items.forEach { n -> if (collected.none { it.url == n.url }) collected += n }
+            if (items.any { it.type == "hls" }) break
         }
-        Diag.log("youtube $videoId: all clients failed")
-        return null
+        if (collected.isEmpty()) {
+            Diag.log("youtube $videoId: all clients failed")
+            return null
+        }
+        if (collected.none { it.type == "hls" }) Diag.log("youtube $videoId: no HLS from any client")
+        // HLS 排最前（自适应 / 可选清晰度 / 下载带声音）；其余保持原顺序
+        val ordered = collected.filter { it.type == "hls" } + collected.filter { it.type != "hls" }
+        return Result(ordered, title, firstClient).also { if (ordered.any { it.type == "hls" }) remember(videoId, it) }
     }
 
     /** [ua] 空 = 播放时用当前页的 UA（页面自己的播放器响应 / 页内请求） */

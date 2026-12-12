@@ -104,6 +104,17 @@ object YouTube {
         return candidate?.takeIf { ID.matches(it) }
     }
 
+    /**
+     * 页面播放器（MSE / SABR）自己请求的 googlevideo 媒体分片（`/videoplayback?...&range=` 等）：单独拿出来不能播也不能下，
+     * 却会不断冒出新地址、把嗅探列表（上限 [MediaSniff.MAX_ITEMS]）占满，挤掉解析出来的 HLS。一律不收；解析出来的流不走 classify，不受影响。
+     */
+    fun isNoise(url: String): Boolean {
+        val host = MediaSniff.hostOf(url)
+        if (host != "googlevideo.com" && !host.endsWith(".googlevideo.com")) return false
+        val path = url.substringBefore('#').substringBefore('?').lowercase()
+        return path.endsWith("/videoplayback") || path.contains("/videoplayback/")
+    }
+
     private fun isYouTubeHost(host: String): Boolean =
         host == "youtube.com" || host.endsWith(".youtube.com") || host == "youtube-nocookie.com" || host.endsWith(".youtube-nocookie.com")
 

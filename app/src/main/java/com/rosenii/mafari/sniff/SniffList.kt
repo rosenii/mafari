@@ -62,6 +62,11 @@ class SniffList {
                 cur = cur.filterNot { XVideo.isVariantPlaylist(it.url) && XVideo.mediaKey(it.url) == xKey }
             }
         }
+        if (cur.size >= MediaSniff.MAX_ITEMS && m.source.isNotEmpty()) {
+            // 解析出来的条目（YouTube 的 HLS 等）比请求拦截到的零碎地址重要：列表满了就挤掉一条最早的非解析条目，不能被直接拒收
+            val victim = cur.indexOfFirst { it.source.isEmpty() }
+            if (victim >= 0) cur = cur.toMutableList().also { it.removeAt(victim) }
+        }
         if (cur.size >= MediaSniff.MAX_ITEMS) {
             // X 的时间线会自动播放一串视频把列表占满：新来的 X 视频挤掉最早的一条 X 视频，别的站点照旧不收
             if (!XVideo.isXMedia(m.url)) return false

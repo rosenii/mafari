@@ -481,14 +481,17 @@ BrowserChunk {
                 com.rosenii.mafari.util.Diag.log("youtube cookies=${if (ytCookie.isBlank()) "none" else "${ytCookie.length}B"} visitorData=${if (ytVisitor.isBlank()) "none" else "yes"}")
                 runCatching { com.rosenii.mafari.sniff.YouTubeResolver.resolve(id, ytCookie, ytVisitor) }
                     .onFailure { com.rosenii.mafari.util.Diag.log("youtube resolve crashed: ${it.message}") }.getOrNull()
-            } ?: (if (isGeckoTab) null else runCatching {
-                // 原生请求被判机器人：改用页面自己的环境兜底（页面播放器的响应 / 页内 fetch）
+            }
+            // 原生请求被判机器人、或只拿到合流 mp4 没有 HLS：改用页面自己的环境兜底（页面播放器的响应 / 页内 fetch）
+            val fb = if (isGeckoTab || r?.items?.any { it.type == "hls" } == true) null else runCatching {
                 com.rosenii.mafari.sniff.YouTubePageFallback.resolve(id, ytVisitor) { js, cb -> tab.evaluateJs(js, cb) }
-            }.onFailure { com.rosenii.mafari.util.Diag.log("youtube page fallback crashed: ${it.message}") }.getOrNull())
-                ?: return@LaunchedEffect
+            }.onFailure { com.rosenii.mafari.util.Diag.log("youtube page fallback crashed: ${it.message}") }.getOrNull()
+            val all = (fb?.items.orEmpty() + r?.items.orEmpty()).distinctBy { it.url }
+                .let { l -> l.filter { it.type == "hls" } + l.filter { it.type != "hls" } }
+            if (all.isEmpty()) return@LaunchedEffect
             // 解析期间用户已经换了页面 / 视频：丢弃
             if (com.rosenii.mafari.sniff.YouTube.videoId(tab.url) != id) return@LaunchedEffect
-            r.items.forEach { tab.sniffs.offer(it) }
+            all.forEach { tab.sniffs.offer(it) }
         }
         androidx.compose.runtime.LaunchedEffect(sniffList, sniffItems.size, settings.mediaSniffActive) {
             if (!settings.mediaSniffActive || sniffItems.size <= sniffList.promptedCount) return@LaunchedEffect
