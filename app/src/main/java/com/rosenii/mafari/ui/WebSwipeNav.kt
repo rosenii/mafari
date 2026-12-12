@@ -76,7 +76,7 @@ internal fun Modifier.webSwipeNav(
         val commitDist = max(COMMIT_DP.dp.toPx(), width * COMMIT_FRACTION)
         val t0 = down.uptimeMillis
         val tracker = VelocityTracker()
-        tracker.addPointerInputChange(down)
+        tracker.addPosition(down.uptimeMillis, down.position)
 
         var dir = 0 // 0=还没确认 +1=向右滑（后退）-1=向左滑（前进）
         var originX = 0f
@@ -87,7 +87,7 @@ internal fun Modifier.webSwipeNav(
             val event = awaitPointerEvent(PointerEventPass.Initial)
             val ch = event.changes.firstOrNull { it.id == down.id } ?: break
             val multi = event.changes.count { it.pressed } > 1
-            tracker.addPointerInputChange(ch)
+            tracker.addPosition(ch.uptimeMillis, ch.position)
             val x = ch.position.x
             val y = ch.position.y
             if (dir == 0) {
