@@ -1,0 +1,27 @@
+From 61cc202f5ac7318888fc3c439e7db35c0f6ee068 Mon Sep 17 00:00:00 2001
+From: mafari <mafari@local>
+Date: Tue, 8 Dec 2026 01:10:47 +0000
+Subject: [PATCH] build(blur): lower minSdk for Mafari (runtime shader paths
+ are gated)
+
+---
+ miuix-blur/build.gradle.kts | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/miuix-blur/build.gradle.kts b/miuix-blur/build.gradle.kts
+index 82ff1bdc..a8d858c2 100644
+--- a/miuix-blur/build.gradle.kts
++++ b/miuix-blur/build.gradle.kts
+@@ -28,7 +28,8 @@ kotlin {
+                     minorApiLevel = BuildConfig.COMPILE_SDK_MINOR
+                 }
+         }
+-        minSdk = 33
++        // Mafari: 应用 minSdk 26；RuntimeShader 路径在库内已按 isRuntimeShaderSupported() 判断
++        minSdk = BuildConfig.MIN_SDK
+         namespace = "${BuildConfig.LIBRARY_ID}.blur"
+         withHostTest {}
+     }
+-- 
+2.43.0
+

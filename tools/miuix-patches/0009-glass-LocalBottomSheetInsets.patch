@@ -1,0 +1,95 @@
+From c26f55b6c054b36e55275b5e569b1b9eb005aa0e Mon Sep 17 00:00:00 2001
+From: mafari <mafari@local>
+Date: Sun, 29 Nov 2026 08:00:10 +0800
+Subject: [PATCH] =?UTF-8?q?glass:=20=E6=B8=90=E8=BF=9B=E6=A8=A1=E7=B3=8A?=
+ =?UTF-8?q?=E5=A4=B4=E9=83=A8=E9=80=9A=E8=BF=87=20LocalBottomSheetInsets?=
+ =?UTF-8?q?=20=E6=8F=90=E4=BE=9B=E5=A4=B4=E9=83=A8/=E5=AF=BC=E8=88=AA?=
+ =?UTF-8?q?=E6=A0=8F=E7=95=99=E7=99=BD?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ .../kmp/layout/BottomSheetContentLayout.kt    | 16 ++++++++--
+ .../miuix/kmp/layout/BottomSheetInsets.kt     | 31 +++++++++++++++++++
+ 2 files changed, 44 insertions(+), 3 deletions(-)
+ create mode 100644 miuix-ui/src/commonMain/kotlin/top/yukonga/miuix/kmp/layout/BottomSheetInsets.kt
+
+diff --git a/miuix-ui/src/commonMain/kotlin/top/yukonga/miuix/kmp/layout/BottomSheetContentLayout.kt b/miuix-ui/src/commonMain/kotlin/top/yukonga/miuix/kmp/layout/BottomSheetContentLayout.kt
+index 0c3a84ea..34bd4417 100644
+--- a/miuix-ui/src/commonMain/kotlin/top/yukonga/miuix/kmp/layout/BottomSheetContentLayout.kt
++++ b/miuix-ui/src/commonMain/kotlin/top/yukonga/miuix/kmp/layout/BottomSheetContentLayout.kt
+@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.height
+ import androidx.compose.foundation.layout.ime
++import androidx.compose.foundation.layout.asPaddingValues
++import androidx.compose.foundation.layout.navigationBars
+ import androidx.compose.foundation.layout.imePadding
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.statusBars
+@@ -852,6 +854,7 @@ private fun BottomSheetColumn(
+ ) {
+     val density = LocalDensity.current
+     val imeInsets = WindowInsets.ime
++    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+ 
+     Box(
+         modifier = Modifier.fillMaxWidth(),
+@@ -1065,9 +1068,16 @@ private fun BottomSheetOverlayColumn(
+             contentPadding.paddingHolder = PaddingValues(top = topPaddingDp)
+         }
+ 
+-        val bodyPlaceable = subcompose(BottomSheetOverlaySlot.Body, bodyContent)
+-            .first()
+-            .measure(looseConstraints)
++        val bodyPlaceable = subcompose(BottomSheetOverlaySlot.Body) {
++            CompositionLocalProvider(
++                LocalBottomSheetInsets provides BottomSheetInsets(
++                    top = measuredHeaderHeight.toDp(),
++                    bottom = navBottom,
++                ),
++            ) {
++                bodyContent()
++            }
++        }.first().measure(looseConstraints)
+ 
+         val sheetWidth = constraints.constrainWidth(maxOf(headerPlaceable.width, bodyPlaceable.width))
+         val bodyHeight = maxOf(measuredHeaderHeight, bodyPlaceable.height).coerceAtMost(maxSheetHeight)
+diff --git a/miuix-ui/src/commonMain/kotlin/top/yukonga/miuix/kmp/layout/BottomSheetInsets.kt b/miuix-ui/src/commonMain/kotlin/top/yukonga/miuix/kmp/layout/BottomSheetInsets.kt
+new file mode 100644
+index 00000000..c82788b4
+--- /dev/null
++++ b/miuix-ui/src/commonMain/kotlin/top/yukonga/miuix/kmp/layout/BottomSheetInsets.kt
+@@ -0,0 +1,31 @@
++// Copyright 2025, compose-miuix-ui contributors
++// SPDX-License-Identifier: Apache-2.0
++
++package top.yukonga.miuix.kmp.layout
++
++import androidx.compose.runtime.Immutable
++import androidx.compose.runtime.staticCompositionLocalOf
++import androidx.compose.ui.unit.Dp
++import androidx.compose.ui.unit.dp
++
++/**
++ * Space an immersive bottom sheet's content has to keep clear.
++ *
++ * @param top Height of the floating header (drag handle plus title row).
++ * @param bottom Height of the navigation bar the content extends under.
++ */
++@Immutable
++class BottomSheetInsets(
++    val top: Dp = 0.dp,
++    val bottom: Dp = 0.dp,
++) {
++    override fun equals(other: Any?): Boolean = other is BottomSheetInsets && other.top == top && other.bottom == bottom
++
++    override fun hashCode(): Int = 31 * top.hashCode() + bottom.hashCode()
++}
++
++/**
++ * Provided to the content of a bottom sheet shown with `progressiveBlur = true`. Outside such a
++ * sheet it stays at zero.
++ */
++val LocalBottomSheetInsets = staticCompositionLocalOf { BottomSheetInsets() }

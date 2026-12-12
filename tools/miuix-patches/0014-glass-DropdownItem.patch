@@ -1,0 +1,114 @@
+From 940a3c4a0f3e7ecfd6e7964e1cafb21e874b139d Mon Sep 17 00:00:00 2001
+From: mafari <mafari@local>
+Date: Sun, 29 Nov 2026 13:21:30 +0800
+Subject: [PATCH] =?UTF-8?q?glass:=20=E7=82=B9=E5=87=BB=E8=8F=9C=E5=8D=95?=
+ =?UTF-8?q?=E6=94=AF=E6=8C=81=E5=9B=BA=E5=AE=9A=E9=94=9A=E7=82=B9=E8=BE=B9?=
+ =?UTF-8?q?=E7=95=8C=E4=B8=8E=20DropdownItem=20=E5=9B=BE=E6=A0=87?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ .../yukonga/miuix/kmp/glass/GlassIconDropdownMenu.kt |  4 ++++
+ .../kotlin/top/yukonga/miuix/kmp/glass/GlassPopup.kt |  7 ++++++-
+ .../yukonga/miuix/kmp/glass/GlassTransformPopup.kt   | 12 ++++++++++++
+ 3 files changed, 22 insertions(+), 1 deletion(-)
+
+diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassIconDropdownMenu.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassIconDropdownMenu.kt
+index 13c3a97c..81b03917 100644
+--- a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassIconDropdownMenu.kt
++++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassIconDropdownMenu.kt
+@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloatAsState
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.BoxScope
+ import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.getValue
+@@ -161,6 +162,7 @@ fun BoxScope.GlassIconDropdownMenu(
+                     }
+                     GlassPopupItem(
+                         text = item.text,
++                        leading = item.icon?.let { icon -> { icon(Modifier.size(GlassPopupDefaults.ItemIconSize)) } },
+                         summary = item.summary,
+                         enabled = entry.enabled && item.enabled,
+                         selected = item.selected,
+@@ -240,6 +242,7 @@ fun BoxScope.GlassIconDropdownMenu(
+                     }
+                     GlassPopupItem(
+                         text = parent.text,
++                        leading = parent.icon?.let { icon -> { icon(Modifier.size(GlassPopupDefaults.ItemIconSize)) } },
+                         summary = parent.summary,
+                         selected = parent.selected,
+                         showArrow = true,
+@@ -250,6 +253,7 @@ fun BoxScope.GlassIconDropdownMenu(
+                     parent.children.orEmpty().forEach { item ->
+                         GlassPopupItem(
+                             text = item.text,
++                            leading = item.icon?.let { icon -> { icon(Modifier.size(GlassPopupDefaults.ItemIconSize)) } },
+                             summary = item.summary,
+                             enabled = submenuEntry?.enabled == true && parent.enabled && item.enabled,
+                             selected = item.selected,
+diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassPopup.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassPopup.kt
+index 1179e60b..8144fa93 100644
+--- a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassPopup.kt
++++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassPopup.kt
+@@ -9,6 +9,7 @@ import androidx.compose.foundation.basicMarquee
+ import androidx.compose.foundation.gestures.awaitEachGesture
+ import androidx.compose.foundation.gestures.awaitFirstDown
+ import androidx.compose.foundation.interaction.MutableInteractionSource
++import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.BoxScope
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.ColumnScope
+@@ -344,6 +345,7 @@ internal fun directionFrame(
+  * @param onClick Called when the row is tapped.
+  * @param modifier The modifier applied to the row.
+  * @param icon Optional icon before the label.
++ * @param leading Optional composable before the label (e.g. a [top.yukonga.miuix.kmp.basic.DropdownItem] icon).
+  * @param summary Optional second line under the label. Usually the row's current setting.
+  * @param enabled Whether the row responds to a tap.
+  * @param selected Whether to show a selection checkmark.
+@@ -363,6 +365,7 @@ fun GlassPopupItem(
+     onClick: () -> Unit,
+     modifier: Modifier = Modifier,
+     icon: ImageVector? = null,
++    leading: (@Composable () -> Unit)? = null,
+     summary: String? = null,
+     enabled: Boolean = true,
+     selected: Boolean = false,
+@@ -418,7 +421,9 @@ fun GlassPopupItem(
+             ),
+         verticalAlignment = Alignment.CenterVertically,
+     ) {
+-        if (icon != null) {
++        if (leading != null) {
++            Box(modifier = Modifier.padding(end = GlassPopupDefaults.ItemIconGap)) { leading() }
++        } else if (icon != null) {
+             Icon(
+                 imageVector = icon,
+                 contentDescription = null,
+diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassTransformPopup.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassTransformPopup.kt
+index 656442e0..cf15b50f 100644
+--- a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassTransformPopup.kt
++++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassTransformPopup.kt
+@@ -526,6 +526,18 @@ fun rememberGlassPopupAnchor(): GlassPopupAnchor {
+     return anchor
+ }
+ 
++/**
++ * Reports fixed window bounds to an anchor that is not backed by a laid-out control, such as a
++ * menu opened from an existing bounds rect. The menu morphs from these bounds instead of a node.
++ */
++fun GlassPopupAnchor.setAnchorBounds(bounds: Rect, cornerRadius: Dp = 0.dp) {
++    containerCoordinates = null
++    contentCoordinates = null
++    cachedContainerBounds = bounds
++    cachedContentBounds = bounds
++    this.cornerRadius = cornerRadius
++}
++
+ /**
+  * Reports a control's bounds to [anchor] and hides it while its menu is open.
+  *

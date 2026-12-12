@@ -1,0 +1,279 @@
+name: Build & Publish to AppShare
+
+# old 分支：包名 dev.dsh.miuixbrowser。只构建 sync_lite 全架构单包（arm64-v8a / armeabi-v7a / x86_64），只发布到 AppShare。
+# 不再创建 GitHub Release，也不再推送 Telegram；安装包同时留在本次运行的构建产物（Artifacts）里。
+on:
+  push:
+    branches: [ old ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      # AppShare 发版密钥（appKey）；没配置就跳过 AppShare 发布
+      APPSHARE_APP_KEY: ${{ secrets.APPSHARE_APP_KEY }}
+      # 版本名以 -canary 结尾 → 只构建、不发布（不推给 AppShare 的更新用户）；没有后缀 → 正式发布；其它后缀一律报错
+      # 没有签名密钥（KEYSTORE_BASE64 为空）时退回 debug 包，同样不发布
+    steps:
+      - uses: actions/checkout@v7
+
+      # 拉取 miuix 上游（miuix.ref 指定版本）并自动打上 tools/miuix-patches 里的本地改造
+      - name: Sync miuix
+        run: bash tools/miuix-sync.sh
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+
+      - name: Cache Android SDK packages
+        uses: actions/cache@v5
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/platforms/android-37.2
+            ${{ env.ANDROID_HOME }}/build-tools/36.0.0
+            ${{ env.ANDROID_HOME }}/platform-tools
+          key: android-sdk-${{ runner.os }}-37.0-36.0.0
+
+      - name: Install Android SDK packages
+        run: |
+          set -x
+          if [ -d "$ANDROID_HOME/platforms/android-37.2" ] && [ -d "$ANDROID_HOME/build-tools/36.0.0" ]; then
+            echo "Android SDK packages cached, skip install"
+            ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
+            exit 0
+          fi
+          SDKMANAGER=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
+          echo "sdkmanager=$SDKMANAGER ANDROID_HOME=$ANDROID_HOME"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          yes | "$SDKMANAGER" "platform-tools" "platforms;android-37.2" "build-tools;36.0.0" 2>&1 | tail -5 || true
+          ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
+
+      # 清理已移除的「立体」图标残留（zip 覆盖仓库时不会删文件，残留的 ic_launcher_solid3d.xml 会让资源链接失败）
+      - name: Remove stale solid3d icon resources
+        run: find app/src -iname '*solid3d*' -print -delete
+
+      # 应用版本名 / 版本号（取自 app/build.gradle.kts），用于 AppShare 发版与更新日志匹配
+      - name: Read app version
+        run: |
+          set -e
+          NAME=$(grep -E '^\s*versionName\s*=' app/build.gradle.kts | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
+          CODE=$(grep -E '^\s*versionCode\s*=' app/build.gradle.kts | head -1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+          echo "APP_VERSION_NAME=$NAME" >> "$GITHUB_ENV"
+          echo "APP_VERSION_CODE=$CODE" >> "$GITHUB_ENV"
+          # 只有两种：以 -canary 结尾 = 只构建不发布；没有后缀 = 正式发布。其它后缀（-beta、-rc …）直接报错，免得误发成正式版
+          if [[ "$NAME" == *-canary ]]; then CANARY=true
+          elif [[ "$NAME" == *-* ]]; then echo "::error::版本名 $NAME 的后缀只能是 -canary 或没有后缀"; exit 1
+          else CANARY=false; fi
+          echo "IS_CANARY=$CANARY" >> "$GITHUB_ENV"
+          echo "version: $NAME ($CODE) canary=$CANARY"
+
+      - name: Prepare keystore
+        if: env.KEYSTORE_BASE64 != ''
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > mafari-release.jks
+
+      # 只构建 sync_lite 全架构单包（liteSyncUniversal：无内核 + Firefox 同步，一个 APK 含 arm64-v8a / armeabi-v7a / x86_64）。
+      # 没有 keystore：编 debug（不发布）
+      - name: Build debug (sync_lite universal)
+        if: env.KEYSTORE_BASE64 == ''
+        run: bash ./gradlew :app:assembleLiteSyncUniversalDebug --stacktrace
+
+      # 有 keystore：编签名 release（Gradle 用 MAFARI_* 直接签名并 zipalign，无需再手工签）
+      - name: Build release (sync_lite universal)
+        if: env.KEYSTORE_BASE64 != ''
+        env:
+          MAFARI_KEYSTORE: mafari-release.jks
+          MAFARI_STORE_PASS: ${{ secrets.STORE_PASSWORD }}
+          MAFARI_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          MAFARI_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+        run: bash ./gradlew :app:assembleLiteSyncUniversalRelease --stacktrace
+
+      # 打印 Firefox 账号 / Sync 库当前解析到的版本的真实 API 签名（构建成败都运行，供对照）
+      - name: Dump Firefox Sync API
+        if: always()
+        continue-on-error: true
+        run: bash tools/dump-fxa-api.sh
+
+      # 命名：Mafari-<版本名>-sync_lite-universal.apk（版本名去掉 v 前缀；debug 包用 <sha7>-debug）
+      # 应用内「检查更新」靠文件名里的 sync_lite 选择安装包，改名请同步 AboutScreen.pickApkUrl
+      - name: Collect APK
+        run: |
+          set -e
+          mkdir -p dist
+          if [ -f mafari-release.jks ]; then TYPE=release; LABEL="${APP_VERSION_NAME#v}"; else TYPE=debug; LABEL="$(echo "$GITHUB_SHA" | cut -c1-7)-debug"; fi
+          echo "label=$LABEL type=$TYPE"
+          SRC=$(ls app/build/outputs/apk/liteSyncUniversal/$TYPE/*.apk 2>/dev/null | head -1)
+          if [ -z "$SRC" ]; then echo "::error::缺少 liteSyncUniversal/$TYPE 的 APK"; exit 1; fi
+          cp "$SRC" "dist/Mafari-$LABEL-sync_lite-universal.apk"
+          (cd dist && sha256sum Mafari-*.apk > SHA256SUMS.txt)
+          ls -lh dist
+
+      # 安装包作为构建产物保留（不压缩、不套 zip，产物名就是 apk 文件名）；配额满时不拦住后面的 AppShare 发布（直接用 dist/ 里的文件）
+      - name: Upload sync_lite universal
+        uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with:
+          path: dist/*-sync_lite-universal.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 3
+
+      # 更新日志：CHANGELOG.md 里当前版本名的小节；找不到退回「未发布」小节；都没有则写占位
+      - name: Prepare release notes
+        if: env.KEYSTORE_BASE64 != '' && env.IS_CANARY != 'true'
+        run: |
+          python3 - <<'PY'
+          import os, re, pathlib
+
+          name = os.environ.get("APP_VERSION_NAME", "")
+          code = os.environ.get("APP_VERSION_CODE", "")
+          text = ""
+          p = pathlib.Path("CHANGELOG.md")
+          if p.exists():
+              text = p.read_text(encoding="utf-8")
+
+          def changelog_section(ver):
+              for v in (ver, "未发布"):
+                  pat = re.compile(
+                      rf"^##\s*\[?v?{re.escape(v)}\]?[^\n]*\n(.*?)(?=^##\s|\Z)",
+                      re.M | re.S,
+                  )
+                  m = pat.search(text)
+                  if m and m.group(1).strip():
+                      return m.group(1).strip()
+              return ""
+
+          body = changelog_section(name[1:] if name.startswith("v") else name) or "见 CHANGELOG.md 与提交历史。"
+          out = f"## {name} ({code})\n\n{body}\n"
+          pathlib.Path("dist/RELEASE_NOTES.md").write_text(out, encoding="utf-8")
+          print(out)
+          PY
+
+      # 发版到 AppShare（OAuth）：generateUploadUrl → PUT 上传 → publishVersion。这是唯一的发布渠道。
+      # 需要 Secret：APPSHARE_APP_KEY；没配就跳过。需要 old 分支包名 dev.dsh.miuixbrowser 对应的 AppShare 应用：
+      # 其 appId 通过 Actions variable APPSHARE_APP_ID 提供（没设就用下面的默认值，请确认它属于新包名）。
+      # 只发有签名的正式版（debug / canary 不发布）；发布失败会让本次运行失败（不再 continue-on-error）。
+      - name: Publish to AppShare
+        if: env.KEYSTORE_BASE64 != '' && env.IS_CANARY != 'true' && env.APPSHARE_APP_KEY != ''
+        env:
+          APPSHARE_APP_ID: ${{ vars.APPSHARE_APP_ID || 'AC5392163831A9F26A32C0' }}
+          APPSHARE_LINK: ${{ vars.APPSHARE_LINK }}
+          APPSHARE_VARIANT: sync_lite-universal
+          APPSHARE_TYPE: "1"
+        run: |
+          python3 - <<'PY'
+          import base64, glob, hashlib, json, os, subprocess, sys
+
+          BASE = "https://app.sharess.cn/oauth/v1"
+          app_id = os.environ["APPSHARE_APP_ID"]
+          key = os.environ["APPSHARE_APP_KEY"]
+          # 版本类型：1 正式（old 分支只发正式版；-canary 版本名不会走到这一步）
+          vtype = os.environ["APPSHARE_TYPE"]
+          variant = os.environ["APPSHARE_VARIANT"]
+
+          files = glob.glob(f"dist/*-{variant}.apk")
+          if not files:
+              sys.exit(f"::error::dist/ 里没有 *-{variant}.apk")
+          path = files[0]
+          name = os.path.basename(path)
+          size = os.path.getsize(path)
+          h = hashlib.md5()
+          with open(path, "rb") as f:
+              for chunk in iter(lambda: f.read(1 << 20), b""):
+                  h.update(chunk)
+          file_sign = h.hexdigest()
+
+          def md5(*parts):
+              return hashlib.md5("".join(str(p) for p in parts).encode()).hexdigest()
+
+          def api(endpoint, params):
+              cmd = ["curl", "-sS", "--fail-with-body", "--max-time", "120", "-G", f"{BASE}/{endpoint}"]
+              for k, v in params.items():
+                  cmd += ["--data-urlencode", f"{k}={v}"]
+              r = subprocess.run(cmd, capture_output=True, text=True)
+              out = r.stdout
+              safe = out
+              try:
+                  pu = (json.loads(out).get("data") or {}).get("presignUrl")
+                  if pu:
+                      safe = out.replace(pu, "<presignUrl>")
+              except ValueError:
+                  pass
+              print(f"{endpoint} -> HTTP rc={r.returncode} {safe[:800]}")
+              if r.returncode != 0:
+                  sys.exit(f"::error::{endpoint} 请求失败")
+              res = json.loads(out)
+              # 统一响应：code=100 成功，其它失败；业务数据在 data
+              if str(res.get("code")) != "100":
+                  sys.exit(f"::error::{endpoint} 失败 code={res.get('code')} message={res.get('message')}")
+              return res.get("data") or {}
+
+          # 1) 申请上传  sign=md5(appId+name+fileSign+appKey)
+          up = api("generateUploadUrl", {
+              "appId": app_id, "name": name, "fileSign": file_sign, "byteSize": size,
+              "sign": md5(app_id, name, file_sign, key),
+          })
+          record_id = up.get("recordId")
+          presign = up.get("presignUrl")
+          reuse = up.get("reuse")
+          if record_id is None:
+              sys.exit("::error::generateUploadUrl 响应里没有 recordId")
+
+          # 2) PUT 上传（reuse=true：服务器已有同 MD5 文件，跳过）
+          if str(reuse).lower() in ("true", "1"):
+              print("reuse=true，跳过上传")
+          else:
+              if not presign:
+                  sys.exit("::error::generateUploadUrl 响应里没有 presignUrl")
+              # 预签名 URL 把 content-length、content-md5、host 都签进去了：必须带 Content-MD5（文件 MD5 原始字节的 base64），
+              # Content-Length 由 curl 按文件大小自动带；Content-Type 没参与签名，随便给 octet-stream
+              from urllib.parse import urlsplit, parse_qs
+              q = parse_qs(urlsplit(presign).query)
+              signed = (q.get("X-Amz-SignedHeaders") or [""])[0].split(";")
+              print("presign host:", urlsplit(presign).netloc, "| SignedHeaders:", signed)
+              content_md5 = base64.b64encode(h.digest()).decode()
+              hdrs = ["-H", "Expect:", "-H", "Content-Type: application/octet-stream"]
+              if "content-md5" in signed:
+                  hdrs += ["-H", f"Content-MD5: {content_md5}"]
+              r = subprocess.run(
+                  ["curl", "-sS", "--fail-with-body", "--max-time", "1200", "-X", "PUT", presign,
+                   *hdrs, "--data-binary", f"@{path}"],
+                  capture_output=True, text=True,
+              )
+              print(f"PUT rc={r.returncode} {r.stdout[:300]}")
+              if r.returncode != 0:
+                  sys.exit(f"::error::上传安装包失败（SignedHeaders={signed}）")
+
+          # 3) 发版  sign=md5(appId+recordId+versionCode+versionName+type+appKey)
+          code = os.environ["APP_VERSION_CODE"]
+          vname = os.environ["APP_VERSION_NAME"]
+          log = ""
+          try:
+              notes = open("dist/RELEASE_NOTES.md", encoding="utf-8").read()
+              log = "\n".join(l for l in notes.splitlines() if not l.startswith("## ")).strip()
+          except OSError:
+              pass
+          # 不再有 GitHub Release：link 指向仓库主页（可用 Actions variable APPSHARE_LINK 覆盖）
+          link = os.environ.get("APPSHARE_LINK") or f"https://github.com/{os.environ['GITHUB_REPOSITORY']}"
+          api("publishVersion", {
+              "appId": app_id, "recordId": record_id, "versionCode": code, "versionName": vname,
+              "type": vtype, "updateLog": log[:1500], "link": link,
+              "sign": md5(app_id, record_id, code, vname, vtype, key),
+          })
+          print(f"AppShare 发版完成：{vname} ({code}) <- {name}")
+          PY

@@ -1,0 +1,27 @@
+*.iml
+.gradle/
+local.properties
+.idea/
+build/
+captures/
+.externalNativeBuild
+.cxx
+app/build/
+
+mafari-release.jks
+*.jks
+
+# 本地参考/会话，不入库
+_ref/
+.mimocode/
+_mafari_extract/
+**/.gradle/
+**/build/
+**/.idea/
+**/.claude/
+# miuix 上游源码（tools/miuix-sync.sh 生成）
+third_party/
+node_modules/
+
+# Kotlin 增量编译缓存
+.kotlin/

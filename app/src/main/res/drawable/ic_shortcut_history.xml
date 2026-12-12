@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 长按应用图标的快捷方式图标（见 AppShortcuts）：蓝色圆底 + 白色镂空描边图形（与应用内 AppIcons.History 同一个图形），亮 / 暗桌面上都清楚 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF3482FF"
+        android:pathData="M12,12m-12,0a12,12 0,1 1,24 0a12,12 0,1 1,-24 0" />
+    <group
+        android:pivotX="12"
+        android:pivotY="12"
+        android:scaleX="0.62"
+        android:scaleY="0.62">
+        <path
+            android:pathData="M3.8,12.5A8.5,8.5 0 1 0 6.3,6.3"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="2.3"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M9.5,6.3L6.3,6.3L6.3,3.1"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="2.3"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M12.3,7.9V12.3L15.4,14.2"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="2.3"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>

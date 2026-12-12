@@ -1,0 +1,38 @@
+From 4a54225efb931763be1689f5e2897816f3540802 Mon Sep 17 00:00:00 2001
+From: mafari <mafari@local>
+Date: Sun, 29 Nov 2026 07:57:29 +0800
+Subject: [PATCH] =?UTF-8?q?glass:=20=E6=A8=A1=E7=B3=8A=E5=8D=8A=E5=BE=84?=
+ =?UTF-8?q?=E4=B8=BA=200=20=E6=97=B6=E8=B7=B3=E8=BF=87=E6=A8=A1=E7=B3=8A?=
+ =?UTF-8?q?=20pass?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ .../kotlin/top/yukonga/miuix/kmp/glass/Glass.kt     | 13 ++++++++-----
+ 1 file changed, 8 insertions(+), 5 deletions(-)
+
+diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/Glass.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/Glass.kt
+index 91ae7946..3cec3442 100644
+--- a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/Glass.kt
++++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/Glass.kt
+@@ -257,11 +257,14 @@ private class GlassPipeline(
+             noiseDither(noiseCoefficient)
+             val radiusDp = material?.blurRadius?.value ?: (style.blur.small / GlassDefaults.SourceDensity)
+             val radius = radiusDp.fastCoerceIn(0f, BlurDefaults.MaxBlurRadius) * density
+-            if (shading) {
+-                // Refraction and wide tint taps must see the entire backdrop.
+-                blurWithFullBackdrop(radius)
+-            } else {
+-                blur(radius)
++            // 半径为 0（调用方已提供预模糊的取样源）时整段跳过模糊，省掉每张卡片的离屏模糊 pass
++            if (radius > 0f) {
++                if (shading) {
++                    // Refraction and wide tint taps must see the entire backdrop.
++                    blurWithFullBackdrop(radius)
++                } else {
++                    blur(radius)
++                }
+             }
+             if (underlayMaterial != null) {
+                 val underlay = cachedUnderlayBlendEffect ?: buildColorBlendEffect(

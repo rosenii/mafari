@@ -1,0 +1,53 @@
+From a16b47a2cc2a85bd12249f107a3bf6689edd2786 Mon Sep 17 00:00:00 2001
+From: mafari <mafari@local>
+Date: Sun, 29 Nov 2026 09:12:53 +0800
+Subject: [PATCH] =?UTF-8?q?glass:=20GlassBottomSheet=20=E6=94=AF=E6=8C=81?=
+ =?UTF-8?q?=E8=87=AA=E5=AE=9A=E4=B9=89=20surface=EF=BC=88=E4=B8=8E?=
+ =?UTF-8?q?=E6=B8=90=E8=BF=9B=E6=A8=A1=E7=B3=8A=E5=A4=B4=E9=83=A8=E5=85=B1?=
+ =?UTF-8?q?=E5=AD=98=EF=BC=89?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ .../kotlin/top/yukonga/miuix/kmp/glass/GlassBottomSheet.kt  | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassBottomSheet.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassBottomSheet.kt
+index 1cbde178..5f437fa6 100644
+--- a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassBottomSheet.kt
++++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassBottomSheet.kt
+@@ -92,6 +92,7 @@ private val SheetHeaderProgressiveGradient = ProgressiveBlur.Top.copy(curve = 0.
+  * @param containerColor Opaque fallback fill.
+  * @param shading Whether the panel refracts and shades the backdrop.
+  * @param style Glass style supplying blur and rim geometry.
++ * @param surface Optional replacement for the default glass surface (e.g. liquid glass).
+  * @param dimColor Scrim color before the host applies animation progress.
+  * @param onDismissFinished Called after the hide animation completes.
+  * @param scrollOffset External scroll offset in pixels (e.g. active pager page); `null` tracks nested scroll.
+@@ -123,6 +124,7 @@ fun GlassBottomSheet(
+     containerColor: Color = GlassBottomSheetDefaults.containerColor(),
+     shading: Boolean = GlassSurfaceShading.enabled,
+     style: GlassStyle = GlassSurfaceShading.style(),
++    surface: (@Composable BottomSheetSurfaceScope.() -> Modifier)? = null,
+     dimColor: Color = GlassBottomSheetDefaults.ScrimColor,
+     onDismissFinished: (() -> Unit)? = null,
+     scrollOffset: (() -> Float)? = null,
+@@ -152,7 +154,7 @@ fun GlassBottomSheet(
+             dimColor = dimColor,
+             motion = SheetMotion.Glass,
+             overlayHeader = false,
+-            surface = glassBottomSheetSurface(backdrop, material, stroke, containerColor, shading, style),
++            surface = surface ?: glassBottomSheetSurface(backdrop, material, stroke, containerColor, shading, style),
+             content = content,
+         )
+         return
+@@ -261,7 +263,7 @@ fun GlassBottomSheet(
+     val blurColors = BlurDefaults.blurColors(blendColors = blendColors)
+ 
+     val panelSurface: @Composable BottomSheetSurfaceScope.() -> Modifier =
+-        glassBottomSheetPanelSurface(backdrop, material, containerColor, shading, style)
++        surface ?: glassBottomSheetPanelSurface(backdrop, material, containerColor, shading, style)
+     val foregroundSurface: @Composable BottomSheetSurfaceScope.() -> Modifier =
+         glassBottomSheetForegroundSurface(stroke)
+     val backgroundModifier: @Composable (scrollOffset: () -> Float) -> Modifier =

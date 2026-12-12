@@ -1,0 +1,188 @@
+From 162d42a2ae0d5c28fc4467b354108f53f30a97c7 Mon Sep 17 00:00:00 2001
+From: mafari <mafari@local>
+Date: Sun, 29 Nov 2026 08:03:15 +0800
+Subject: [PATCH] =?UTF-8?q?glass:=20=E7=BA=A7=E8=81=94=E8=8F=9C=E5=8D=95?=
+ =?UTF-8?q?=E6=94=AF=E6=8C=81=E8=87=AA=E5=AE=9A=E4=B9=89=E9=9D=A2=E6=9D=BF?=
+ =?UTF-8?q?=20surface=EF=BC=88=E6=B6=B2=E6=80=81=E7=8E=BB=E7=92=83?=
+ =?UTF-8?q?=EF=BC=89?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ .../miuix/kmp/glass/GlassIconDropdownMenu.kt  |  4 ++
+ .../miuix/kmp/glass/GlassSecondaryPopup.kt    |  3 ++
+ .../miuix/kmp/glass/GlassTransformPopup.kt    | 41 +++++++++++--------
+ miuix-ui/build.gradle.kts                     |  3 +-
+ .../kmp/layout/BottomSheetContentLayout.kt    |  2 +-
+ 5 files changed, 34 insertions(+), 19 deletions(-)
+
+diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassIconDropdownMenu.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassIconDropdownMenu.kt
+index 35226da2..13c3a97c 100644
+--- a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassIconDropdownMenu.kt
++++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassIconDropdownMenu.kt
+@@ -34,6 +34,7 @@ import top.yukonga.miuix.kmp.blur.Backdrop
+ import top.yukonga.miuix.kmp.blur.layerBackdrop
+ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+ import top.yukonga.miuix.kmp.layout.CascadingPopupDefaults
++import top.yukonga.miuix.kmp.material.GlassShape
+ 
+ /**
+  * A glass menu opened from an existing [GlassIconButton] anchor.
+@@ -60,6 +61,7 @@ fun BoxScope.GlassIconDropdownMenu(
+     horizontalAlignment: Alignment.Horizontal = Alignment.End,
+     visuals: GlassPopupVisuals = GlassPopupDefaults.visuals(),
+     collapseOnSelection: Boolean = entries.size <= 1,
++    surface: (@Composable BoxScope.(GlassShape) -> Unit)? = null,
+ ) {
+     var hasOpened by remember { mutableStateOf(show) }
+     if (show) hasOpened = true
+@@ -135,6 +137,7 @@ fun BoxScope.GlassIconDropdownMenu(
+             sizing = sizing,
+             horizontalAlignment = horizontalAlignment,
+             visuals = visuals,
++            customSurface = surface,
+             onMeasured = { primaryWidth = with(density) { it.width.toDp() } },
+         ) {
+             groups.forEachIndexed { groupIndex, entry ->
+@@ -225,6 +228,7 @@ fun BoxScope.GlassIconDropdownMenu(
+                 materialAnchor = anchor,
+                 sizing = sizing.copy(minWidth = primaryWidth),
+                 visuals = visuals,
++                surface = surface,
+                 onDismissFinished = {
+                     submenuPresent = false
+                     submenuPathState.value = null
+diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassSecondaryPopup.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassSecondaryPopup.kt
+index 8e07144f..a58ca1df 100644
+--- a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassSecondaryPopup.kt
++++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassSecondaryPopup.kt
+@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.LayoutDirection
+ import androidx.compose.ui.util.lerp
+ import kotlinx.coroutines.flow.first
+ import top.yukonga.miuix.kmp.blur.Backdrop
++import top.yukonga.miuix.kmp.material.GlassShape
+ 
+ /**
+  * A glass submenu that expands from a primary menu row, aligned to its start edge in LTR and RTL.
+@@ -62,6 +63,7 @@ fun BoxScope.GlassSecondaryPopup(
+     visuals: GlassPopupVisuals = GlassPopupDefaults.visuals(),
+     cornerRadius: Dp = GlassPopupDefaults.CornerRadius,
+     contentPadding: PaddingValues = PaddingValues(vertical = GlassPopupDefaults.ContentPaddingVertical),
++    surface: (@Composable BoxScope.(GlassShape) -> Unit)? = null,
+     onDismissFinished: (() -> Unit)? = null,
+     content: @Composable ColumnScope.() -> Unit,
+ ) {
+@@ -127,6 +129,7 @@ fun BoxScope.GlassSecondaryPopup(
+         },
+         contentLayer = { _, _ -> },
+         modifier = modifier,
++        surface = surface,
+         interactive = show,
+         scrollable = true,
+         content = content,
+diff --git a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassTransformPopup.kt b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassTransformPopup.kt
+index 4e3be967..656442e0 100644
+--- a/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassTransformPopup.kt
++++ b/miuix-glass/src/commonMain/kotlin/top/yukonga/miuix/kmp/glass/GlassTransformPopup.kt
+@@ -63,6 +63,7 @@ import top.yukonga.miuix.kmp.blur.Backdrop
+ import top.yukonga.miuix.kmp.material.EdgeStroke
+ import top.yukonga.miuix.kmp.material.GlassMaterial
+ import top.yukonga.miuix.kmp.material.GlassShadow
++import top.yukonga.miuix.kmp.material.GlassShape
+ import top.yukonga.miuix.kmp.material.GlassStyle
+ 
+ /**
+@@ -599,6 +600,7 @@ internal fun Modifier.glassPopupAnchorValue(anchor: GlassPopupAnchor, trackBound
+  * @param cornerRadius Expanded panel corner radius.
+  * @param gap Gap between the control and the panel.
+  * @param contentPadding Padding around the items.
++ * @param customSurface Optional replacement for the panel background, drawn inside its silhouette.
+  * @param onMeasured Called with the final panel size. Use its width as the submenu's minimum width.
+  * @param content The items.
+  */
+@@ -620,6 +622,7 @@ fun BoxScope.GlassTransformPopup(
+     cornerRadius: Dp = GlassPopupDefaults.CornerRadius,
+     gap: Dp = 0.dp,
+     contentPadding: PaddingValues = PaddingValues(vertical = GlassPopupDefaults.ContentPaddingVertical),
++    customSurface: (@Composable BoxScope.(GlassShape) -> Unit)? = null,
+     onMeasured: ((Size) -> Unit)? = null,
+     content: @Composable ColumnScope.() -> Unit,
+ ) {
+@@ -849,23 +852,27 @@ fun BoxScope.GlassTransformPopup(
+         },
+         modifier = modifier,
+         surface = { shape ->
+-            if (drawAnchorSurface && anchorSurface != null && anchorVisuals != null) {
+-                GlassPopupBackground(
+-                    backdrop = anchorSurface.backdrop,
+-                    shape = shape,
+-                    visuals = anchorVisuals,
+-                    underlayMaterial = anchorSurface.underlayMaterial,
+-                )
+-            }
+-            if (drawMenuSurface) {
+-                GlassPopupBackground(
+-                    backdrop = menuBackdrop,
+-                    shape = shape,
+-                    visuals = visuals,
+-                    modifier = Modifier.graphicsLayer {
+-                        alpha = if (anchorSurface != null) materialProgress.value else 1f
+-                    },
+-                )
++            if (customSurface != null) {
++                customSurface(this, shape)
++            } else {
++                if (drawAnchorSurface && anchorSurface != null && anchorVisuals != null) {
++                    GlassPopupBackground(
++                        backdrop = anchorSurface.backdrop,
++                        shape = shape,
++                        visuals = anchorVisuals,
++                        underlayMaterial = anchorSurface.underlayMaterial,
++                    )
++                }
++                if (drawMenuSurface) {
++                    GlassPopupBackground(
++                        backdrop = menuBackdrop,
++                        shape = shape,
++                        visuals = visuals,
++                        modifier = Modifier.graphicsLayer {
++                            alpha = if (anchorSurface != null) materialProgress.value else 1f
++                        },
++                    )
++                }
+             }
+         },
+         onMeasured = onMeasured,
+diff --git a/miuix-ui/build.gradle.kts b/miuix-ui/build.gradle.kts
+index a6e1504c..28e06939 100644
+--- a/miuix-ui/build.gradle.kts
++++ b/miuix-ui/build.gradle.kts
+@@ -126,5 +126,6 @@ tasks.matching { it.name == "generateBaselineProfile" }.configureEach {
+ }
+ 
+ dependencies {
+-    baselineProfile(projects.baselineprofile)
++    // 作为 includeBuild 使用时默认不含 baselineprofile；完整开发（-Pmiuix.full=true）才挂上
++    rootProject.findProject(":baselineprofile")?.let { "baselineProfile"(it) }
+ }
+diff --git a/miuix-ui/src/commonMain/kotlin/top/yukonga/miuix/kmp/layout/BottomSheetContentLayout.kt b/miuix-ui/src/commonMain/kotlin/top/yukonga/miuix/kmp/layout/BottomSheetContentLayout.kt
+index 34bd4417..d453ec21 100644
+--- a/miuix-ui/src/commonMain/kotlin/top/yukonga/miuix/kmp/layout/BottomSheetContentLayout.kt
++++ b/miuix-ui/src/commonMain/kotlin/top/yukonga/miuix/kmp/layout/BottomSheetContentLayout.kt
+@@ -854,7 +854,6 @@ private fun BottomSheetColumn(
+ ) {
+     val density = LocalDensity.current
+     val imeInsets = WindowInsets.ime
+-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+ 
+     Box(
+         modifier = Modifier.fillMaxWidth(),
+@@ -960,6 +959,7 @@ private fun BottomSheetOverlayColumn(
+     content: @Composable (PaddingValues) -> Unit,
+ ) {
+     val headerHeightPx = remember { mutableIntStateOf(0) }
++    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+     val headerHeightProvider: () -> Int = remember { { headerHeightPx.intValue } }
+     val contentPadding = remember {
+         object : PaddingValues {
