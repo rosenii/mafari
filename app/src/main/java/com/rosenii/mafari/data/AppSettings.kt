@@ -701,6 +701,15 @@ class AppSettings(context: Context) {
         prefs.edit().putInt(KEY_LINK_MODE, linkOpenMode).apply()
     }
 
+    /** 网页左右滑动手势：向右滑后退、向左滑前进（默认开） */
+    var webSwipeNav by mutableStateOf(prefs.getBoolean(KEY_WEB_SWIPE_NAV, true))
+        private set
+
+    fun updateWebSwipeNav(enabled: Boolean) {
+        webSwipeNav = enabled
+        prefs.edit().putBoolean(KEY_WEB_SWIPE_NAV, enabled).apply()
+    }
+
     /** 地址栏显示：0=网站标题 1=主域名 2=完整域名 */
     var addressDisplay by mutableStateOf(prefs.getInt(KEY_ADDR, 1))
         private set
@@ -1512,6 +1521,7 @@ class AppSettings(context: Context) {
         const val KEY_SEARCH = "search_index"
         const val KEY_ADDR = "address_display"
         const val KEY_LINK_MODE = "link_open_mode"
+        const val KEY_WEB_SWIPE_NAV = "web_swipe_nav"
         const val KEY_TABS = "tabs_style"
         const val KEY_SEARCH_CUSTOM = "search_custom"
         const val KEY_SEARCH_LIST = "search_custom_list"

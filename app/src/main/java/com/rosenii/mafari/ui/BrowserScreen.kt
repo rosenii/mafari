@@ -858,6 +858,16 @@ fun BrowserScreen(
             bottomReserveFactor = bottomReserveFactor,
             animatedTopPadding = { animatedTopPadding },
             pushPage = ::pushPage,
+            // 首页下拉：与「搜索」快捷方式一致——展开底栏、进入地址编辑并弹键盘（已在编辑 / 有弹层时忽略）
+            onHomePullDown = {
+                if (!editing && sheet == Sheet.None && tab.url.isEmpty()) {
+                    barHidden = false
+                    barMinimized = false
+                    address = ""
+                    addressDirty = false
+                    editing = true
+                }
+            },
         )
         } // backdrop capture layer ends before the floating toolbar
 

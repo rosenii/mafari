@@ -125,6 +125,10 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.BlurEffect
@@ -464,6 +468,8 @@ internal fun StartPage(
     /** 只剩一张卡片可见时是否固定在底部；长按拖动该卡片往下 / 往上切换。 */
     pinBottom: Boolean = false,
     onPinBottomChange: (Boolean) -> Unit = {},
+    /** 首页已在顶部时继续向下拉超过阈值：上层展开地址栏并弹出键盘（每次拖动只触发一次） */
+    onPullDown: () -> Unit = {},
 ) {
     val density = LocalDensity.current
     val gapPx = with(density) { 14.dp.toPx() }
@@ -535,10 +541,44 @@ internal fun StartPage(
         }
     }
 
+    // 下拉呼出搜索：滚动位置已经在顶部、手指还在往下拖时，多出来的位移（available.y）累计起来，超过阈值就触发一次；
+    // 松手 / 开始惯性滑动时清零。长按拖动排序（st.dragging）和编辑态下不触发，避免和卡片拖动冲突。
+    val pullHaptic = LocalHapticFeedback.current
+    val pullThresholdPx = with(density) { 72.dp.toPx() }
+    val onPullDownState = rememberUpdatedState(onPullDown)
+    val pullConnection = remember(scrollState, pullThresholdPx) {
+        object : NestedScrollConnection {
+            var acc = 0f
+            var fired = false
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && st.dragging < 0 && !st.homeEditing) {
+                    if (available.y > 0f && scrollState.value == 0) {
+                        acc += available.y
+                        if (!fired && acc >= pullThresholdPx) {
+                            fired = true
+                            pullHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onPullDownState.value()
+                        }
+                    } else if (available.y < 0f || scrollState.value > 0) {
+                        acc = 0f
+                    }
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                acc = 0f
+                fired = false
+                return Velocity.Zero
+            }
+        }
+    }
+
     // 根 Box 吸收空白区点击，避免穿透到下层 WebView（子项仍优先命中）
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .nestedScroll(pullConnection)
             .onGloballyPositioned {
                 st.rootTop = it.positionInWindow().y
                 st.rootHeight = it.size.height.toFloat()

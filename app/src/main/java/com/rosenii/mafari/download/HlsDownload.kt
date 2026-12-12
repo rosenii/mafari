@@ -47,6 +47,9 @@ internal object HlsDownload {
 
     private class Seg(val index: Int, val url: String, val keyUrl: String?, val iv: ByteArray?)
     private class Playlist(val segs: List<Seg>, val mapUrl: String?)
+    /** 一次要下载的分片：属于视频轨还是音频轨由 [dir] 区分（两条轨的分片序号各自从 0 起） */
+    private class Job(val seg: Seg, val dir: File, val stripTs: Boolean)
+    private class Variant(val url: String, val audioGroup: String?)
 
     // ───────────────────────── 清单解析 ─────────────────────────
 
@@ -72,17 +75,36 @@ internal object HlsDownload {
     }
 
     /** 主清单：取码率最高的子清单；不是主清单返回 null */
-    private fun pickVariant(base: String, text: String): String? {
+    private fun pickVariant(base: String, text: String): Variant? {
         val lines = text.lines().map { it.trim() }
         var bestBw = -1L
-        var best: String? = null
+        var best: Variant? = null
         for (i in lines.indices) {
             if (!lines[i].startsWith("#EXT-X-STREAM-INF:")) continue
-            val bw = attrs(lines[i].substringAfter(':'))["BANDWIDTH"]?.toLongOrNull() ?: 0L
+            val a = attrs(lines[i].substringAfter(':'))
+            val bw = a["BANDWIDTH"]?.toLongOrNull() ?: 0L
             val uri = (i + 1 until lines.size).map { lines[it] }.firstOrNull { it.isNotEmpty() && !it.startsWith("#") } ?: continue
-            if (bw > bestBw) { bestBw = bw; best = resolve(base, uri) }
+            if (bw > bestBw) { bestBw = bw; best = Variant(resolve(base, uri), a["AUDIO"]) }
         }
         return best
+    }
+
+    /**
+     * 视频子清单引用的独立音频轨（`#EXT-X-STREAM-INF` 的 AUDIO 组 → `#EXT-X-MEDIA:TYPE=AUDIO`）。
+     * YouTube 等站点的 HLS 视频流本身没有声音，声音在这条独立的音频清单里；播放器会自动一起加载，下载器必须自己下。
+     * 优先 DEFAULT=YES，其次 AUTOSELECT=YES，再取第一条；音频已内嵌在视频流里（没有 URI）时返回 null。
+     */
+    private fun pickAudio(base: String, text: String, group: String?): String? {
+        if (group == null) return null
+        val cands = text.lines().map { it.trim() }
+            .filter { it.startsWith("#EXT-X-MEDIA:") }
+            .map { attrs(it.substringAfter(':')) }
+            .filter { it["TYPE"].equals("AUDIO", ignoreCase = true) && it["GROUP-ID"] == group && !it["URI"].isNullOrBlank() }
+        val a = cands.firstOrNull { it["DEFAULT"].equals("YES", ignoreCase = true) }
+            ?: cands.firstOrNull { it["AUTOSELECT"].equals("YES", ignoreCase = true) }
+            ?: cands.firstOrNull()
+            ?: return null
+        return resolve(base, a["URI"]!!)
     }
 
     private fun parseMedia(base: String, text: String): Playlist {
@@ -218,9 +240,12 @@ internal object HlsDownload {
 
         var url = task.url
         var text = String(fetchBytes(task, url), Charsets.UTF_8)
+        var audioUrl: String? = null
         repeat(3) {
             if (text.contains("#EXT-X-STREAM-INF")) {
-                url = pickVariant(url, text) ?: throw IllegalStateException(tr("无法解析 m3u8 清单"))
+                val v = pickVariant(url, text) ?: throw IllegalStateException(tr("无法解析 m3u8 清单"))
+                audioUrl = pickAudio(url, text, v.audioGroup) ?: audioUrl
+                url = v.url
                 text = String(fetchBytes(task, url), Charsets.UTF_8)
             }
         }
@@ -228,10 +253,24 @@ internal object HlsDownload {
         val pl = parseMedia(url, text)
         if (pl.segs.isEmpty()) throw IllegalStateException(tr("m3u8 清单里没有分片"))
 
+        // 独立音频轨（YouTube 等）：视频清单里没有声音，要把音频清单一起下回来再合并
+        val audioPl: Playlist? = audioUrl?.let { au ->
+            val at = String(fetchBytes(task, au), Charsets.UTF_8)
+            if (!at.contains("#EXTM3U")) throw IllegalStateException(tr("不是有效的 m3u8 清单"))
+            parseMedia(au, at).also { if (it.segs.isEmpty()) throw IllegalStateException(tr("m3u8 清单里没有分片")) }
+        }
+        val adir = File(hdir, "audio")
+        if (audioPl != null) adir.mkdirs()
+
+        val jobs = pl.segs.map { Job(it, hdir, pl.mapUrl == null) } +
+            (audioPl?.let { ap -> ap.segs.map { Job(it, adir, ap.mapUrl == null) } } ?: emptyList())
+
         // 续传依据：分片数没变才沿用已下载的分片
         val sig = File(hdir, "count")
-        if (sig.exists() && sig.readText() != pl.segs.size.toString()) hdir.listFiles()?.forEach { it.delete() }
-        sig.writeText(pl.segs.size.toString())
+        if (sig.exists() && sig.readText() != jobs.size.toString()) hdir.listFiles()?.forEach { it.deleteRecursively() }
+        hdir.mkdirs()
+        if (audioPl != null) adir.mkdirs()
+        sig.writeText(jobs.size.toString())
 
         val keys = ConcurrentHashMap<String, ByteArray>()
         val initFile = File(hdir, "init.bin")
@@ -240,12 +279,19 @@ internal object HlsDownload {
             tmp.writeBytes(fetchBytes(task, pl.mapUrl))
             tmp.renameTo(initFile)
         }
+        val audioInit = File(adir, "init.bin")
+        val audioMap = audioPl?.mapUrl
+        if (audioMap != null && !audioInit.exists()) {
+            val tmp = File(adir, "init.tmp")
+            tmp.writeBytes(fetchBytes(task, audioMap))
+            tmp.renameTo(audioInit)
+        }
 
-        fun segFile(i: Int) = File(hdir, "$i.seg")
-        val total = pl.segs.size
+        fun segFile(j: Job) = File(j.dir, "${j.seg.index}.seg")
+        val total = jobs.size
         val done = AtomicInteger(0)
         val bytes = AtomicLong(0)
-        pl.segs.forEach { s -> segFile(s.index).takeIf { it.exists() }?.let { done.incrementAndGet(); bytes.addAndGet(it.length()) } }
+        jobs.forEach { j -> segFile(j).takeIf { it.exists() }?.let { done.incrementAndGet(); bytes.addAndGet(it.length()) } }
 
         var lastUi = 0L
         fun report(force: Boolean = false) {
@@ -262,36 +308,35 @@ internal object HlsDownload {
         report(force = true)
 
         val sem = Semaphore(PARALLEL)
-        val stripTs = pl.mapUrl == null
         var failedCount = 0
         var lastErr: Exception? = null
         for (round in 0..FINAL_ROUNDS) {
-            val todo = pl.segs.filter { !segFile(it.index).exists() }
+            val todo = jobs.filter { !segFile(it).exists() }
             if (todo.isEmpty()) break
             if (round > 0) delay(1500L * round)
-            val errs = ConcurrentHashMap<Int, Exception>()
+            val errs = ConcurrentHashMap<Job, Exception>()
             coroutineScope {
-                todo.map { seg ->
+                todo.map { job ->
                     async {
                         sem.withPermit {
                             currentCoroutineContext().ensureActive()
                             if (errs.size >= MAX_FAIL_PER_ROUND) return@withPermit
-                            val dest = segFile(seg.index)
+                            val dest = segFile(job)
                             try {
-                                fetchSeg(task, seg, dest, File(hdir, "${seg.index}.tmp"), keys, stripTs)
+                                fetchSeg(task, job.seg, dest, File(job.dir, "${job.seg.index}.tmp"), keys, job.stripTs)
                                 done.incrementAndGet()
                                 bytes.addAndGet(dest.length())
                                 report()
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                errs[seg.index] = e
+                                errs[job] = e
                             }
                         }
                     }
                 }.awaitAll()
             }
-            failedCount = pl.segs.count { !segFile(it.index).exists() }
+            failedCount = jobs.count { !segFile(it).exists() }
             lastErr = errs.values.firstOrNull() ?: lastErr
             if (failedCount == 0 || errs.size >= MAX_FAIL_PER_ROUND) break
         }
@@ -306,26 +351,51 @@ internal object HlsDownload {
         // 合并：fMP4（有 init 段）→ .mp4，其余 TS → .ts
         val part = File(dir, "data.part")
         runCatching { part.delete() }
-        java.io.FileOutputStream(part).use { out ->
-            val buf = ByteArray(256 * 1024)
-            fun append(f: File) = f.inputStream().use { i ->
-                while (true) {
-                    val r = i.read(buf)
-                    if (r <= 0) break
-                    out.write(buf, 0, r)
+        suspend fun concat(dst: File, init: File?, segs: List<Job>) {
+            java.io.FileOutputStream(dst).use { out ->
+                val buf = ByteArray(256 * 1024)
+                fun append(f: File) = f.inputStream().use { i ->
+                    while (true) {
+                        val r = i.read(buf)
+                        if (r <= 0) break
+                        out.write(buf, 0, r)
+                    }
+                }
+                if (init != null) append(init)
+                for (j in segs) {
+                    currentCoroutineContext().ensureActive()
+                    append(segFile(j))
+                }
+                out.flush()
+                out.fd.sync()
+            }
+        }
+        concat(part, if (pl.mapUrl != null) initFile else null, jobs.filter { it.dir == hdir })
+
+        // 视频 + 独立音频轨 → 一个带声音的 MP4（只合并、不重新编码）。合不成就报错：宁可失败，也不留一个没声音的文件
+        var remuxed = false
+        if (audioPl != null) {
+            val audioPart = File(dir, "audio.part")
+            val mux = File(dir, "data.mux")
+            runCatching { audioPart.delete() }
+            concat(audioPart, if (audioMap != null) audioInit else null, jobs.filter { it.dir == adir })
+            var lastNotify = 0L
+            val ok = HlsRemux.muxAv(part, audioPart, mux) { p ->
+                val now = System.currentTimeMillis()
+                if (now - lastNotify >= 500) {
+                    lastNotify = now
+                    DownloadService.instance?.update(task.name, p, tr("合并音视频… {0}%", (p * 100).toInt()), id)
                 }
             }
-            if (pl.mapUrl != null) append(initFile)
-            for (s in pl.segs) {
-                currentCoroutineContext().ensureActive()
-                append(segFile(s.index))
+            runCatching { audioPart.delete() }
+            if (!ok || !mux.renameTo(part)) {
+                runCatching { mux.delete() }
+                throw IllegalStateException(tr("音视频合并失败（编码不受系统支持）"))
             }
-            out.flush()
-            out.fd.sync()
+            remuxed = true
         }
         // TS → MP4：只换封装不重新编码；不支持的编码 / 出错时返回 false，原样保留 .ts
-        var remuxed = false
-        if (pl.mapUrl == null && Downloader.hlsToMp4) {
+        if (audioPl == null && pl.mapUrl == null && Downloader.hlsToMp4) {
             val mp4 = File(dir, "data.mp4tmp")
             var lastNotify = 0L
             val ok = HlsRemux.tsToMp4(part, mp4) { p ->

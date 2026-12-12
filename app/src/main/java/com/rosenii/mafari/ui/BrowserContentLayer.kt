@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntOffset
@@ -71,7 +72,10 @@ internal fun BrowserUiState.BrowserContentLayer(
     bottomReserveFactor: () -> Float,
     animatedTopPadding: () -> Dp,
     pushPage: (AppRoute) -> Unit,
+    /** 首页在顶部时继续下拉：展开地址栏进入搜索并弹出键盘 */
+    onHomePullDown: () -> Unit = {},
 ) {
+    val swipeHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val homePadding = barLayout.style.homePadding(barLayout.edge)
     val navBars = WindowInsets.navigationBars
     // 悬浮三段式：首页的区域也铺到屏幕底（导航栏那一段不再被预留），首页自己把导航栏高度补进底部内边距
@@ -108,7 +112,19 @@ internal fun BrowserUiState.BrowserContentLayer(
                         Modifier
                     },
                 )
-                .topInsetPx { if (nativeInset) 0 else contentTopPx() },
+                .topInsetPx { if (nativeInset) 0 else contentTopPx() }
+                // 网页左右滑动：向右滑后退、向左滑前进（只观察触摸，不影响网页自己的手势；防误触条件见 webSwipeNav）
+                .webSwipeNav(
+                    key = tab.id,
+                    enabled = {
+                        settings.webSwipeNav && tab.url.isNotEmpty() && !editing && sheet == Sheet.None &&
+                            !showGroupPopup && !showFavEditor && !showBookmarkCreate
+                    },
+                    contentView = { tab.contentView },
+                    onBack = { tab.goBackBySwipe() },
+                    onForward = { tab.goForwardBySwipe() },
+                    onTriggered = { swipeHaptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+                ),
         ) {
             key(tab.id) {
                 AndroidView(
@@ -269,6 +285,7 @@ internal fun BrowserUiState.BrowserContentLayer(
                     onQuickAdd = { showQuickPicker = true },
                     pinBottom = settings.homePinBottom,
                     onPinBottomChange = { settings.updateHomePinBottom(it) },
+                    onPullDown = onHomePullDown,
                 )
                 }
             }

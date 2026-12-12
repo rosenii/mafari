@@ -434,6 +434,12 @@ fun SettingsScreen(
                         selectedIndex = settings.linkOpenMode.coerceIn(0, 2),
                         onSelectedIndexChange = { settings.updateLinkOpenMode(it) },
                     )
+                    AppSwitchPreference(
+                        title = tr("网页滑动手势"),
+                        summary = tr("在网页上快速向右滑后退、向左滑前进；需要明显的横向长滑，贴近屏幕边缘的滑动留给系统返回手势"),
+                        checked = settings.webSwipeNav,
+                        onCheckedChange = { settings.updateWebSwipeNav(it) },
+                    )
                     SettingsRow(
                         title = tr("书签与历史"),
                         summary = tr("书签分组、浏览记录"),

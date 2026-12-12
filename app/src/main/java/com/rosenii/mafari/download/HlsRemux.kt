@@ -117,4 +117,93 @@ internal object HlsRemux {
             if (!ok) runCatching { dst.delete() }
         }
     }
+
+    /**
+     * 把分开下载的视频轨和音频轨（YouTube 这类 HLS 把音频放在独立的 EXT-X-MEDIA 音频轨里）合成一个带声音的 MP4。
+     * 两条轨各取第一条视频 / 音频轨，按时间戳交错写入，不重新编码；两个文件的起点取较小者作为 0，保持原有的音画相对偏移。
+     * 系统不支持的编码、缺少视频 / 音频轨、或任何一步出错都返回 false 并清掉半成品。
+     *
+     * @param onProgress 0f..1f，按已读字节占两个源文件总大小的比例估算
+     */
+    suspend fun muxAv(video: File, audio: File, dst: File, onProgress: (Float) -> Unit): Boolean {
+        runCatching { dst.delete() }
+        val vx = MediaExtractor()
+        val ax = MediaExtractor()
+        var mux: MediaMuxer? = null
+        var started = false
+        var ok = false
+        try {
+            vx.setDataSource(video.absolutePath)
+            ax.setDataSource(audio.absolutePath)
+
+            var vi = -1
+            var vf: MediaFormat? = null
+            for (i in 0 until vx.trackCount) {
+                val f = vx.getTrackFormat(i)
+                if ((f.getString(MediaFormat.KEY_MIME) ?: continue).startsWith("video/")) { vi = i; vf = f; break }
+            }
+            var ai = -1
+            var af: MediaFormat? = null
+            for (i in 0 until ax.trackCount) {
+                val f = ax.getTrackFormat(i)
+                if ((f.getString(MediaFormat.KEY_MIME) ?: continue).startsWith("audio/")) { ai = i; af = f; break }
+            }
+            if (vi < 0 || ai < 0 || vf == null || af == null) return false
+            vx.selectTrack(vi)
+            ax.selectTrack(ai)
+
+            val m = MediaMuxer(dst.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            mux = m
+            val vTrack = m.addTrack(vf)
+            val aTrack = m.addTrack(af)
+            m.start()
+            started = true
+
+            val base = minOf(vx.sampleTime.coerceAtLeast(0L), ax.sampleTime.coerceAtLeast(0L))
+            val buf = ByteBuffer.allocateDirect(BUF_SIZE)
+            val info = MediaCodec.BufferInfo()
+            val total = (video.length() + audio.length()).coerceAtLeast(1L).toFloat()
+            var read = 0L
+            var count = 0
+            while (true) {
+                val vt = vx.sampleTime
+                val at = ax.sampleTime
+                if (vt < 0 && at < 0) break
+                val useVideo = vt >= 0 && (at < 0 || vt <= at)
+                val ex = if (useVideo) vx else ax
+                val size = ex.readSampleData(buf, 0)
+                if (size < 0) break
+                val pts = (ex.sampleTime - base).coerceAtLeast(0L)
+                val flags = if (ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+                info.set(0, size, pts, flags)
+                m.writeSampleData(if (useVideo) vTrack else aTrack, buf, info)
+                read += size
+                ex.advance()
+                count++
+                if (count % 256 == 0) {
+                    currentCoroutineContext().ensureActive()
+                    onProgress((read / total).coerceIn(0f, 1f))
+                }
+            }
+            if (count == 0) return false
+            m.stop()
+            started = false
+            m.release()
+            mux = null
+            ok = dst.length() > 0
+            return ok
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return false
+        } finally {
+            runCatching { vx.release() }
+            runCatching { ax.release() }
+            mux?.let { m ->
+                if (started) runCatching { m.stop() }
+                runCatching { m.release() }
+            }
+            if (!ok) runCatching { dst.delete() }
+        }
+    }
 }

@@ -1690,6 +1690,24 @@ class BrowserTab(
         }
     }
 
+    /**
+     * 网页上左右滑动手势用的后退：只在真有上一页、或在「从主页进入的第一页」（回主页）时才动，
+     * 不会像返回键那样在链接打开的第一页把标签关掉——手势误触不能丢标签。返回是否真的执行了。
+     */
+    fun goBackBySwipe(): Boolean {
+        if (url.isEmpty() || readerActive || customView != null || gecko?.inFullScreen == true) return false
+        if (!engineCanGoBack() && !fromHome) return false
+        goBack()
+        return true
+    }
+
+    /** 网页上左右滑动手势用的前进；返回是否真的执行了。 */
+    fun goForwardBySwipe(): Boolean {
+        if (url.isEmpty() || readerActive || customView != null || gecko?.inFullScreen == true || !engineCanGoForward()) return false
+        goForward()
+        return true
+    }
+
     fun goForward() {
         if (url.isEmpty()) return
         if (engineCanGoForward()) {
