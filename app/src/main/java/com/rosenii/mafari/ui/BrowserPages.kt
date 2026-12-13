@@ -107,6 +107,8 @@ internal fun BrowserNav.SubPage(route: AppRoute) {
                 onThreadsChange = { settings.updateDownloadThreads(it) },
                 multiThreadMinMb = settings.downloadMultiThreadMinMb,
                 onMultiThreadMinMbChange = { settings.updateDownloadMultiThreadMinMb(it) },
+                downloadDirUri = settings.downloadDirUri,
+                onDownloadDirChange = { settings.updateDownloadDir(it) },
                 externalDownloader = settings.externalDownloader,
                 onExternalDownloaderChange = { settings.updateExternalDownloader(it) },
                 deleteLocal = settings.downloadDeleteLocal,

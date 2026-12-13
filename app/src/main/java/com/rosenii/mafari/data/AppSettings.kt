@@ -5,6 +5,7 @@
 
 package com.rosenii.mafari.data
 
+import com.rosenii.mafari.util.SharedStorage
 import com.rosenii.mafari.util.advancedMaterialSupported
 import com.rosenii.mafari.books.data.BookSort
 
@@ -641,6 +642,21 @@ class AppSettings(context: Context) {
         externalDownloader = value
         ExternalDownloader.target = value
         prefs.edit().putString(KEY_DL_EXTERNAL, value).apply()
+    }
+
+    /** 自定义下载文件夹（SAF tree Uri 字符串），空 = 默认位置。授权失效时读取即回退为空 */
+    var downloadDirUri by mutableStateOf(
+        SharedStorage.configureDownloadDir(context, prefs.getString(KEY_DL_DIR, ""))?.toString() ?: "",
+    )
+        private set
+
+    private val appContext = context.applicationContext
+
+    /** 设置 / 清除（传 null 或空）自定义下载文件夹；调用方需先对该 Uri 做持久授权 */
+    fun updateDownloadDir(tree: String?) {
+        val applied = SharedStorage.configureDownloadDir(appContext, tree)
+        downloadDirUri = applied?.toString() ?: ""
+        prefs.edit().putString(KEY_DL_DIR, downloadDirUri).apply()
     }
 
     /** 删除下载记录时「同时删除本地文件」的勾选状态：勾选一次一直生效，直到下次取消勾选 */
@@ -1601,6 +1617,7 @@ class AppSettings(context: Context) {
         const val KEY_DL_EXTERNAL = "download_external_app"
         const val KEY_DL_BLOB_FIRST = "download_blob_confirm_first"
         const val KEY_DL_HLS_MP4 = "download_hls_to_mp4"
+        const val KEY_DL_DIR = "download_dir_tree"
         const val KEY_DL_DELETE_LOCAL = "download_delete_local_file"
         const val KEY_UA = "ua"
         const val KEY_THEME = "theme_mode"

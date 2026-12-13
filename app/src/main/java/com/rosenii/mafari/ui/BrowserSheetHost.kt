@@ -315,7 +315,7 @@ BrowserChunk {
                                 val ok = Downloader.saveDataUri(context, imageUrl, name)
                                 android.widget.Toast.makeText(
                                     context,
-                                    if (ok) tr("已保存到 Download/mafari") else tr("保存失败"),
+                                    if (ok) tr("已保存到 {0}", com.rosenii.mafari.util.SharedStorage.downloadLocation) else tr("保存失败"),
                                     android.widget.Toast.LENGTH_SHORT,
                                 ).show()
                             }

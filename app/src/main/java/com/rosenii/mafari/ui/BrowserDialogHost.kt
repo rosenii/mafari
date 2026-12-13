@@ -141,7 +141,7 @@ BrowserChunk {
                         when {
                             it.tempPath != null || it.deferred != null -> tr("页面内文件（blob）")
                             it.dataUri != null -> tr("页面内文件（data）")
-                            else -> tr("保存到 /sdcard/Download/mafari")
+                            else -> tr("保存到 {0}", com.rosenii.mafari.util.SharedStorage.downloadLocation)
                         }
                 },
                 backdrop = if (glassAvailable) glassBackdrop else null,
@@ -224,7 +224,7 @@ BrowserChunk {
                                             withContext(kotlinx.coroutines.Dispatchers.Main) {
                                                 android.widget.Toast.makeText(
                                                     context,
-                                                    if (saved) tr("已保存到 Download/mafari") else tr("保存失败"),
+                                                    if (saved) tr("已保存到 {0}", com.rosenii.mafari.util.SharedStorage.downloadLocation) else tr("保存失败"),
                                                     android.widget.Toast.LENGTH_SHORT,
                                                 ).show()
                                             }

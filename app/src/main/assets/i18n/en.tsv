@@ -2709,3 +2709,14 @@ Cookie 没有时间信息，选择任意非关闭项都会清除全部 Cookie，
 开启	Turn on
 删除所选范围内下载完成的文件及其记录，无法恢复；未完成的任务保留	Deletes files downloaded in the chosen range together with their records; cannot be undone; unfinished tasks are kept
 网站缓存数据没有时间信息，选择任意非关闭项都会清除全部 localStorage / IndexedDB 等，不含 Cookie	Site data carries no timestamps, so any option other than Off clears all localStorage / IndexedDB etc.; cookies excluded
+还没有下载任务。网页里的下载会先弹确认框，再保存到 {0}。	No downloads yet. Downloads from web pages show a confirmation first, then save to {0}.
+保存到 {0}	Save to {0}
+已保存到 {0}	Saved to {0}
+文件下载位置	Download location
+当前：{0}	Current: {0}
+通过系统文件夹选择器选定，仅获得该文件夹的访问权限；仅对内置下载器与网页文件保存生效。若文件夹不可用，会自动保存到默认位置。	Chosen with the system folder picker; the app only gets access to that folder. Applies to the built-in downloader and saved web files. If the folder becomes unavailable, files are saved to the default location.
+选择文件夹…	Choose folder…
+恢复默认位置	Restore default location
+系统没有文件夹选择器，将继续使用默认位置	No folder picker on this system; the default location will be used
+文件将保存到{0}	Files will be saved to {0}
+无法获得该文件夹的写入权限，请换一个文件夹	Couldn't get write access to that folder; please choose another

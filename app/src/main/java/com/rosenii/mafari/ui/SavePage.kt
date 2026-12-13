@@ -46,7 +46,7 @@ internal fun saveCurrentPage(context: Context, tab: BrowserTab) {
         Downloader.start(context, url, null, "$base.html", "text/html", withCookies = true, geckoCookies = true)
         Toast.makeText(
             context,
-            tr("当前页面已离线保存至{0}", "/sdcard/Download/mafari/$base.html"),
+            tr("当前页面已离线保存至{0}", com.rosenii.mafari.util.SharedStorage.downloadLocation + "/$base.html"),
             Toast.LENGTH_SHORT,
         ).show()
         return
@@ -71,7 +71,7 @@ internal fun saveCurrentPage(context: Context, tab: BrowserTab) {
                 if (ok) {
                     Toast.makeText(
                         context,
-                        tr("当前页面已离线保存至{0}", "/sdcard/Download/mafari/${savedName ?: name}"),
+                        tr("当前页面已离线保存至{0}", com.rosenii.mafari.util.SharedStorage.downloadLocation + "/${savedName ?: name}"),
                         Toast.LENGTH_LONG,
                     ).show()
                 } else {
