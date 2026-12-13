@@ -28,7 +28,6 @@ import com.rosenii.mafari.BuildConfig
 import com.rosenii.mafari.adblock.AdBlock
 import com.rosenii.mafari.browser.CacheCleaner
 import com.rosenii.mafari.browser.DefaultBrowser
-import com.rosenii.mafari.crypto.CipherSuites
 import com.rosenii.mafari.data.AppDatabase
 import com.rosenii.mafari.data.AppSettings
 import com.rosenii.mafari.data.DESKTOP_UA
@@ -376,7 +375,7 @@ fun SettingsScreen(
                     )
                     AppSwitchPreference(
                         title = tr("同站链接新标签页打开"),
-                        summary = tr("网页内同站的新窗口链接（target=_blank）在新标签页打开；关闭则在当前标签页打开"),
+                        summary = tr("同站新窗口链接在新标签页打开"),
                         checked = settings.sameSiteNewTab,
                         onCheckedChange = { settings.updateSameSiteNewTab(it) },
                     )
@@ -419,9 +418,9 @@ fun SettingsScreen(
                         backdrop = if (glass) backdrop else null,
                         title = tr("重启恢复标签页"),
                         summary = when (settings.restoreTabsMode) {
-                            RestoreMode.KEEP_NEW -> tr("恢复之前的标签页，但不跳转，直接新建一个新标签页")
+                            RestoreMode.KEEP_NEW -> tr("恢复标签页，但停在新标签页")
                             RestoreMode.NONE -> tr("不恢复，直接打开新标签页")
-                            else -> tr("恢复到退出前的状态，冷启动会回到当时浏览的页面")
+                            else -> tr("恢复到退出前浏览的页面")
                         },
                         items = listOf(tr("恢复为退出前的标签列表状态"), tr("恢复标签并打开新标签页"), tr("不恢复，直接打开新标签页")),
                         selectedIndex = settings.restoreTabsMode.coerceIn(0, 2),
@@ -436,7 +435,7 @@ fun SettingsScreen(
                     )
                     AppSwitchPreference(
                         title = tr("网页滑动手势"),
-                        summary = tr("在网页上快速向右滑后退、向左滑前进；需要明显的横向长滑，贴近屏幕边缘的滑动留给系统返回手势"),
+                        summary = tr("右滑后退、左滑前进（需明显长滑）"),
                         checked = settings.webSwipeNav,
                         onCheckedChange = { settings.updateWebSwipeNav(it) },
                     )
@@ -482,16 +481,15 @@ fun SettingsScreen(
                     SettingsRow(
                         title = tr("Cookie 管理"),
                         summary = COOKIE_MODE_NAMES[settings.cookieMode.coerceIn(0, 3)] +
-                            (if (settings.cookieClearOnLaunch > 0) tr(" · 启动时清理") else "") +
-                            tr(" · 接受策略 · 自动清理 · 清除数据"),
+                            (if (settings.cookieClearOnLaunch > 0) tr(" · 启动时清理") else ""),
                         onClick = onOpenCookies,
                     )
                     SettingsRow(
                         title = tr("网站权限管理"),
                         summary = if (settings.geckoMode) {
-                            tr("自动播放 · 摄像头 · 位置 · 麦克风 · 通知 · 持久存储 · 跨站 Cookie · DRM · 例外网站")
+                            tr("摄像头 · 位置 · 通知 · 例外网站")
                         } else {
-                            tr("摄像头 · 麦克风 · 定位 · 网站通知 · 剪贴板 · 媒体发声 · 网页重定向 · 打开其他应用")
+                            tr("摄像头 · 麦克风 · 定位 · 通知 · 重定向")
                         },
                         onClick = { showPermSheet = true },
                     )
@@ -507,8 +505,8 @@ fun SettingsScreen(
                         SettingsRow(
                             title = tr("Gecko 高级保护"),
                             summary = GeckoProtection.activeCount().let {
-                                if (it == 0) tr("反追踪 · 指纹保护 · 安全 DNS · HTTPS-Only")
-                                else tr("已开启 {0} 项 · 反追踪 · 指纹保护 · 安全 DNS", it)
+                                if (it == 0) tr("反追踪 · 指纹保护 · 安全 DNS")
+                                else tr("已开启 {0} 项保护", it)
                             },
                             onClick = onOpenGeckoProtection,
                         )
@@ -526,7 +524,7 @@ fun SettingsScreen(
                     EngineRow(visible = !isDefaultBrowser) {
                         SettingsRow(
                             title = tr("设为默认浏览器"),
-                            summary = tr("让其他应用里的网页链接用 Mafari 打开"),
+                            summary = tr("让其他应用的链接用 Mafari 打开"),
                             onClick = {
                                 val ok = runCatching {
                                     defaultRequestAt = android.os.SystemClock.elapsedRealtime()
@@ -576,7 +574,7 @@ fun SettingsScreen(
                     EngineRow(visible = !settings.geckoMode) {
                         AppSwitchPreference(
                             title = tr("网页增强"),
-                            summary = tr("总开关：一键启停全部油猴脚本、去广告、拓展和媒体嗅探与播放；关闭后全部停止加载，不占内存和资源，冷启动也不再加载"),
+                            summary = tr("一键启停脚本、去广告、拓展、嗅探"),
                             checked = settings.pageEnhancements,
                             onCheckedChange = {
                                 settings.updatePageEnhancements(it)
@@ -595,8 +593,8 @@ fun SettingsScreen(
                         SettingsRow(
                             title = tr("去广告"),
                             summary = when {
-                                AdBlock.enabled -> tr("已开启 · {0} 个订阅 · 订阅源导入、自定义规则", AdBlock.subs.count { it.enabled })
-                                uboInstalled -> tr("已由 uBlock Origin 接管：检测到 uBO 后自动关闭原生去广告，避免两套规则重复拦截")
+                                AdBlock.enabled -> tr("已开启 · {0} 个订阅", AdBlock.subs.count { it.enabled })
+                                uboInstalled -> tr("已由 uBlock Origin 接管")
                                 else -> tr("已关闭")
                             },
                             onClick = onOpenAdBlock,
@@ -612,21 +610,21 @@ fun SettingsScreen(
                         summary = when {
                             !settings.mediaMaster -> tr("已关闭")
                             !settings.geckoMode && !settings.pageEnhancements -> tr("网页增强已关闭 · 未运行")
-                            else -> tr("嗅探 · 悬浮播放 · 自动画中画 · HLS 转 MP4")
+                            else -> tr("嗅探 · 悬浮播放 · 画中画 · HLS 转 MP4")
                         },
                         onClick = onOpenMediaSniff,
                     )
                     EngineRow(visible = settings.geckoMode) {
                         SettingsRow(
                             title = tr("Gecko 调试"),
-                            summary = tr("渲染信息 · 沉浸模式 · 系统字体 · 性能叠层 · 运行日志"),
+                            summary = tr("渲染信息 · 沉浸模式 · 系统字体"),
                             onClick = onOpenGeckoDebug,
                         )
                     }
                     EngineRow(visible = !settings.geckoMode) {
                         SettingsRow(
                             title = tr("WebView 调试"),
-                            summary = tr("内核信息 · 运行日志 · 控制台日志 · 远程调试 · 清理缓存"),
+                            summary = tr("内核信息 · 运行日志 · 远程调试"),
                             onClick = onOpenWebViewDebug,
                         )
                     }
@@ -641,12 +639,12 @@ fun SettingsScreen(
                 ) {
                     SettingsRow(
                         title = tr("备份与同步"),
-                        summary = tr("加密备份导出 · 从备份文件恢复 · {0} 混合抗量子加密", CipherSuites.default.shortName),
+                        summary = tr("加密备份导出 · 从备份恢复"),
                         onClick = onOpenBackup,
                     )
                     SettingsRow(
                         title = tr("清理缓存"),
-                        summary = tr("每次冷启动自动清理 · 同系统「清除缓存」范围，保留未完成的下载 · 当前可清理 ") +
+                        summary = tr("冷启动自动清理 · 可清理 ") +
                             android.text.format.Formatter.formatFileSize(context, reclaimable),
                         onClick = {
                             scope.launch {
@@ -788,7 +786,7 @@ fun SettingsScreen(
                     )
                     WallpaperDialogRow(
                         title = tr("全局应用"),
-                        summary = tr("壁纸同时作为设置等二级页面的背景"),
+                        summary = tr("壁纸同时用作二级页面背景"),
                         onClick = { settings.updateWallpaperGlobal(!settings.wallpaperGlobal) },
                     ) {
                         AppSwitch(
@@ -1324,7 +1322,7 @@ private fun EngineRow(visible: Boolean, content: @Composable () -> Unit) {
 private fun privacyEnhanceSummary(settings: AppSettings): String {
     val fp = AdBlock.let { listOf(it.fpCanvas, it.fpWebgl, it.fpAudio, it.fpFonts).count { on -> on } }
     val n = (if (settings.sendDnt) 1 else 0) + (if (settings.webrtcDisabled) 1 else 0) + (if (fp > 0) 1 else 0)
-    return if (n == 0) tr("禁止跟踪请求 · 指纹保护 · 禁用 WebRTC") else tr("已开启 {0} / 3 项 · 禁止跟踪请求 · 指纹保护 · 禁用 WebRTC", n)
+    return if (n == 0) tr("禁止跟踪 · 指纹保护 · 禁用 WebRTC") else tr("已开启 {0} / 3 项", n)
 }
 
 @Composable
@@ -1345,12 +1343,12 @@ internal fun webViewVersion(): String? {
 }
 
 private fun passwordSummary(count: Int?): String =
-    (if (count != null && count > 0) tr("已保存 {0} 个 · ", count) else "") + tr("CSV 导入 · 加密存储 · 自动填充")
+    if (count != null && count > 0) tr("已保存 {0} 个 · 加密存储", count) else tr("CSV 导入 · 加密存储 · 自动填充")
 
 private fun uaSummary(ua: String): String = when {
     ua.isBlank() -> tr("跟随系统")
     ua == DESKTOP_UA -> tr("桌面 Chrome")
-    else -> ua.take(48) + if (ua.length > 48) "…" else ""
+    else -> ua.take(28) + if (ua.length > 28) "…" else ""
 }
 
 @Composable
@@ -1529,7 +1527,7 @@ private fun homeContentSummary(settings: AppSettings): String {
         if (settings.homeShowDownloads) add(tr("下载项"))
     }
     // 起始页模式已移到「设置 → 浏览」，这里只概括首页内容
-    return if (shown.isEmpty()) (if (settings.homeShowLogo) tr("首页只显示标志") else tr("首页无内容")) else shown.joinToString(" · ")
+    return if (shown.isEmpty()) (if (settings.homeShowLogo) tr("首页只显示标志") else tr("首页无内容")) else if (shown.size > 3) tr("已显示 {0} 项内容", shown.size) else shown.joinToString(" · ")
 }
 
 

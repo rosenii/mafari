@@ -640,7 +640,7 @@ internal fun ImportDialog(
     onImport: (String) -> Unit,
     onPickFile: () -> Unit,
     title: String = tr("导入脚本"),
-    summary: String = tr("支持 .user.js 链接或本地文件（含篡改猴备份 zip）；去广告规则会自动转交「去广告」"),
+    summary: String = tr("支持 .user.js 链接、本地文件，及篡改猴 / 脚本猫 / 暴力猴备份 zip"),
     urlLabel: String = tr("脚本地址（http / https，.user.js）"),
 ) {
     var url by remember(show) { mutableStateOf("") }

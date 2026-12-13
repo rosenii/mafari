@@ -205,16 +205,21 @@ internal fun BoxScope.BrowserFloatingBar(
         val readerSurface = MiuixTheme.colorScheme.surface
         val readerDark = (0.299f * readerSurface.red + 0.587f * readerSurface.green + 0.114f * readerSurface.blue) < 0.5f
         // 脚本图标与阅读图标共用这一个位置（宽度相同）：阅读优先，没有阅读图标时才可能显示脚本图标
-        // 优先级：下载 > 媒体 > 翻译 > 阅读 > 脚本，共用同一个位置（宽度相同）
+        // 优先级：下载 > 媒体 > 翻译 > 阅读 > 脚本，共用同一个位置（宽度相同）；有媒体 / 可阅读又有下载任务时并列两个图标
         val translateVisible = tab.translate.iconVisible
         // 媒体图标：媒体嗅探开着且本页嗅探到媒体才显示（关了就不显示）
         val mediaCount = if (settings.mediaSniffActive && tab.url.isNotEmpty()) tab.sniffs.items.size else 0
         val mediaVisible = mediaCount > 0
-        val downloadShown = shouldShowAddressDownload(addressDownload.visible, editing)
-        val mediaShown = shouldShowAddressMedia(mediaVisible, editing, addressDownload.visible)
-        val translateShown = shouldShowAddressTranslate(translateVisible, editing, addressDownload.visible, mediaVisible)
-        val scriptsShown = shouldShowAddressScripts(readerShown, addressScriptCount > 0, editing, addressDownload.visible, translateVisible, mediaVisible)
-        val readerWidth = if (translateShown || downloadShown || mediaShown || shouldShowAddressReader(readerShown, editing, addressDownload.visible, translateVisible, mediaVisible) || scriptsShown) AddressReaderWidth else 0.dp
+        // 并列时（有媒体 / 可阅读，又有下载任务）占两个图标的宽度，其余最多一个
+        val addressIcons = resolveAddressIcons(
+            downloadVisible = addressDownload.visible,
+            mediaVisible = mediaVisible,
+            translateVisible = translateVisible,
+            readerVisible = readerShown,
+            scriptsRunning = addressScriptCount > 0,
+            editing = editing,
+        )
+        val readerWidth = addressIconsWidth(addressIcons.count)
         val requestedBarWidth = fixedToolbarWidth + measuredAddressWidth + loadingIndicatorWidth + refreshWidth + readerWidth
         // 显式比较 Dp，避免当前 Kotlin/Compose 版本对 coerceAtMost 的错误重载推断。
         // 默认样式输入地址时胶囊撑满可用宽度（地址栏占满整条，其余按钮被盖住），退出后弹簧收回按文字伸缩的宽度

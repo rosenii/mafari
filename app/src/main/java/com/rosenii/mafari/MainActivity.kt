@@ -208,14 +208,15 @@ class MainActivity : ComponentActivity() {
         FavoritesStore.flushCurrent()
         ExtensionStore.flushCurrent()
         BrowserState.flushCurrent()
-        // 退到后台时按「选定图标 + 当前深浅色」同步桌面图标（isFinishing / 换配置重建时不动，避免重建中途换组件）
-        if (!isChangingConfigurations) runCatching { AppIconManager.sync(this) }
+        // 桌面图标不在这里同步：启用 / 停用 activity-alias 会让系统认为「当前任务的入口组件被停用」，
+        // 最近任务里的应用卡片会消失（MIUI / HyperOS 上甚至直接结束任务，进画中画触发的 onStop 也会中招）。
+        // 只有深浅色或所选图标与当前不一致时才会发生，所以表现为「偶发」。改到任务确实要结束时（见 onDestroy）再换。
     }
 
     // 系统深浅色切换（显示模式为跟随系统时）：这里不能碰桌面图标。
     // 之前在后台收到切换就立刻启用 / 停用图标 alias，系统（尤其是 MIUI / HyperOS）会因为「当前任务的入口组件被停用」
-    // 而直接结束应用任务，表现为系统自动切换深浅色后软件闪退。图标改为只在 onStop（用户离开界面）里同步，
-    // 下次离开应用时自然换成与当前深浅色匹配的图标。
+    // 而直接结束应用任务，表现为系统自动切换深浅色后软件闪退。图标改为只在主界面真正结束（onDestroy，isFinishing）时同步，
+    // 下次退出应用后自然换成与当前深浅色匹配的图标；退到后台（onStop）同样不能换，否则最近任务里的卡片会消失。
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
     }
@@ -346,6 +347,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         ExtPageFileChooser.install(null)
+        // 用户在最近任务里划掉卡片 / 返回退出 → 主界面确实在结束，此时任务已在被移除，换桌面图标不会再影响后台卡片。
+        // 换配置重建、系统回收后台 Activity（isFinishing = false）都不动。
+        if (isFinishing && !isChangingConfigurations) runCatching { AppIconManager.sync(this) }
         super.onDestroy()
     }
 
