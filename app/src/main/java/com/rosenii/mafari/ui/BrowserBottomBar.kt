@@ -437,23 +437,13 @@ internal fun BottomBar(
     val showRefresh = shouldShowAddressRefresh(address = address, loading = loading, editing = editing)
     val downloadVisible = download?.visible == true
     val mediaVisible = mediaCount > 0
-    val showDownload = shouldShowAddressDownload(downloadVisible = downloadVisible, editing = editing)
-    val showMedia = shouldShowAddressMedia(mediaVisible = mediaVisible, editing = editing, downloadVisible = downloadVisible)
-    val showTranslate = shouldShowAddressTranslate(translateVisible = translateVisible, editing = editing, downloadVisible = downloadVisible, mediaVisible = mediaVisible)
-    val showReader = shouldShowAddressReader(
-        readerVisible = readerVisible,
-        editing = editing,
+    val addressIcons = resolveAddressIcons(
         downloadVisible = downloadVisible,
-        translateVisible = translateVisible,
         mediaVisible = mediaVisible,
-    )
-    val showScripts = shouldShowAddressScripts(
+        translateVisible = translateVisible,
         readerVisible = readerVisible,
         scriptsRunning = scriptsRunning,
         editing = editing,
-        downloadVisible = downloadVisible,
-        translateVisible = translateVisible,
-        mediaVisible = mediaVisible,
     )
     Box(
         modifier = Modifier
@@ -554,20 +544,14 @@ internal fun BottomBar(
                         }
                     }
                 }
-                // 左侧状态图标（下载 > 媒体 > 翻译 > 阅读 > 脚本，共用一个位置）：进出输入态时横向收起 / 展开 + 淡入淡出
-                val leftKind = when {
-                    showDownload && download != null -> 1
-                    showMedia -> 2
-                    showTranslate -> 3
-                    showReader -> 4
-                    showScripts -> 5
-                    else -> 0
-                }
-                // 退出动画期间 leftKind 已经是 0，用「最后一次的种类」把图标留到动画结束
-                val lastKind = remember { mutableIntStateOf(leftKind) }
-                if (leftKind != 0) lastKind.intValue = leftKind
+                // 左侧状态图标：默认共用一个位置（下载 > 媒体 > 翻译 > 阅读 > 脚本）；
+                // 本页有媒体 / 可阅读、同时又有下载任务时左右并列：媒体（或阅读）在左，下载在右，翻译开启后翻译替换下载。
+                // 进出输入态时横向收起 / 展开 + 淡入淡出
+                // 退出动画期间 addressIcons 已经为空，用「最后一次的组合」把图标留到动画结束
+                val lastIcons = remember { mutableStateOf(addressIcons) }
+                if (addressIcons.first != null) lastIcons.value = addressIcons
                 AnimatedVisibility(
-                    visible = leftKind != 0,
+                    visible = addressIcons.first != null,
                     enter = fadeIn(tween(200)) + expandHorizontally(
                         animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
                         expandFrom = Alignment.Start,
@@ -578,15 +562,35 @@ internal fun BottomBar(
                     ),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        when (lastKind.intValue) {
-                            // 下载图标优先级最高（下载 > 媒体 > 翻译 > 阅读 > 脚本）：与它们同一位置、同一尺寸
-                            1 -> if (download != null) AddressDownloadButton(state = download, onClick = onDownload)
-                            // 嗅探到媒体：媒体图标，点击弹出嗅探弹窗
-                            2 -> AddressMediaButton(count = mediaCount, onClick = onMedia)
-                            3 -> AddressTranslateButton(original = translateOriginal, onClick = onTranslateToggle)
-                            4 -> AddressReaderButton(active = readerActive, onClick = onReader)
-                            // 与阅读图标同一位置、同一尺寸；可阅读时上面的分支优先，这里不显示
-                            5 -> AddressScriptButton(onClick = onScripts)
+                        val shown = lastIcons.value
+                        shown.first?.let { icon ->
+                            AddressIconButton(
+                                icon = icon,
+                                download = download,
+                                onDownload = onDownload,
+                                mediaCount = mediaCount,
+                                onMedia = onMedia,
+                                translateOriginal = translateOriginal,
+                                onTranslateToggle = onTranslateToggle,
+                                readerActive = readerActive,
+                                onReader = onReader,
+                                onScripts = onScripts,
+                            )
+                        }
+                        shown.second?.let { icon ->
+                            Spacer(Modifier.width(AddressIconPairGap))
+                            AddressIconButton(
+                                icon = icon,
+                                download = download,
+                                onDownload = onDownload,
+                                mediaCount = mediaCount,
+                                onMedia = onMedia,
+                                translateOriginal = translateOriginal,
+                                onTranslateToggle = onTranslateToggle,
+                                readerActive = readerActive,
+                                onReader = onReader,
+                                onScripts = onScripts,
+                            )
                         }
                         Spacer(Modifier.width(6.dp))
                     }
@@ -888,52 +892,80 @@ internal fun shouldShowAddressRefresh(address: String, loading: Boolean, editing
 /** 地址栏内刷新图标占用的宽度（按钮 24dp + 左侧间距 2dp），用于底栏宽度计算。 */
 internal val AddressRefreshWidth = 26.dp
 
-/** 阅读图标显示条件：页面可进入 / 正处于阅读模式，且不在输入状态（输入时让位给文字编辑）。 */
-internal fun shouldShowAddressReader(
-    readerVisible: Boolean,
-    editing: Boolean,
-    downloadVisible: Boolean = false,
-    translateVisible: Boolean = false,
-    mediaVisible: Boolean = false,
-): Boolean = readerVisible && !editing && !downloadVisible && !translateVisible && !mediaVisible
+/** 地址栏最左侧可能出现的状态图标 */
+internal enum class AddressIcon { Download, Media, Translate, Reader, Scripts }
 
 /**
- * 媒体图标显示条件：本页嗅探到了媒体（媒体嗅探关闭时外层不会给出 mediaVisible = true），且不在输入状态。
- * 优先级 下载 > 媒体 > 翻译 > 阅读 > 脚本，与它们共用地址栏最左侧同一个位置。
+ * 地址栏左侧图标的分配结果：[first] 是原来那个位置，[second] 是紧挨在它右侧的第二个位置（只在并列时有）。
  */
-internal fun shouldShowAddressMedia(
+internal data class AddressIcons(val first: AddressIcon?, val second: AddressIcon? = null) {
+    val count: Int get() = (if (first != null) 1 else 0) + (if (second != null) 1 else 0)
+}
+
+/**
+ * 决定地址栏左侧显示哪些图标（输入网址时一律不显示，让位给输入框）：
+ * - 本页嗅探到媒体 / 可阅读，同时又有下载任务：左右并列，媒体（都有时媒体优先，否则阅读）在左，下载在右；
+ *   此时页面开启了翻译，右边的下载图标被翻译图标替换；
+ * - 其余情况与原来一致：共用同一个位置，优先级 下载 > 媒体 > 翻译 > 阅读 > 脚本。
+ */
+internal fun resolveAddressIcons(
+    downloadVisible: Boolean,
     mediaVisible: Boolean,
-    editing: Boolean,
-    downloadVisible: Boolean = false,
-): Boolean = mediaVisible && !editing && !downloadVisible
-
-/** 下载图标显示条件：有下载在进行 / 有已完成未查看的下载，且不在输入状态。优先级最高（下载 > 媒体 > 翻译 > 阅读 > 脚本）。 */
-internal fun shouldShowAddressDownload(downloadVisible: Boolean, editing: Boolean): Boolean =
-    downloadVisible && !editing
-
-/** 翻译图标显示条件：当前页正在 / 已经翻译，且不在输入状态。优先级 下载 > 媒体 > 翻译 > 阅读 > 脚本，与它们共用同一个位置。 */
-internal fun shouldShowAddressTranslate(
     translateVisible: Boolean,
-    editing: Boolean,
-    downloadVisible: Boolean = false,
-    mediaVisible: Boolean = false,
-): Boolean = translateVisible && !editing && !downloadVisible && !mediaVisible
-
-/** 地址栏内阅读图标占用的宽度（按钮 24dp + 右侧间距 2dp），用于底栏宽度计算。 */
-internal val AddressReaderWidth = 26.dp
-
-/**
- * 脚本图标显示条件：当前页面有正在运行的脚本，且不在输入状态；
- * 页面可阅读 / 正处于阅读模式时阅读图标优先，脚本图标让位（两者共用同一个位置）。
- */
-internal fun shouldShowAddressScripts(
     readerVisible: Boolean,
     scriptsRunning: Boolean,
     editing: Boolean,
-    downloadVisible: Boolean = false,
-    translateVisible: Boolean = false,
-    mediaVisible: Boolean = false,
-): Boolean = scriptsRunning && !readerVisible && !downloadVisible && !translateVisible && !mediaVisible && !editing
+): AddressIcons {
+    if (editing) return AddressIcons(null)
+    if (downloadVisible && (mediaVisible || readerVisible)) {
+        return AddressIcons(
+            first = if (mediaVisible) AddressIcon.Media else AddressIcon.Reader,
+            second = if (translateVisible) AddressIcon.Translate else AddressIcon.Download,
+        )
+    }
+    val first = when {
+        downloadVisible -> AddressIcon.Download
+        mediaVisible -> AddressIcon.Media
+        translateVisible -> AddressIcon.Translate
+        readerVisible -> AddressIcon.Reader
+        scriptsRunning -> AddressIcon.Scripts
+        else -> null
+    }
+    return AddressIcons(first)
+}
+
+/** 地址栏内刷新图标占用的宽度已在上面；这里是左侧图标占用的宽度：每个图标 24dp + 2dp，用于底栏宽度计算。 */
+internal val AddressReaderWidth = 26.dp
+
+/** 两个图标并列时的间距 */
+internal val AddressIconPairGap = 2.dp
+
+/** 左侧 [count] 个图标占用的总宽度（0 个时为 0） */
+internal fun addressIconsWidth(count: Int): Dp =
+    if (count <= 0) 0.dp else AddressReaderWidth * count + AddressIconPairGap * (count - 1)
+
+/** 渲染地址栏左侧的某一个状态图标（各样式的地址栏共用） */
+@Composable
+internal fun AddressIconButton(
+    icon: AddressIcon,
+    download: AddressDownloadState?,
+    onDownload: () -> Unit,
+    mediaCount: Int,
+    onMedia: () -> Unit,
+    translateOriginal: Boolean,
+    onTranslateToggle: () -> Unit,
+    readerActive: Boolean,
+    onReader: () -> Unit,
+    onScripts: () -> Unit,
+) {
+    when (icon) {
+        AddressIcon.Download -> if (download != null) AddressDownloadButton(state = download, onClick = onDownload)
+        AddressIcon.Media -> AddressMediaButton(count = mediaCount, onClick = onMedia)
+        AddressIcon.Translate -> AddressTranslateButton(original = translateOriginal, onClick = onTranslateToggle)
+        AddressIcon.Reader -> AddressReaderButton(active = readerActive, onClick = onReader)
+        AddressIcon.Scripts -> AddressScriptButton(onClick = onScripts)
+    }
+}
 
 /**
  * 进程级单例：Activity 重建（旋转 / 切换主题）后界面拿到的仍是同一份状态，

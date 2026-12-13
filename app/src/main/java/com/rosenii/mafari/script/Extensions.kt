@@ -249,6 +249,48 @@ class ExtensionStore(context: Context) {
         return items.last()
     }
 
+    /** [importTampermonkey] 的结果：新增 / 更新已有 / 已是最新而跳过的脚本个数，写入的 GM 数据条数 */
+    class TmImportResult(val added: Int, val updated: Int, val unchanged: Int, val values: Int)
+
+    /**
+     * 导入篡改猴备份包里解析出的脚本（主线程调用，里面自己切 IO 写 GM 数据）：
+     *  - 有来源地址且列表里已有同来源的脚本：代码不同就更新它，相同就跳过；
+     *  - 没有来源地址：同名且代码一致的跳过，其余新增；
+     *  - 备份里是「已禁用」的保持禁用；GM_setValue 数据按键写入对应脚本（覆盖同名键）。
+     */
+    suspend fun importTampermonkey(entries: List<TampermonkeyBackup.Entry>): TmImportResult {
+        var added = 0
+        var updated = 0
+        var unchanged = 0
+        val pending = ArrayList<Pair<String, Map<String, String>>>()
+        for (e in entries) {
+            val existing = if (e.sourceUrl.isNotBlank()) items.firstOrNull { it.sourceUrl == e.sourceUrl }
+            else items.firstOrNull { it.sourceUrl.isBlank() && it.name == e.name && it.code == e.code }
+            val id: String
+            if (existing != null) {
+                id = existing.id
+                if (existing.code != e.code) {
+                    update(existing.id, existing.name, e.code, existing.enabled)
+                    updated++
+                } else unchanged++
+            } else {
+                add(e.name, e.code, sourceUrl = e.sourceUrl)
+                id = items.last().id
+                if (!e.enabled) setEnabled(id, false)
+                added++
+            }
+            if (e.storage.isNotEmpty()) pending += id to e.storage
+        }
+        val values = withContext(Dispatchers.IO) {
+            var n = 0
+            for ((id, kv) in pending) for ((k, v) in kv) {
+                runCatching { com.rosenii.mafari.data.GmStore.set(appContext, id, k, v); n++ }
+            }
+            n
+        }
+        return TmImportResult(added, updated, unchanged, values)
+    }
+
     /** 重新下载某个脚本的来源地址。返回 true = 内容有变化并已更新，false = 已是最新。 */
     suspend fun refresh(id: String): Result<Boolean> {
         val script = items.firstOrNull { it.id == id }

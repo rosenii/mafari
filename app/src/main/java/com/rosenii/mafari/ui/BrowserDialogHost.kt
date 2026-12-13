@@ -50,6 +50,7 @@ import androidx.compose.ui.zIndex
 
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Text
@@ -459,46 +460,77 @@ BrowserChunk {
         //   想看本页发现的视频，点地址栏的媒体图标手动打开列表（sniffDialogShow 只由图标触发）。
         val sniffList = tab.sniffs
         val sniffItems = sniffList.items
-        // YouTube：网页端用 MSE + PO Token，请求拦截嗅探不到可播的流。认出页面的视频 id，改用其他客户端的接口解析流地址并列进来
+        // YouTube：网页端用 MSE + PO Token，请求拦截嗅探不到可播的流。认出页面的视频 id，改用 innertube 接口解析流地址并列进来
         //（只在列表里手动点开，不自动悬浮播放）；SPA 站内换视频时清掉上一个视频的流。失败只记日志，页面照常播放。
-        androidx.compose.runtime.LaunchedEffect(tab, tab.url, settings.mediaSniffActive) {
+        // 取流顺序（WebView）：① 页内方式优先——页面播放器自己的响应、页内同源 fetch（同一个浏览器指纹 / Cookie / 出口网络，不容易被判机器人）；
+        //   ② 页内没拿到 HLS 才补原生请求（visionOS / Android VR / iOS / 网页端）；③ 最后逐条探一下，剔除明确放不出来的（403 / 404 / 410）。
+        // Gecko 页没有页内执行入口，只走原生请求。点弹窗右上角「重新嗅探」（sniffRescanTick 变化）会丢掉缓存重新解析一遍。
+        androidx.compose.runtime.LaunchedEffect(tab, tab.url, settings.mediaSniffActive, sniffRescanTick) {
+            sniffYtBusy = false
             val prefix = com.rosenii.mafari.sniff.YouTube.SOURCE_PREFIX
             val id = if (settings.mediaSniffActive) com.rosenii.mafari.sniff.YouTube.videoId(tab.url) else null
             tab.sniffs.dropSourcesExcept(prefix, if (id == null) "" else prefix + id)
             if (id == null || tab.sniffs.items.any { it.source == prefix + id }) return@LaunchedEffect
-            // 页面里 youtube.com 的 Cookie 和 visitorData（同一个访客身份，降低被判成机器人的概率）：
-            // WebView 在主线程取；Gecko 的 Cookie 要一来一回，放进 IO 里取，页面脚本取不到 visitorData
-            var ytCookie = ""
-            var ytVisitor = ""
-            if (!tab.isGecko) {
-                ytCookie = runCatching {
-                    com.rosenii.mafari.engine.webview.IncognitoProfile.cookieManagerFor(tab.webView).getCookie("https://www.youtube.com").orEmpty()
-                }.getOrDefault("")
-                ytVisitor = kotlinx.coroutines.withTimeoutOrNull(1000) {
-                    kotlinx.coroutines.suspendCancellableCoroutine<String> { k ->
-                        tab.evaluateJs("(function(){try{return (window.ytcfg&&ytcfg.get&&ytcfg.get('VISITOR_DATA'))||''}catch(e){return ''}})()") { raw ->
-                            if (k.isActive) k.resume(raw.orEmpty().trim('"')) {}
+            sniffYtBusy = true
+            try {
+                // 页面里 youtube.com 的 Cookie 和 visitorData（同一个访客身份，降低被判成机器人的概率）：
+                // WebView 在主线程取；Gecko 的 Cookie 要一来一回，放进 IO 里取，页面脚本取不到 visitorData
+                var ytCookie = ""
+                var ytVisitor = ""
+                var pageUa = ""
+                if (!tab.isGecko) {
+                    ytCookie = runCatching {
+                        com.rosenii.mafari.engine.webview.IncognitoProfile.cookieManagerFor(tab.webView).getCookie("https://www.youtube.com").orEmpty()
+                    }.getOrDefault("")
+                    pageUa = runCatching { tab.webView.settings.userAgentString }.getOrNull().orEmpty()
+                    ytVisitor = kotlinx.coroutines.withTimeoutOrNull(1000) {
+                        kotlinx.coroutines.suspendCancellableCoroutine<String> { k ->
+                            tab.evaluateJs("(function(){try{return (window.ytcfg&&ytcfg.get&&ytcfg.get('VISITOR_DATA'))||''}catch(e){return ''}})()") { raw ->
+                                if (k.isActive) k.resume(raw.orEmpty().trim('"')) {}
+                            }
                         }
+                    }.orEmpty()
+                }
+                val isGeckoTab = tab.isGecko
+                // ① 页内方式优先（只有 WebView 页有）
+                val pageRes = if (isGeckoTab) null else runCatching {
+                    com.rosenii.mafari.sniff.YouTubePageFallback.resolve(id, ytVisitor) { js, cb -> tab.evaluateJs(js, cb) }
+                }.onFailure { com.rosenii.mafari.util.Diag.log("youtube page resolve crashed: ${it.message}") }.getOrNull()
+                // ② 页内没拿到 HLS：补原生请求
+                val nativeRes = if (pageRes?.items?.any { it.type == "hls" } == true) null else
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        if (isGeckoTab) ytCookie = runCatching { com.rosenii.mafari.engine.gecko.GeckoGm.cookieHeader("https://www.youtube.com/") }.getOrNull().orEmpty()
+                        com.rosenii.mafari.util.Diag.log("youtube cookies=${if (ytCookie.isBlank()) "none" else "${ytCookie.length}B"} visitorData=${if (ytVisitor.isBlank()) "none" else "yes"}")
+                        runCatching { com.rosenii.mafari.sniff.YouTubeResolver.resolve(id, ytCookie, ytVisitor) }
+                            .onFailure { com.rosenii.mafari.util.Diag.log("youtube resolve crashed: ${it.message}") }.getOrNull()
                     }
-                }.orEmpty()
+                val merged = (pageRes?.items.orEmpty() + nativeRes?.items.orEmpty()).distinctBy { it.url }
+                    .let { l -> l.filter { it.type == "hls" } + l.filter { it.type != "hls" } }
+                if (merged.isEmpty()) return@LaunchedEffect
+                // ③ 剔除明确放不出来的条目
+                val all = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.rosenii.mafari.sniff.YouTubeResolver.validate(merged, pageUa)
+                }
+                if (all.isEmpty()) return@LaunchedEffect
+                // 解析期间用户已经换了页面 / 视频：丢弃
+                if (com.rosenii.mafari.sniff.YouTube.videoId(tab.url) != id) return@LaunchedEffect
+                all.forEach { tab.sniffs.offer(it) }
+            } finally {
+                if (isActive) sniffYtBusy = false
             }
-            val isGeckoTab = tab.isGecko
-            val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                if (isGeckoTab) ytCookie = runCatching { com.rosenii.mafari.engine.gecko.GeckoGm.cookieHeader("https://www.youtube.com/") }.getOrNull().orEmpty()
-                com.rosenii.mafari.util.Diag.log("youtube cookies=${if (ytCookie.isBlank()) "none" else "${ytCookie.length}B"} visitorData=${if (ytVisitor.isBlank()) "none" else "yes"}")
-                runCatching { com.rosenii.mafari.sniff.YouTubeResolver.resolve(id, ytCookie, ytVisitor) }
-                    .onFailure { com.rosenii.mafari.util.Diag.log("youtube resolve crashed: ${it.message}") }.getOrNull()
+        }
+        // 弹窗右上角「重新嗅探」：让页面脚本重扫 <video> / 静态地址；YouTube 的重新解析由上面的 effect 跟着 sniffRescanTick 做。转圈直到解析结束
+        androidx.compose.runtime.LaunchedEffect(sniffRescanTick) {
+            if (sniffRescanTick == 0) return@LaunchedEffect
+            sniffBusy = true
+            try {
+                tab.evaluateJs("try{document.dispatchEvent(new Event('mafari-rescan'))}catch(e){}")
+                kotlinx.coroutines.delay(1200)
+                var waited = 0L
+                while (sniffYtBusy && waited < 40_000) { kotlinx.coroutines.delay(200); waited += 200 }
+            } finally {
+                if (isActive) sniffBusy = false
             }
-            // 原生请求被判机器人、或只拿到合流 mp4 没有 HLS：改用页面自己的环境兜底（页面播放器的响应 / 页内 fetch）
-            val fb = if (isGeckoTab || r?.items?.any { it.type == "hls" } == true) null else runCatching {
-                com.rosenii.mafari.sniff.YouTubePageFallback.resolve(id, ytVisitor) { js, cb -> tab.evaluateJs(js, cb) }
-            }.onFailure { com.rosenii.mafari.util.Diag.log("youtube page fallback crashed: ${it.message}") }.getOrNull()
-            val all = (fb?.items.orEmpty() + r?.items.orEmpty()).distinctBy { it.url }
-                .let { l -> l.filter { it.type == "hls" } + l.filter { it.type != "hls" } }
-            if (all.isEmpty()) return@LaunchedEffect
-            // 解析期间用户已经换了页面 / 视频：丢弃
-            if (com.rosenii.mafari.sniff.YouTube.videoId(tab.url) != id) return@LaunchedEffect
-            all.forEach { tab.sniffs.offer(it) }
         }
         androidx.compose.runtime.LaunchedEffect(sniffList, sniffItems.size, settings.mediaSniffActive) {
             if (!settings.mediaSniffActive || sniffItems.size <= sniffList.promptedCount) return@LaunchedEffect
@@ -571,6 +603,13 @@ BrowserChunk {
             show = sniffDialogShow && settings.mediaDisclaimerAccepted,
             items = sniffItems,
             backdrop = if (glassAvailable) glassBackdrop else null,
+            busy = sniffBusy,
+            onRescan = {
+                // 丢掉 YouTube 解析来源的旧条目和缓存，再重新解析 / 重扫页面（两个 LaunchedEffect 跟着 sniffRescanTick 走）
+                com.rosenii.mafari.sniff.YouTube.videoId(tab.url)?.let { com.rosenii.mafari.sniff.YouTubeResolver.invalidate(it) }
+                tab.sniffs.dropSourcesExcept(com.rosenii.mafari.sniff.YouTube.SOURCE_PREFIX, "")
+                sniffRescanTick++
+            },
             onPlay = { m ->
                 sniffDialogShow = false
                 tab.playSniffed(context, m, sniffItems)

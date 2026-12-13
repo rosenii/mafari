@@ -1007,7 +1007,10 @@ JavaScript 会在页面加载完成后执行	JavaScript runs after the page fini
 名称	Name
 匹配（可留空，如 *://*.example.com/*）	Match (optional, e.g. *://*.example.com/*)
 启用	Enable
-支持 .user.js 链接或本地文件；去广告规则会自动转交「去广告」	Supports .user.js links or local files; ad-block rules are handed over to "Ad blocking" automatically
+压缩包无法读取	Couldn't read the archive
+压缩包里没有找到油猴脚本	No userscripts found in the archive
+已导入 {0} 个脚本，更新 {1} 个，跳过 {2} 个	Imported {0} scripts, updated {1}, skipped {2}
+，恢复 {0} 条脚本数据	, restored {0} script values
 脚本地址（http / https，.user.js）	Script URL (http / https, .user.js)
 安装中…	Installing…
 安装	Install
@@ -1587,19 +1590,19 @@ Mafari 是一款本地优先的浏览器。应用不要求注册账号，不包�
 深色模式	Dark
 壁纸	Wallpaper
 全局应用	Apply globally
-壁纸同时作为设置等二级页面的背景	Use the wallpaper as the background of Settings and other sub-pages
+壁纸同时用作二级页面背景	Also use the wallpaper on sub-pages
 退出应用后桌面图标将更新	The home-screen icon updates after you exit the app
 柔光玻璃 / 液态玻璃 / 纯色	Soft glass / Liquid glass / Solid color
 布局	Layout
 定制主页	Customize home
 同站链接新标签页打开	Open same-site links in a new tab
-网页内同站的新窗口链接（target=_blank）在新标签页打开；关闭则在当前标签页打开	New-window links (target=_blank) to the same site open in a new tab; when off they open in the current tab
+同站新窗口链接在新标签页打开	Same-site new-window links open in a new tab
 状态栏、导航栏全沉浸浏览	Fully immersive browsing under the status bar and navigation bar
 浏览	Browsing
 重启恢复标签页	Restore tabs on restart
-恢复之前的标签页，但不跳转，直接新建一个新标签页	Restores the previous tabs without navigating and opens a new tab instead
+恢复标签页，但停在新标签页	Restore tabs but stay on a new tab
 不恢复，直接打开新标签页	Don't restore; just open a new tab
-恢复到退出前的状态，冷启动会回到当时浏览的页面	Restores the state before exit; a cold start returns to the page you were on
+恢复到退出前浏览的页面	Restore the pages you left open
 恢复为退出前的标签列表状态	Restore the tab list as it was before exit
 恢复标签并打开新标签页	Restore tabs and open a new tab
 外部链接打开方式	How external links open
@@ -1614,11 +1617,11 @@ Mafari 是一款本地优先的浏览器。应用不要求注册账号，不包�
  · 启动时清理	 · cleanup at launch
  · 接受策略 · 自动清理 · 清除数据	 · acceptance policy · auto cleanup · clear data
 网站权限管理	Site permissions
-自动播放 · 摄像头 · 位置 · 麦克风 · 通知 · 持久存储 · 跨站 Cookie · DRM · 例外网站	Autoplay · Camera · Location · Microphone · Notifications · Persistent storage · Cross-site cookies · DRM · Exception sites
-摄像头 · 麦克风 · 定位 · 网站通知 · 剪贴板 · 媒体发声 · 网页重定向 · 打开其他应用	Camera · Microphone · Location · Site notifications · Clipboard · Media sound · Page redirects · Open other apps
-反追踪 · 指纹保护 · 安全 DNS · HTTPS-Only	Anti-tracking · Fingerprint protection · Secure DNS · HTTPS-Only
-已开启 {0} 项 · 反追踪 · 指纹保护 · 安全 DNS	{0} on · Anti-tracking · Fingerprint protection · Secure DNS
-让其他应用里的网页链接用 Mafari 打开	Make web links in other apps open with Mafari
+摄像头 · 位置 · 通知 · 例外网站	Camera · Location · Notifications · Exceptions
+摄像头 · 麦克风 · 定位 · 通知 · 重定向	Camera · Mic · Location · Alerts · Redirects
+反追踪 · 指纹保护 · 安全 DNS	Anti-tracking · Fingerprint · Secure DNS
+已开启 {0} 项保护	{0} protections on
+让其他应用的链接用 Mafari 打开	Open links from other apps in Mafari
 浏览器内核	Browser engine
 Gecko · 新建标签页生效	Gecko · applies to new tabs
 系统 WebView · 新建标签页生效	System WebView · applies to new tabs
@@ -1628,18 +1631,18 @@ WebView（系统）	WebView (system)
  内核	 engine
 管理 Firefox 扩展	Manage Firefox extensions
 网页增强	Web enhancements
-总开关：一键启停全部油猴脚本、去广告、拓展和媒体嗅探与播放；关闭后全部停止加载，不占内存和资源，冷启动也不再加载	Master switch: turns all userscripts, ad blocking, extensions and media sniffing & playback on or off at once. When off, everything stops loading and uses no memory or resources, and nothing loads at cold start either
+一键启停脚本、去广告、拓展、嗅探	Toggle scripts, ad block, extensions, sniffing
 已开启 · 	On · 
  个订阅 · 订阅源导入、自定义规则	 subscriptions · import subscriptions, custom rules
 脚本管理	Script management
 用户脚本 / 油猴脚本	Userscripts / Tampermonkey scripts
-渲染信息 · 沉浸模式 · 系统字体 · 性能叠层 · 运行日志	Rendering info · Immersive mode · System font · Performance overlay · Run log
+渲染信息 · 沉浸模式 · 系统字体	Rendering · Immersive · System font
 WebView 调试	WebView debug
-内核信息 · 运行日志 · 控制台日志 · 远程调试 · 清理缓存	Engine info · Run log · Console log · Remote debugging · Clear cache
+内核信息 · 运行日志 · 远程调试	Engine info · Logs · Remote debugging
 数据	Data
-加密备份导出 · 从备份文件恢复 · {0} 混合抗量子加密	Encrypted backup export · Restore from backup file · {0} hybrid post-quantum encryption
+加密备份导出 · 从备份恢复	Encrypted export · Restore from backup
 清理缓存	Clear cache
-每次冷启动自动清理 · 同系统「清除缓存」范围，保留未完成的下载 · 当前可清理 	Auto cleanup at every cold start · same scope as the system "Clear cache", keeping unfinished downloads · currently clearable: 
+冷启动自动清理 · 可清理 	Auto-clean on launch · Reclaimable 
 已清理 	Cleared 
 没有可清理的缓存	No cache to clear
 关于 Mafari	About Mafari
@@ -1668,8 +1671,8 @@ WebView 调试	WebView debug
 应用图标	App icon
 跟随显示模式	Follow display mode
 自动切换深浅色图标，退出应用时更新	Switches between light and dark icons; updates when you exit the app
-禁止跟踪请求 · 指纹保护 · 禁用 WebRTC	Do Not Track · Fingerprint protection · Disable WebRTC
-已开启 {0} / 3 项 · 禁止跟踪请求 · 指纹保护 · 禁用 WebRTC	{0} / 3 on · Do Not Track · Fingerprint protection · Disable WebRTC
+禁止跟踪 · 指纹保护 · 禁用 WebRTC	Do Not Track · Fingerprint · No WebRTC
+已开启 {0} / 3 项	{0} / 3 enabled
 已保存 {0} 个 · 	{0} saved · 
 CSV 导入 · 加密存储 · 自动填充	CSV import · Encrypted storage · Autofill
 自定义（用 %s 代表关键词）	Custom (use %s for the keyword)
@@ -1908,7 +1911,7 @@ CSV 导入 · 加密存储 · 自动填充	CSV import · Encrypted storage · Au
 允许网站{0}？	Allow this site to {0}?
 清除数据（{0}）	Clear data ({0})
 新建的标签页将使用 {0} 内核	New tabs will use the {0} engine
-已开启 · {0} 个订阅 · 订阅源导入、自定义规则	On · {0} subscriptions · import subscriptions, custom rules
+已开启 · {0} 个订阅	On · {0} subscriptions
 搜索{0}	Search {0}
 {0}：{1}	{0}: {1}
 ：{0}	: {0}
@@ -2159,7 +2162,7 @@ m3u8 下载完成后把 TS 转封装成 MP4（不重新编码；编码不支持�
 转封装为 MP4… {0}%	Remuxing to MP4… {0}%
 合并音视频… {0}%	Merging audio and video… {0}%
 网页滑动手势	Web swipe gestures
-在网页上快速向右滑后退、向左滑前进；需要明显的横向长滑，贴近屏幕边缘的滑动留给系统返回手势	Swipe right on a page to go back, left to go forward. Needs a clear, long horizontal swipe; swipes starting near the screen edges are left to the system back gesture
+右滑后退、左滑前进（需明显长滑）	Swipe right to go back, left to go forward
 音视频合并失败：{0}	Failed to merge audio and video: {0}
 所选清晰度已不可用，请回到页面重新选择	The selected quality is no longer available. Go back to the page and choose again
 -10 秒	-10 s
@@ -2197,8 +2200,11 @@ m3u8 下载完成后把 TS 转封装成 MP4（不重新编码；编码不支持�
 发现视频	Video found
 用原生播放器打开，支持画中画和后台播放	Open in the native player, with picture-in-picture and background playback
 忽略	Dismiss
+重新嗅探	Re-sniff
+正在重新嗅探…	Re-sniffing…
+没有发现视频	No video found
 媒体嗅探与播放	Media sniffing & playback
-嗅探 · 悬浮播放 · 自动画中画 · HLS 转 MP4	Sniffing · Floating player · Auto picture-in-picture · HLS to MP4
+嗅探 · 悬浮播放 · 画中画 · HLS 转 MP4	Sniff · Float play · PiP · HLS to MP4
 总开关	Master switch
 「网页增强」已关闭，本页功能暂不运行。重新打开网页增强后恢复。	"Web enhancements" is off, so the features on this page are not running. Turn web enhancements back on to resume.
 嗅探与播放	Sniffing & playback
@@ -2673,3 +2679,7 @@ H.264 兼容性最好；VP9 / AV1 画质更高，音视频由 App 自行合并	H
 网页文件先确认再读取	Confirm web files before reading
 blob 文件先弹出保存确认，确认后在后台读取并自动保存；关闭则要先读完整个文件才弹确认。读取期间不要关闭或离开该网页	Ask to save blob files first, then read and save them in the background; when off, the whole file is read before asking. Don't close or leave the page while it is being read
 正在读取文件，读完将自动保存。期间请勿关闭或离开本页	Reading the file; it will be saved automatically. Don't close or leave this page meanwhile
+已由 uBlock Origin 接管	Handled by uBlock Origin
+已保存 {0} 个 · 加密存储	Saved {0} · Encrypted
+已显示 {0} 项内容	{0} items shown
+支持 .user.js 链接、本地文件，及篡改猴 / 脚本猫 / 暴力猴备份 zip	Supports .user.js links, local files, and Tampermonkey / ScriptCat / Violentmonkey backup zips

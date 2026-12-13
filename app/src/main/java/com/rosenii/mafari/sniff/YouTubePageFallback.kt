@@ -9,15 +9,17 @@ import com.rosenii.mafari.util.Diag
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 import kotlin.coroutines.resume
 
 /**
- * 原生（HttpURLConnection）请求被 YouTube 判成机器人（「Sign in to confirm you're not a bot」）时的兜底：
- * 改在页面自己的环境里取——同一个浏览器指纹 / TLS / Cookie / 访客身份，比原生请求更容易被放行。
+ * 页内解析 YouTube 视频流——现在是**首选**，原生请求（[YouTubeResolver.resolve]）只在这里拿不到 HLS 时才补：
+ * 原生 HttpURLConnection 请求常被判成机器人（「Sign in to confirm you're not a bot」），或拿到的 360p 合流地址放不出来；
+ * 页面自己的环境（同一个浏览器指纹 / TLS / Cookie / 访客身份 / 出口网络）更容易被放行。
  *  1. 页面播放器自己手里的 player 响应（`#movie_player.getPlayerResponse()`）：页面能播就说明它有；
- *  2. 页内同源 fetch innertube `player`（IOS / ANDROID_VR 客户端参数，带页面 Cookie）。
+ *  2. 页内同源 fetch innertube `player`，各客户端（[YouTube.CLIENTS]）**并行**请求、带页面 Cookie，拿到 HLS 就收工。
  * 只有 WebView 页能用（Gecko 页没有 evaluateJavascript），[eval] 由调用方包装。
  */
 object YouTubePageFallback {
@@ -32,11 +34,42 @@ object YouTubePageFallback {
             suspendCancellableCoroutine<String> { k -> eval(js) { raw -> if (k.isActive) k.resume(decode(raw)) } }
         }.orEmpty()
 
+    /** 页内 fetch 的客户端顺序：先 HLS 来源（iOS / 手机网页 / 网页），再免 PO Token 的合流兜底 */
+    private val FETCH_ORDER = listOf("IOS", "MWEB", "WEB", "ANDROID_VR", "VISIONOS")
+
+    /** 等页面真正切到这个视频（地址含视频 id 且不在加载中）：刚点进去时旧页面还没换掉，同源 fetch 会打到别的站点上。最多等 [maxMs]，超时照常往下走。 */
+    private suspend fun awaitPage(videoId: String, eval: (String, (String?) -> Unit) -> Unit, maxMs: Long = 5000) {
+        var waited = 0L
+        while (waited < maxMs) {
+            val st = evalString(eval, "(function(){try{return (location.hostname.indexOf('youtube')>=0&&location.href.indexOf('$videoId')>=0&&document.readyState!=='loading')?'1':'0'}catch(e){return '0'}})()")
+            if (st == "1") return
+            delay(300)
+            waited += 300
+        }
+        Diag.log("youtube page: not ready after ${maxMs}ms, trying anyway")
+    }
+
     suspend fun resolve(
         videoId: String,
         visitor: String,
         eval: (String, (String?) -> Unit) -> Unit,
     ): YouTubeResolver.Result? {
+        awaitPage(videoId, eval)
+        val collected = ArrayList<SniffedMedia>()
+        var title = ""
+        var name = ""
+        fun add(items: List<SniffedMedia>, t: String, n: String) {
+            if (items.isEmpty()) return
+            if (title.isEmpty()) title = t
+            if (name.isEmpty()) name = n
+            items.forEach { x -> if (collected.none { it.url == x.url }) collected += x }
+        }
+        fun finish(): YouTubeResolver.Result? {
+            if (collected.isEmpty()) return null
+            val ordered = collected.filter { it.type == "hls" } + collected.filter { it.type != "hls" }
+            return YouTubeResolver.Result(ordered, title, name).also { if (ordered.any { it.type == "hls" }) YouTubeResolver.remember(videoId, ordered, title, name) }
+        }
+
         // 1. 页面播放器自己的响应
         val pageJson = evalString(eval, """(function(){try{
             var p=document.getElementById('movie_player'),r=null;
@@ -54,33 +87,46 @@ object YouTubePageFallback {
             if (parsed.streams.isEmpty()) Diag.log("youtube page-player: no streams (${parsed.reason})")
             else {
                 val items = YouTubeResolver.toItems(videoId, parsed, "")
-                Diag.log("youtube page-player: ${items.size} streams")
-                return YouTubeResolver.remember(videoId, items, parsed.title, "PAGE")
+                Diag.log("youtube page-player: ${items.size} streams (${items.joinToString { it.type }})")
+                add(items, parsed.title, "PAGE")
+                if (items.any { it.type == "hls" }) return finish()
             }
         } else Diag.log("youtube page-player: no response in page")
 
-        // 2. 页内同源 fetch（结果写到 window.__mafariYt，轮询取回：evaluateJavascript 不等 Promise）
-        for (client in YouTube.CLIENTS.filter { it.name == "IOS" || it.name == "ANDROID_VR" }) {
-            val body = JSONObject.quote(YouTube.playerBody(videoId, client, visitor))
-            val key = "__mafariYt_" + client.name
-            eval("""(function(){window.$key=null;
-                fetch('/youtubei/v1/player?prettyPrint=false',{method:'POST',credentials:'include',
-                  headers:{'Content-Type':'application/json','X-YouTube-Client-Name':'${client.clientId}','X-YouTube-Client-Version':'${client.version}'},
-                  body:$body}).then(function(r){return r.text()}).then(function(t){window.$key=t}).catch(function(e){window.$key='ERR'});
-              return ''})()""") {}
-            var text = ""
-            repeat(16) {
-                if (text.isNotEmpty()) return@repeat
-                delay(400)
-                text = evalString(eval, "(function(){var v=window.$key;return v?String(v):''})()")
-            }
-            if (text.isBlank() || text == "ERR") { Diag.log("youtube page-fetch ${client.name}: no response"); continue }
-            val parsed = YouTube.parse(text)
-            if (parsed.streams.isEmpty()) { Diag.log("youtube page-fetch ${client.name}: no streams (${parsed.reason})"); continue }
-            val items = YouTubeResolver.toItems(videoId, parsed, "")
-            Diag.log("youtube page-fetch ${client.name}: ${items.size} streams")
-            return YouTubeResolver.remember(videoId, items, parsed.title, "PAGE-" + client.name)
+        // 2. 页内同源 fetch：各客户端一起发（结果写到 window.__mafariYt，轮询取回：evaluateJavascript 不等 Promise）
+        val clients = FETCH_ORDER.mapNotNull { n -> YouTube.CLIENTS.firstOrNull { it.name == n } }
+        val list = JSONArray()
+        clients.forEach { c ->
+            list.put(JSONObject().put("n", c.name).put("id", c.clientId.toString()).put("v", c.version).put("b", YouTube.playerBody(videoId, c, visitor)))
         }
-        return null
+        eval("""(function(){var L=$list;window.__mafariYt={};
+            L.forEach(function(c){
+              var h={'Content-Type':'application/json','X-YouTube-Client-Name':c.id,'X-YouTube-Client-Version':c.v};
+              ${if (visitor.isNotBlank()) "h['X-Goog-Visitor-Id']=${JSONObject.quote(visitor)};" else ""}
+              try{fetch('/youtubei/v1/player?prettyPrint=false',{method:'POST',credentials:'include',headers:h,body:c.b})
+                .then(function(r){return r.text()}).then(function(t){window.__mafariYt[c.n]=t}).catch(function(){window.__mafariYt[c.n]='ERR'});
+              }catch(e){window.__mafariYt[c.n]='ERR'}
+            });return ''})()""") {}
+        val done = HashSet<String>()
+        var waited = 0L
+        while (waited < 8000 && done.size < clients.size) {
+            delay(300)
+            waited += 300
+            val ready = evalString(eval, "(function(){try{return Object.keys(window.__mafariYt||{}).join(',')}catch(e){return ''}})()")
+                .split(',').filter { it.isNotBlank() && it !in done }
+            for (n in ready) {
+                done += n
+                val text = evalString(eval, "(function(){var v=(window.__mafariYt||{})['$n'];return v?String(v):''})()")
+                if (text.isBlank() || text == "ERR") { Diag.log("youtube page-fetch $n: no response"); continue }
+                val parsed = YouTube.parse(text)
+                if (parsed.streams.isEmpty()) { Diag.log("youtube page-fetch $n: no streams (${parsed.reason})"); continue }
+                val items = YouTubeResolver.toItems(videoId, parsed, "")
+                Diag.log("youtube page-fetch $n: ${items.size} streams (${items.joinToString { it.type }})")
+                add(items, parsed.title, "PAGE-$n")
+            }
+            if (collected.any { it.type == "hls" }) break // 拿到 HLS 就够了，不等其余客户端
+        }
+        if (collected.isEmpty()) Diag.log("youtube page-fetch: nothing from ${done.size}/${clients.size} clients")
+        return finish()
     }
 }

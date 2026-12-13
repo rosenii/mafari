@@ -70,6 +70,11 @@ internal class BrowserUiState {
     var requestSheetShow by mutableStateOf(false)
     // 嗅探到网页视频时的提示（见 SniffDialog）
     var sniffDialogShow by mutableStateOf(false)
+    /** 「发现视频」弹窗右上角「重新嗅探」：每点一次 +1，触发 YouTube 重新解析 + 页面脚本重扫；[sniffBusy] 期间按钮转圈 */
+    var sniffRescanTick by mutableIntStateOf(0)
+    var sniffBusy by mutableStateOf(false)
+    /** YouTube 解析（页内 / 原生）进行中 */
+    var sniffYtBusy by mutableStateOf(false)
     var scriptMenuItems by mutableStateOf<List<ScriptMenuCommand>>(emptyList())
     var runningScripts by mutableStateOf<List<RunningScript>>(emptyList())
     // 脚本菜单副标题里的运行环境（隔离世界 / 页面内）

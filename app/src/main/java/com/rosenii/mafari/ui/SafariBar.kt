@@ -170,8 +170,22 @@ internal fun SafariSplitBar(
         // 地址栏内部：左右各 12dp 内边距 + 左槽（翻译 / 下载 / 阅读 / 脚本图标）+ 右槽（刷新 / 加载点）+ 一点余量
         val pillChrome = 12.dp * 2 + 8.dp
         val maxPill = if (editing) rowWidth else rowWidth - (metrics.buttonSize + SafariGap) * 2
+        // 左槽按图标个数加宽，右槽同步加宽，保持标题居中
+        val iconSlotWidth = addressIconsWidth(
+            maxOf(
+                1,
+                resolveAddressIcons(
+                    downloadVisible = download?.visible == true,
+                    mediaVisible = mediaCount > 0,
+                    translateVisible = translateVisible,
+                    readerVisible = readerVisible,
+                    scriptsRunning = scriptsRunning,
+                    editing = editing,
+                ).count,
+            ),
+        )
         val normalDesired = with(density) { maxOf(placeholderPx, titlePx).toDp() } +
-            AddressReaderWidth + AddressRefreshWidth + pillChrome
+            iconSlotWidth * 2 + pillChrome
         val normalPick = if (editing || normalDesired >= maxPill) maxPill else normalDesired
         val normalTarget = if (normalPick > 0.dp) normalPick else 0.dp
         val normalWidth = animateDpAsState(
@@ -481,27 +495,21 @@ private fun SafariAddressPill(
     gesturesEnabled: Boolean = true,
 ) {
     val haptic = LocalHapticFeedback.current
-    // 图标显示条件与原样式一致：下载 > 媒体 > 翻译 > 阅读 > 脚本，同占地址栏最左侧
+    // 图标显示条件与原样式一致：下载 > 媒体 > 翻译 > 阅读 > 脚本，同占地址栏最左侧；
+    // 有媒体 / 可阅读又有下载任务时并列：媒体（或阅读）在左、下载在右，翻译开启后翻译替换下载
     val downloadVisible = download?.visible == true
     val mediaVisible = mediaCount > 0
-    val showDownload = shouldShowAddressDownload(downloadVisible = downloadVisible, editing = editing)
-    val showMedia = shouldShowAddressMedia(mediaVisible = mediaVisible, editing = editing, downloadVisible = downloadVisible)
-    val showTranslate = shouldShowAddressTranslate(translateVisible = translateVisible, editing = editing, downloadVisible = downloadVisible, mediaVisible = mediaVisible)
-    val showReader = shouldShowAddressReader(
-        readerVisible = readerVisible,
-        editing = editing,
+    val addressIcons = resolveAddressIcons(
         downloadVisible = downloadVisible,
-        translateVisible = translateVisible,
         mediaVisible = mediaVisible,
-    )
-    val showScripts = shouldShowAddressScripts(
+        translateVisible = translateVisible,
         readerVisible = readerVisible,
         scriptsRunning = scriptsRunning,
         editing = editing,
-        downloadVisible = downloadVisible,
-        translateVisible = translateVisible,
-        mediaVisible = mediaVisible,
     )
+    // 左槽并列时变宽，右槽同步加宽相同的量，标题才能保持居中
+    val leftSlotWidth = addressIconsWidth(maxOf(1, addressIcons.count))
+    val rightSlotWidth = AddressRefreshWidth + (leftSlotWidth - AddressReaderWidth)
     val showRefresh = shouldShowAddressRefresh(address = address, loading = loading, editing = editing)
 
     // 拖动时地址栏跟着手指走一小段（橡皮筋），松手弹回；手势在松手时才判定
@@ -632,16 +640,40 @@ private fun SafariAddressPill(
                 // 左槽：固定宽度，没有图标时也占位，标题才能保持居中
                 Box(
                     modifier = Modifier
-                        .collapseWidth(AddressReaderWidth, morph)
+                        .collapseWidth(leftSlotWidth, morph)
                         .graphicsLayer { alpha = (1f - morph.value * 1.8f).coerceIn(0f, 1f) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    when {
-                        showDownload && download != null -> AddressDownloadButton(state = download, onClick = onDownload)
-                        showMedia -> AddressMediaButton(count = mediaCount, onClick = onMedia)
-                        showTranslate -> AddressTranslateButton(original = translateOriginal, onClick = onTranslateToggle)
-                        showReader -> AddressReaderButton(active = readerActive, onClick = onReader)
-                        showScripts -> AddressScriptButton(onClick = onScripts)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        addressIcons.first?.let { icon ->
+                            AddressIconButton(
+                                icon = icon,
+                                download = download,
+                                onDownload = onDownload,
+                                mediaCount = mediaCount,
+                                onMedia = onMedia,
+                                translateOriginal = translateOriginal,
+                                onTranslateToggle = onTranslateToggle,
+                                readerActive = readerActive,
+                                onReader = onReader,
+                                onScripts = onScripts,
+                            )
+                        }
+                        addressIcons.second?.let { icon ->
+                            Spacer(Modifier.width(AddressIconPairGap))
+                            AddressIconButton(
+                                icon = icon,
+                                download = download,
+                                onDownload = onDownload,
+                                mediaCount = mediaCount,
+                                onMedia = onMedia,
+                                translateOriginal = translateOriginal,
+                                onTranslateToggle = onTranslateToggle,
+                                readerActive = readerActive,
+                                onReader = onReader,
+                                onScripts = onScripts,
+                            )
+                        }
                     }
                 }
             }
@@ -695,7 +727,7 @@ private fun SafariAddressPill(
                 // 右槽：加载中是小圆点，加载完是刷新
                 Box(
                     modifier = Modifier
-                        .collapseWidth(AddressRefreshWidth, morph)
+                        .collapseWidth(rightSlotWidth, morph)
                         .graphicsLayer { alpha = (1f - morph.value * 1.8f).coerceIn(0f, 1f) },
                     contentAlignment = Alignment.Center,
                 ) {
