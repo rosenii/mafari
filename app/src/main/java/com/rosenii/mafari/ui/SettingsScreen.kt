@@ -161,6 +161,7 @@ fun SettingsScreen(
     onOpenPasswords: () -> Unit = {},
     onOpenBookmarks: () -> Unit,
     onOpenBackup: () -> Unit = {},
+    onOpenAutoClean: () -> Unit = {},
     onOpenAbout: () -> Unit,
     /** 「使用指南」：重新打开新用户引导（由 BrowserScreen 实现：退回浏览主界面并盖上引导）。 */
     onOpenGuide: () -> Unit = {},
@@ -644,7 +645,7 @@ fun SettingsScreen(
                     )
                     SettingsRow(
                         title = tr("清理缓存"),
-                        summary = tr("冷启动自动清理 · 可清理 ") +
+                        summary = (if (settings.autoCleanLaunchAppCache) tr("冷启动自动清理 · 可清理 ") else tr("可清理 ")) +
                             android.text.format.Formatter.formatFileSize(context, reclaimable),
                         onClick = {
                             scope.launch {
@@ -657,6 +658,11 @@ fun SettingsScreen(
                                 ).show()
                             }
                         },
+                    )
+                    SettingsRow(
+                        title = tr("自动清理"),
+                        summary = autoCleanSummary(settings),
+                        onClick = onOpenAutoClean,
                     )
                 }
 

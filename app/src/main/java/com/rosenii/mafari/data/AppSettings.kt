@@ -1373,6 +1373,80 @@ class AppSettings(context: Context) {
         prefs.edit().putInt(KEY_COOKIE_CLEAR, cookieClearOnLaunch).apply()
     }
 
+    // ---- 设置 → 数据 → 自动清理 ----
+
+    /** 退出时清理浏览记录：0 关闭 / 1 本次 / 2 近 6 小时 / 3 当天（见 [com.rosenii.mafari.browser.AutoCleaner]） */
+    var autoCleanExitHistory by mutableStateOf(prefs.getInt(KEY_AC_EXIT_HISTORY, 0).coerceIn(0, 3))
+        private set
+
+    fun updateAutoCleanExitHistory(mode: Int) {
+        autoCleanExitHistory = mode.coerceIn(0, 3)
+        prefs.edit().putInt(KEY_AC_EXIT_HISTORY, autoCleanExitHistory).apply()
+    }
+
+    /** 退出时清理下载记录（只清已完成 / 失败的记录，不删文件）：0 关闭 / 1 本次 / 2 近 6 小时 / 3 当天 */
+    var autoCleanExitDownloads by mutableStateOf(prefs.getInt(KEY_AC_EXIT_DOWNLOADS, 0).coerceIn(0, 3))
+        private set
+
+    fun updateAutoCleanExitDownloads(mode: Int) {
+        autoCleanExitDownloads = mode.coerceIn(0, 3)
+        prefs.edit().putInt(KEY_AC_EXIT_DOWNLOADS, autoCleanExitDownloads).apply()
+    }
+
+    /** 退出时清理 Cookies 数据：0 关闭 / 1 本次 / 2 近 6 小时 / 3 当天（系统不提供 Cookie 时间信息，非关闭档都清除全部 Cookie） */
+    var autoCleanExitCookies by mutableStateOf(prefs.getInt(KEY_AC_EXIT_COOKIES, 0).coerceIn(0, 3))
+        private set
+
+    fun updateAutoCleanExitCookies(mode: Int) {
+        autoCleanExitCookies = mode.coerceIn(0, 3)
+        prefs.edit().putInt(KEY_AC_EXIT_COOKIES, autoCleanExitCookies).apply()
+    }
+
+    /** 退出时删除已下载的文件（及其记录）：0 关闭 / 1 本次 / 2 近 6 小时 / 3 当天（按下载创建时间） */
+    var autoCleanExitFiles by mutableStateOf(prefs.getInt(KEY_AC_EXIT_FILES, 0).coerceIn(0, 3))
+        private set
+
+    fun updateAutoCleanExitFiles(mode: Int) {
+        autoCleanExitFiles = mode.coerceIn(0, 3)
+        prefs.edit().putInt(KEY_AC_EXIT_FILES, autoCleanExitFiles).apply()
+    }
+
+    /** 退出时清理网站缓存数据（无时间信息，非关闭档都清除全部）：0 关闭 / 1 本次 / 2 近 6 小时 / 3 当天 */
+    var autoCleanExitSiteData by mutableStateOf(prefs.getInt(KEY_AC_EXIT_SITE, 0).coerceIn(0, 3))
+        private set
+
+    fun updateAutoCleanExitSiteData(mode: Int) {
+        autoCleanExitSiteData = mode.coerceIn(0, 3)
+        prefs.edit().putInt(KEY_AC_EXIT_SITE, autoCleanExitSiteData).apply()
+    }
+
+    /** 启动时清理应用缓存（默认开：沿用此前「冷启动自动清理」的行为） */
+    var autoCleanLaunchAppCache by mutableStateOf(prefs.getBoolean(KEY_AC_LAUNCH_CACHE, true))
+        private set
+
+    fun updateAutoCleanLaunchAppCache(on: Boolean) {
+        autoCleanLaunchAppCache = on
+        prefs.edit().putBoolean(KEY_AC_LAUNCH_CACHE, on).apply()
+    }
+
+    /** 启动时删除已下载完成的文件及其记录（默认关） */
+    var autoCleanLaunchDownloads by mutableStateOf(prefs.getBoolean(KEY_AC_LAUNCH_DOWNLOADS, false))
+        private set
+
+    fun updateAutoCleanLaunchDownloads(on: Boolean) {
+        autoCleanLaunchDownloads = on
+        prefs.edit().putBoolean(KEY_AC_LAUNCH_DOWNLOADS, on).apply()
+    }
+
+    /** 启动时清理网站缓存数据（localStorage / IndexedDB 等，不含 Cookie；默认关） */
+    var autoCleanLaunchSiteData by mutableStateOf(prefs.getBoolean(KEY_AC_LAUNCH_SITE, false))
+        private set
+
+    fun updateAutoCleanLaunchSiteData(on: Boolean) {
+        autoCleanLaunchSiteData = on
+        prefs.edit().putBoolean(KEY_AC_LAUNCH_SITE, on).apply()
+    }
+
     /** 网页权限：摄像头 0=每次使用时询问 1=总是允许 2=总是拒绝 */
     var cameraPermission by mutableStateOf(prefs.getInt(KEY_CAM, 0))
         private set
@@ -1569,6 +1643,14 @@ class AppSettings(context: Context) {
         const val KEY_3P_COOKIE = "third_party_cookie"
         const val KEY_COOKIE_MODE = "cookie_mode"
         const val KEY_COOKIE_CLEAR = "cookie_clear_on_launch"
+        const val KEY_AC_EXIT_HISTORY = "autoclean_exit_history"
+        const val KEY_AC_EXIT_DOWNLOADS = "autoclean_exit_downloads"
+        const val KEY_AC_EXIT_FILES = "autoclean_exit_files"
+        const val KEY_AC_EXIT_SITE = "autoclean_exit_site"
+        const val KEY_AC_EXIT_COOKIES = "autoclean_exit_cookies"
+        const val KEY_AC_LAUNCH_CACHE = "autoclean_launch_cache"
+        const val KEY_AC_LAUNCH_DOWNLOADS = "autoclean_launch_downloads"
+        const val KEY_AC_LAUNCH_SITE = "autoclean_launch_site"
         const val KEY_CAM = "perm_camera"
         const val KEY_MIC = "perm_mic"
         const val KEY_LOC = "perm_location"

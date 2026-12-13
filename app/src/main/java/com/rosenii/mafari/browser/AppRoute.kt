@@ -63,6 +63,9 @@ sealed interface AppRoute : NavKey {
     /** 设置 → 备份与同步（加密备份导出 / 从备份文件恢复） */
     data object BackupPage : AppRoute
 
+    /** 设置 → 数据 → 自动清理（退出时清理记录 / 启动时清理缓存） */
+    data object AutoCleanPage : AppRoute
+
     /** 设置 → 火狐账号同步 */
     data object FxaPage : AppRoute
 

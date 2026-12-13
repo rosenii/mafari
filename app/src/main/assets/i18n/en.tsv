@@ -2683,3 +2683,29 @@ blob 文件先弹出保存确认，确认后在后台读取并自动保存；关
 已保存 {0} 个 · 加密存储	Saved {0} · Encrypted
 已显示 {0} 项内容	{0} items shown
 支持 .user.js 链接、本地文件，及篡改猴 / 脚本猫 / 暴力猴备份 zip	Supports .user.js links, local files, and Tampermonkey / ScriptCat / Violentmonkey backup zips
+可清理 	Reclaimable 
+退出时 {0} 项 · 启动时 {1} 项	{0} on exit · {1} on launch
+退出时自动清理	Auto cleanup on exit
+启动时自动清理	Auto cleanup on launch
+本次	This session
+近 6 小时	Last 6 hours
+当天	Today
+浏览记录	Browsing history
+退出应用时清除所选范围内的浏览历史	Clears browsing history in the chosen range when the app exits
+下载记录	Download records
+只清除已完成 / 已失败的记录，不删除已下载的文件；未完成的任务保留	Only completed / failed records are cleared; downloaded files are kept, unfinished tasks are kept
+Cookies 数据	Cookies data
+Cookie 没有时间信息，选择任意非关闭项都会清除全部 Cookie，登录状态会失效	Cookies carry no timestamps, so any option other than Off clears all cookies and signs you out of sites
+本次：本次启动以来产生的记录；近 6 小时：此刻往前 6 小时内；当天：今天 0 点以来。	This session: records made since this launch; Last 6 hours: within the past 6 hours; Today: since midnight today.
+「退出」指返回退出或在最近任务里划掉应用；若应用被系统直接结束，会在下次启动时补做。	"Exit" means leaving with Back or swiping the app away in recents; if the system kills the app, cleanup is done at the next launch.
+应用缓存	App cache
+每次冷启动时清理应用缓存，不影响设置、书签、历史和 Cookie	Clears the app cache at every cold start; settings, bookmarks, history and cookies are untouched
+已下载文件	Downloaded files
+每次冷启动时删除已下载完成的文件及其下载记录，无法恢复	Deletes completed downloads and their records at every cold start; cannot be undone
+网站缓存数据	Site data
+每次冷启动时清除 localStorage / IndexedDB 等网站本地数据，不含 Cookie	Clears localStorage / IndexedDB and other site data at every cold start; cookies excluded
+启动时删除已下载文件	Delete downloaded files at launch
+开启后，每次启动应用都会删除所有已下载完成的文件及记录，无法恢复。确定开启？	Once on, every launch deletes all completed downloads and their records, and this cannot be undone. Turn on?
+开启	Turn on
+删除所选范围内下载完成的文件及其记录，无法恢复；未完成的任务保留	Deletes files downloaded in the chosen range together with their records; cannot be undone; unfinished tasks are kept
+网站缓存数据没有时间信息，选择任意非关闭项都会清除全部 localStorage / IndexedDB 等，不含 Cookie	Site data carries no timestamps, so any option other than Off clears all localStorage / IndexedDB etc.; cookies excluded

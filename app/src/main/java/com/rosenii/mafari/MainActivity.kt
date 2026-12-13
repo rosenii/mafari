@@ -7,6 +7,7 @@ package com.rosenii.mafari
 
 import com.rosenii.mafari.i18n.tr
 
+import com.rosenii.mafari.browser.AutoCleaner
 import com.rosenii.mafari.browser.BrowserState
 import com.rosenii.mafari.browser.ShortcutHelper
 import com.rosenii.mafari.data.FavoritesStore
@@ -350,6 +351,8 @@ class MainActivity : ComponentActivity() {
         // 用户在最近任务里划掉卡片 / 返回退出 → 主界面确实在结束，此时任务已在被移除，换桌面图标不会再影响后台卡片。
         // 换配置重建、系统回收后台 Activity（isFinishing = false）都不动。
         if (isFinishing && !isChangingConfigurations) runCatching { AppIconManager.sync(this) }
+        // 自动清理 → 退出时清理：主界面确实结束才做（换配置重建不算）
+        if (isFinishing && !isChangingConfigurations) runCatching { AutoCleaner.onExit(this, appContainer.settings) }
         super.onDestroy()
     }
 

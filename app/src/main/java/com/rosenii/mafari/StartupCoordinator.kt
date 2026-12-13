@@ -13,6 +13,7 @@ import com.rosenii.mafari.engine.webview.IncognitoProfile
 import com.rosenii.mafari.engine.webview.WebViewDebug
 import com.rosenii.mafari.engine.webview.WebViewStartup
 import com.rosenii.mafari.browser.AppShortcuts
+import com.rosenii.mafari.browser.AutoCleaner
 import com.rosenii.mafari.browser.CacheCleaner
 import com.rosenii.mafari.browser.CookieControl
 import com.rosenii.mafari.download.Downloader
@@ -111,13 +112,18 @@ internal object StartupCoordinator {
         AdBlock.init(activity)
         // Firefox 同步不占冷启动：这里什么都不做，界面出来后由 [onContentShown] 延迟预热（仅「上次已知已登录」才初始化，
         // 没登录过的用户零开销）；打开「Firefox帐户同步」页（FxaScreen）/ 系统分享面板发标签页（SendTabActivity）时仍会按需 init
-        CacheCleaner.runOnColdStart(activity)
-        CookieControl.runOnColdStart(activity, activity.appContainer.settings)
+        val settings = activity.appContainer.settings
+        AutoCleaner.beginSession(activity)
+        if (settings.autoCleanLaunchAppCache) CacheCleaner.runOnColdStart(activity)
+        CookieControl.runOnColdStart(activity, settings)
         // Gecko 运行时提前创建：必须在上面的缓存清理 / Cookie 清理之后，但不必等到 BrowserState 组合时才建，
         // 这样 Gecko 自己的启动线程能和后面的 setContent / 标签恢复 / 加密库预热并行跑
         if (EngineSupport.GECKO_BUNDLED && EngineSupport.defaultIsGecko(activity)) runCatching { GeckoRuntimeHolder.get(activity) }
         // Downloader.start / 下载通知广播都会自己 init（幂等），不会因为晚一点而漏掉。
-        activity.window.decorView.postDelayed({ Downloader.init(activity.applicationContext) }, DOWNLOADS_INIT_DELAY_MS)
+        activity.window.decorView.postDelayed({
+            Downloader.init(activity.applicationContext)
+            AutoCleaner.runAfterStartup(activity, settings)
+        }, DOWNLOADS_INIT_DELAY_MS)
     }
 
     /** 阶段 3：库已就绪（含迁移，或已确定打不开而降级）。界面重建时库早已好，直接组合，不闪占位。 */
