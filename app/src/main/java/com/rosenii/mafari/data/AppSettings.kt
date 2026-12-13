@@ -650,7 +650,6 @@ class AppSettings(context: Context) {
     )
         private set
 
-    private val appContext = context.applicationContext
 
     /** 设置 / 清除（传 null 或空）自定义下载文件夹；调用方需先对该 Uri 做持久授权 */
     fun updateDownloadDir(tree: String?) {
