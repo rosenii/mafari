@@ -132,7 +132,8 @@ internal fun BoxScope.BrowserFloatingBar(
             }
         }
     }
-    if (editing && tab.url.isNotEmpty()) {
+    // 编辑态点空白处：收起键盘、地址栏归位（网页和首页都一样）
+    if (editing) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
