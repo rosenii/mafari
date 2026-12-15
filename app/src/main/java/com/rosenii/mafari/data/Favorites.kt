@@ -545,17 +545,23 @@ class FavoritesStore(context: Context) {
     fun importBookmarks(text: String): ImportResult {
         val body = text.trimStart('\uFEFF', ' ', '\n', '\r', '\t')
         if (body.isEmpty()) return ImportResult(0, 0)
-        var parsed: List<Triple<String, String, String>> = emptyList() // 名称、网址、分组
+        var parsed: List<Triple<String, String, String>> = emptyList() // 名称、网址、分组（多级用 / 连成路径）
+        val folders = LinkedHashSet<String>() // 文件里出现过的文件夹路径（父在前），含没有书签的空文件夹
         if (body.startsWith("{") || body.startsWith("[")) {
-            parsed = runCatching { parseJsonBookmarks(body) }.getOrDefault(emptyList())
+            parsed = runCatching { parseJsonBookmarks(body, folders) }.getOrDefault(emptyList())
         }
-        if (parsed.isEmpty()) parsed = parseHtmlBookmarks(body)
+        if (parsed.isEmpty()) {
+            folders.clear()
+            parsed = parseHtmlBookmarks(body, folders)
+        }
         if (parsed.isEmpty()) {
             parsed = Regex("""https?://[^\s"'<>]+""").findAll(body).map {
                 val u = it.value
                 Triple(hostOf(u), u, Favorite.GROUP_PERSONAL)
             }.toList()
         }
+        // 把文件夹层级和顺序登记进文件夹注册表（空文件夹也保留）
+        folders.forEach { registerFolder(it) }
         var added = 0
         parsed.forEach { (title, href, folder) ->
             val group = folder.ifBlank { Favorite.GROUP_PERSONAL }
@@ -578,12 +584,14 @@ class FavoritesStore(context: Context) {
 
     /**
      * 手写的 Netscape HTML 扫描（不用大正则，避免大文件栈溢出 / 回溯卡死）：
-     * H3 是文件夹名，紧随其后的 DL 开启该文件夹，/DL 结束；书签归入最内层有名字的文件夹。
+     * H3 是文件夹名，紧随其后的 DL 开启该文件夹，/DL 结束；书签归入所在的完整文件夹路径（多级用 / 连接，
+     * 如「工作/前端/文档」），没有名字的层级被跳过。文件夹名里自带的 / 换成全角，避免被当成层级。
      * href 兼容双引号 / 单引号 / 无引号，标签与属性名不区分大小写。
      */
-    private fun parseHtmlBookmarks(html: String): List<Triple<String, String, String>> {
+    private fun parseHtmlBookmarks(html: String, folderPaths: MutableSet<String>): List<Triple<String, String, String>> {
         val out = ArrayList<Triple<String, String, String>>()
         val folders = ArrayList<String>()
+        fun currentPath() = folders.filter { it.isNotBlank() }.joinToString("/")
         var pending = ""
         val n = html.length
         var i = 0
@@ -604,13 +612,14 @@ class FavoritesStore(context: Context) {
             when (name) {
                 "h3" -> if (!closing) {
                     val end = html.indexOf("</h3", i, ignoreCase = true).let { if (it < 0) n else it }
-                    pending = cleanText(html.substring(i, end))
+                    pending = folderName(cleanText(html.substring(i, end)))
                     i = end
                 }
                 "dl" -> if (closing) {
                     if (folders.isNotEmpty()) folders.removeAt(folders.lastIndex)
                 } else {
                     folders.add(pending)
+                    if (pending.isNotBlank()) folderPaths.add(currentPath())
                     pending = ""
                 }
                 "a" -> if (!closing) {
@@ -619,7 +628,7 @@ class FavoritesStore(context: Context) {
                     val title = if (end < 0) "" else cleanText(html.substring(i, end))
                     if (end >= 0) i = end
                     if (!skipUrl(href)) {
-                        out.add(Triple(title, href, folders.lastOrNull { it.isNotBlank() }.orEmpty()))
+                        out.add(Triple(title, href, currentPath()))
                     }
                 }
             }
@@ -650,21 +659,33 @@ class FavoritesStore(context: Context) {
         }
     }
 
+    /** 文件夹名里的 / 是层级分隔符，名字本身带的换成全角。 */
+    private fun folderName(raw: String): String = raw.replace('/', '／').trim()
+
     private fun cleanText(raw: String): String =
         unescapeHtml(raw.replace(Regex("<[^>]*>"), "")).trim()
 
     /** Firefox 备份（title / uri / children）与 Chromium Bookmarks（name / url / children）。 */
-    private fun parseJsonBookmarks(text: String): List<Triple<String, String, String>> {
+    private fun parseJsonBookmarks(text: String, folderPaths: MutableSet<String>): List<Triple<String, String, String>> {
         val out = ArrayList<Triple<String, String, String>>()
         fun folderTitle(o: JSONObject): String {
-            val t = o.optString("title").ifBlank { o.optString("name") }
-            return when (t) {
-                "bookmarksMenu" -> "书签菜单"
-                "bookmarksToolbar" -> "书签工具栏"
-                "unfiledBookmarks" -> "其他书签"
-                "mobileBookmarks" -> "移动设备书签"
-                else -> t
+            // Firefox 备份里的内置根文件夹靠 root 字段识别（title 是 menu / toolbar 等内部名）
+            when (o.optString("root")) {
+                "bookmarksMenuFolder" -> return "书签菜单"
+                "toolbarFolder" -> return "书签工具栏"
+                "unfiledBookmarksFolder" -> return "其他书签"
+                "mobileFolder" -> return "移动设备书签"
             }
+            val t = o.optString("title").ifBlank { o.optString("name") }
+            return folderName(
+                when (t) {
+                    "bookmarksMenu" -> "书签菜单"
+                    "bookmarksToolbar" -> "书签工具栏"
+                    "unfiledBookmarks" -> "其他书签"
+                    "mobileBookmarks" -> "移动设备书签"
+                    else -> t
+                },
+            )
         }
         fun walk(node: Any?, folder: String) {
             when (node) {
@@ -678,11 +699,19 @@ class FavoritesStore(context: Context) {
                     } else {
                         val kids = node.optJSONArray("children")
                         if (kids != null) {
-                            walk(kids, folderTitle(node).ifBlank { folder })
+                            // 层级累加成完整路径：父路径 / 本层名字（本层没有名字就沿用父路径）
+                            val name = folderTitle(node)
+                            val path = if (name.isBlank()) folder else if (folder.isBlank()) name else "$folder/$name"
+                            if (name.isNotBlank()) folderPaths.add(path)
+                            walk(kids, path)
                         } else {
                             // Chromium 根：{"roots":{"bookmark_bar":{...},"other":{...}}}
                             val roots = node.optJSONObject("roots") ?: return
-                            roots.keys().forEach { key -> walk(roots.opt(key), folder) }
+                            // 固定顺序（书签栏 → 其他书签 → 同步的书签），不依赖 JSONObject 的遍历顺序
+                            val rank = listOf("bookmark_bar", "other", "synced")
+                            roots.keys().asSequence().toList()
+                                .sortedBy { rank.indexOf(it).let { r -> if (r < 0) rank.size else r } }
+                                .forEach { key -> walk(roots.opt(key), folder) }
                         }
                     }
                 }
