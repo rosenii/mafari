@@ -23,10 +23,10 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Compass
-import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.ControlCenter
+import top.yukonga.miuix.kmp.icon.symbol.MoreSettings
 import top.yukonga.miuix.kmp.icon.symbol.Search
-import top.yukonga.miuix.kmp.icon.symbol.Settings
-import top.yukonga.miuix.kmp.icon.symbol.Tune
+import top.yukonga.miuix.kmp.icon.symbol.VolumeConversion
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -58,19 +58,16 @@ internal fun SettingsBottomBar(
     val liquid = activeLiquidBackdrop(backdrop)
     val items = remember {
         listOf(
-            MiuixIcons.Symbol.Settings to tr("通用"),
+            MiuixIcons.Symbol.ControlCenter to tr("通用"),
             MiuixIcons.Symbol.Compass to tr("浏览"),
-            MiuixIcons.Symbol.Tune to tr("高级"),
-            MiuixIcons.Symbol.More to tr("更多"),
+            MiuixIcons.Symbol.VolumeConversion to tr("高级"),
+            MiuixIcons.Symbol.MoreSettings to tr("更多"),
         ).map { (symbol, label) -> GlassNavigationItem(symbol.toImageVector(), label) }
     }
     GlassNavigationBar(
         items = items,
         selectedIndex = selectedIndex,
-        onSelect = {
-            if (it != selectedIndex) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onSelect(it)
-        },
+        onSelect = onSelect,
         backdrop = backdrop,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         style = style,

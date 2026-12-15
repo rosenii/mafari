@@ -554,7 +554,8 @@ class BrowserTab(
         disposition: String? = null,
         mime: String? = null,
         autoSave: Boolean = false,
-    ) = blob.extract(url, userAgent, disposition, mime, autoSave)
+        rename: String? = null,
+    ) = blob.extract(url, userAgent, disposition, mime, autoSave, rename)
 
     /**
      * onPageStarted 只在导航开始时给一次（重定向前）的地址：http→https、短链跳转、站内 pushState 之后

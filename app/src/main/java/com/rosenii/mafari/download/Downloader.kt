@@ -152,6 +152,20 @@ object Downloader {
         return truncateName(cleaned.ifBlank { "download_${System.currentTimeMillis()}" }, 255)
     }
 
+    /**
+     * 下载确认弹窗里用户改过的文件名：没改 / 清空时沿用 [original]；
+     * 非法字符替换为 _，删掉了扩展名则沿用原扩展名。
+     */
+    fun renamed(input: String, original: String): String {
+        if (input == original) return original
+        val cleaned = input.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]"), "_").trim().trimEnd('.')
+        if (cleaned.isBlank()) return original
+        val extension = Regex("\\.(?=[0-9]*[A-Za-z])[A-Za-z0-9]{1,8}$")
+        val name = if (extension.containsMatchIn(cleaned)) cleaned
+        else cleaned + extension.find(original)?.value.orEmpty()
+        return truncateName(name, 80)
+    }
+
     /** 超长文件名截断时保留扩展名 */
     private fun truncateName(name: String, max: Int): String {
         if (name.length <= max) return name

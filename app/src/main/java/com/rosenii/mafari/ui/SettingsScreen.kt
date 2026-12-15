@@ -259,7 +259,8 @@ fun SettingsScreen(
         LocalLiquidBackdrop provides if (glass) liquidBackdrop else null,
         LocalSettingsAnchors provides anchors,
     ) {
-    Box(Modifier.fillMaxSize()) {
+    // 根层铺不透明页面底色：开 / 关搜索时页面与搜索层都是半透明的，否则会透出导航栈里的上一页而闪烁
+    Box(Modifier.fillMaxSize().pageBackground()) {
     Scaffold(
         modifier = Modifier.fillMaxSize().graphicsLayer { alpha = pageAlpha.value },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),

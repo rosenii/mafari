@@ -252,7 +252,7 @@ internal fun BrowserUiState.BindTabCallbacks(
                 userAgent = null,
                 fileName = Downloader.withExtension(Downloader.fileNameFrom(url, disposition), mime),
                 mime = mime,
-                deferred = { tab.extractBlob(url, ua, disposition, mime, autoSave = true) },
+                deferred = { rename -> tab.extractBlob(url, ua, disposition, mime, autoSave = true, rename = rename) },
             )
         }
         tab.onBlobStart = {
