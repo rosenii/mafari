@@ -610,6 +610,35 @@ private fun liquidCascadeSurfaceBox(liquid: LiquidBackdrop): @Composable BoxScop
     )
 }
 
+/** 悬浮底栏的液态背景：参数与 [LiquidGlassSurface] 一致，和旁边的圆钮是同一块玻璃。 */
+@Composable
+internal fun liquidBarSurface(liquid: LiquidBackdrop): @Composable BoxScope.(GlassShape) -> Unit {
+    val p = LocalLiquidParams.current
+    val tint = MiuixTheme.colorScheme.surfaceContainer.copy(alpha = p.tintAlpha(0.35f))
+    return { shape ->
+        Box(
+            Modifier
+                .matchParentSize()
+                .drawBackdrop(
+                    backdrop = liquid,
+                    shape = { shape },
+                    effects = {
+                        if (p.vibrancy) vibrancy()
+                        if (p.hasColorTweak) colorControls(brightness = p.brightness, saturation = p.saturation)
+                        if (p.hasBlur) backdropBlur(p.blurDp(2f).dp.toPx())
+                        if (p.hasLens) {
+                            lens(
+                                p.lensHeightDp(12f).dp.toPx(), p.lensAmountDp(24f).dp.toPx(),
+                                depthEffect = p.depthEffect, chromaticAberration = p.chromaticAberration,
+                            )
+                        }
+                    },
+                    onDrawSurface = { drawRect(tint) },
+                ),
+        )
+    }
+}
+
 private fun liquidPopupSurface(liquid: LiquidBackdrop): @Composable BoxScope.(GlassShape) -> Unit = { _ ->
     LiquidPopupSurface(liquid)
 }

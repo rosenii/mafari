@@ -66,8 +66,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -83,6 +81,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -231,7 +231,11 @@ fun SettingsScreen(
     val liquidBackdrop = rememberKyantBackdrop()
     val glass = rememberGlassActive(blurEnabled)
     val popupVisuals = appPopupVisuals()
-    val scrollBehavior = MiuixScrollBehavior()
+    // 底栏分页：每页各自记住滚动位置和大标题折叠状态
+    var tab by rememberSaveable { mutableStateOf(SETTINGS_TAB_GENERAL) }
+    val scrollStates = List(SETTINGS_TAB_COUNT) { rememberScrollState() }
+    val scrollBehaviors = List(SETTINGS_TAB_COUNT) { MiuixScrollBehavior() }
+    val scrollBehavior = scrollBehaviors[tab]
     val topScrolled = rememberTopBarScrolled(scrollBehavior)
 
     CompositionLocalProvider(LocalLiquidBackdrop provides if (glass) liquidBackdrop else null) {
@@ -261,6 +265,15 @@ fun SettingsScreen(
                 },
             )
         },
+        bottomBar = {
+            SettingsBottomBar(
+                selectedIndex = tab,
+                onSelect = { tab = it },
+                // 搜索功能暂未实现
+                onSearch = {},
+                backdrop = if (glass) backdrop else null,
+            )
+        },
     ) { innerPadding ->
         val topInset = innerPadding.calculateTopPadding()
         Box(modifier = Modifier.fillMaxSize()) {
@@ -272,422 +285,429 @@ fun SettingsScreen(
                     .scrollEndHaptic()
                     .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .pageBackground()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollStates[tab])
                     .padding(top = topInset)
-                    // 沉浸：内容可滚到手势小白条下方，仅在末尾留出小白条高度
-                    .padding(bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
+                    // 沉浸：内容可滚到悬浮底栏下方，仅在末尾留出底栏高度（已含手势小白条）
+                    .padding(bottom = 12.dp + innerPadding.calculateBottomPadding()),
             ) {
-                SmallTitle(text = tr("外观"))
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    insideMargin = PaddingValues(0.dp),
-                ) {
-                    var languageSel by remember { mutableStateOf(com.rosenii.mafari.i18n.I18n.selected) }
-                    AppDropdownPreference(
-                        backdrop = if (glass) backdrop else null,
-                        title = tr("语言"),
-                        items = listOf(tr("跟随系统"), "English", "简体中文", "繁體中文"),
-                        selectedIndex = languageSel.coerceIn(0, 3),
-                        onSelectedIndexChange = { idx ->
-                            if (idx != languageSel) {
-                                languageSel = idx
-                                com.rosenii.mafari.i18n.I18n.save(context, idx)
-                                Toast.makeText(context, tr("语言已切换，正在重启…"), Toast.LENGTH_SHORT).show()
-                                scope.launch {
-                                    kotlinx.coroutines.delay(500)
-                                    com.rosenii.mafari.backup.BackupManager.restartApp(context)
-                                }
-                            }
-                        },
-                    )
-                    AppDropdownPreference(
-                        backdrop = if (glass) backdrop else null,
-                        title = tr("显示模式"),
-                        items = listOf(tr("跟随系统"), tr("浅色模式"), tr("深色模式")),
-                        selectedIndex = settings.themeMode.coerceIn(0, 2),
-                        onSelectedIndexChange = { settings.updateThemeMode(it) },
-                    )
-                    SettingsRow(
-                        title = tr("壁纸"),
-                        summary = if (settings.wallpaper.isBlank()) tr("未设置") else tr("已设置"),
-                        onClick = { showWallpaper = true },
-                    )
-                    SettingsRow(
-                        title = tr("应用图标"),
-                        summary = AppIconManager.CHOICES[settings.appIcon.coerceIn(0, AppIconManager.CHOICE_COUNT - 1)].label,
-                        onClick = { showAppIcon = true },
-                    )
-                    // 低于 Android 13 没有高级材质可选
-                    if (advancedMaterialSupported) {
-                        AppDropdownPreference(
-                            backdrop = if (glass) backdrop else null,
-                            title = tr("高级材质"),
-                            summary = tr("柔光玻璃 / 磨砂 / 液态玻璃 / 纯色"),
-                            items = listOf(tr("柔光玻璃"), tr("磨砂"), tr("液态玻璃"), tr("纯色")),
-                            selectedIndex = blurModes.indexOf(settings.blurMode).coerceAtLeast(0),
-                            onSelectedIndexChange = { settings.updateBlurMode(blurModes[it]) },
-                        )
-                    }
-                    if (settings.blurMode == BLUR_MIUIX || settings.blurMode == BLUR_LIQUID) {
-                        SettingsRow(
-                            title = tr("自定义材质参数"),
-                            summary = if (settings.blurMode == BLUR_LIQUID) liquidParamsSummary(settings) else glassParamsSummary(settings),
-                            onClick = { showGlassParams = true },
-                        )
-                    }
-                }
-
-                SmallTitle(text = tr("布局"))
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    insideMargin = PaddingValues(0.dp),
-                ) {
-                    AppDropdownPreference(
-                        backdrop = if (glass) backdrop else null,
-                        title = tr("地址栏显示"),
-                        items = listOf(tr("网站标题"), tr("主域名"), tr("完整网址")),
-                        selectedIndex = settings.addressDisplay.coerceIn(0, 2),
-                        onSelectedIndexChange = { settings.updateAddressDisplay(it) },
-                    )
-                    AppDropdownPreference(
-                        backdrop = if (glass) backdrop else null,
-                        title = tr("标签栏样式"),
-                        items = listOf(tr("文字显示"), tr("卡片显示")),
-                        selectedIndex = settings.tabsStyle.coerceIn(0, 1),
-                        onSelectedIndexChange = { settings.updateTabsStyle(it) },
-                    )
-                    AppDropdownPreference(
-                        backdrop = if (glass) backdrop else null,
-                        title = tr("导航栏样式"),
-                        // 顶部 / 底部：随页面滚动自动隐藏；固定在底部 / 顶部：始终显示，不再自动隐藏
-                        items = listOf(tr("顶部"), tr("底部"), tr("始终最小化"), tr("固定在底部"), tr("固定在顶部"), tr("悬浮三段式")),
-                        // 选项顺序与 BAR_POS_* 数值一致（0..5）
-                        selectedIndex = settings.barPosition.coerceIn(0, 5),
-                        onSelectedIndexChange = { settings.updateBarPosition(it) },
-                    )
-                    SettingsRow(
-                        title = tr("定制主页"),
-                        summary = homeContentSummary(settings),
-                        onClick = { showHomeSheet = true },
-                    )
-                    AppSwitchPreference(
-                        title = tr("同站链接新标签页打开"),
-                        summary = tr("同站新窗口链接在新标签页打开"),
-                        checked = settings.sameSiteNewTab,
-                        onCheckedChange = { settings.updateSameSiteNewTab(it) },
-                    )
-                    // 与「Gecko 调试」里的原生沉浸是同一个开关（Gecko 专属）
-                    EngineRow(visible = settings.geckoMode) {
-                        AppSwitchPreference(
-                            title = tr("原生沉浸"),
-                            summary = tr("状态栏、导航栏全沉浸浏览"),
-                            checked = GeckoDebug.nativeImmersive,
-                            onCheckedChange = { GeckoDebug.updateNativeImmersive(it) },
-                        )
-                    }
-                }
-
-                SmallTitle(text = tr("浏览"))
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    insideMargin = PaddingValues(0.dp),
-                ) {
-                    AppDropdownPreference(
-                        backdrop = if (glass) backdrop else null,
-                        title = tr("自定义起始页"),
-                        items = listOf(tr("默认主页"), tr("新建标签页"), tr("指定页面")),
-                        selectedIndex = settings.homeMode.coerceIn(0, 2),
-                        onSelectedIndexChange = {
-                            // 指定页面要先填网址，确认后才切换模式；其它两项立即生效
-                            if (it == HOME_MODE_CUSTOM) showHomeUrlDialog = true else settings.updateHomeMode(it)
-                        },
-                    )
-                    if (settings.homeMode == HOME_MODE_CUSTOM) {
-                        SettingsRow(
-                            title = tr("指定页面地址"),
-                            summary = settings.homeCustomUrl.ifBlank { tr("未设置") },
-                            onClick = { showHomeUrlDialog = true },
-                        )
-                    }
-                    AppDropdownPreference(
-                        backdrop = if (glass) backdrop else null,
-                        title = tr("重启恢复标签页"),
-                        summary = when (settings.restoreTabsMode) {
-                            RestoreMode.KEEP_NEW -> tr("恢复标签页，但停在新标签页")
-                            RestoreMode.NONE -> tr("不恢复，直接打开新标签页")
-                            else -> tr("恢复到退出前浏览的页面")
-                        },
-                        items = listOf(tr("恢复为退出前的标签列表状态"), tr("恢复标签并打开新标签页"), tr("不恢复，直接打开新标签页")),
-                        selectedIndex = settings.restoreTabsMode.coerceIn(0, 2),
-                        onSelectedIndexChange = { settings.updateRestoreTabsMode(it) },
-                    )
-                    AppDropdownPreference(
-                        backdrop = if (glass) backdrop else null,
-                        title = tr("外部链接打开方式"),
-                        items = listOf(tr("应用内打开"), tr("自定义标签页"), tr("其他浏览器")),
-                        selectedIndex = settings.linkOpenMode.coerceIn(0, 2),
-                        onSelectedIndexChange = { settings.updateLinkOpenMode(it) },
-                    )
-                    AppSwitchPreference(
-                        title = tr("网页滑动手势"),
-                        summary = tr("右滑后退、左滑前进（需明显长滑）"),
-                        checked = settings.webSwipeNav,
-                        onCheckedChange = { settings.updateWebSwipeNav(it) },
-                    )
-                    SettingsRow(
-                        title = tr("书签与历史"),
-                        summary = tr("书签分组、浏览记录"),
-                        onClick = onOpenBookmarks,
-                    )
-                    SettingsRow(
-                        title = tr("下载"),
-                        summary = tr("查看已下载的文件"),
-                        onClick = onOpenDownloads,
-                    )
-                    SettingsRow(
-                        title = tr("书架"),
-                        summary = tr("本地导入小说 · 封面与书名管理"),
-                        onClick = onOpenBookshelf,
-                    )
-                    SettingsRow(
-                        title = tr("搜索引擎"),
-                        summary = settings.allSearchEngines.getOrNull(settings.searchIndex)?.name ?: tr("自定义"),
-                        onClick = { showSearch = true },
-                    )
-                    SettingsRow(
-                        title = tr("UA 标识管理"),
-                        summary = uaSummary(settings.userAgent),
-                        onClick = { showUa = true },
-                    )
-                }
-
-                SmallTitle(text = tr("隐私与安全"))
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    insideMargin = PaddingValues(0.dp),
-                ) {
-                    SettingsRow(
-                        title = tr("密码"),
-                        summary = passwordSummary(passwordCount),
-                        onClick = onOpenPasswords,
-                    )
-                    SettingsRow(
-                        title = tr("Cookie 管理"),
-                        summary = COOKIE_MODE_NAMES[settings.cookieMode.coerceIn(0, 3)] +
-                            (if (settings.cookieClearOnLaunch > 0) tr(" · 启动时清理") else ""),
-                        onClick = onOpenCookies,
-                    )
-                    SettingsRow(
-                        title = tr("网站权限管理"),
-                        summary = if (settings.geckoMode) {
-                            tr("摄像头 · 位置 · 通知 · 例外网站")
-                        } else {
-                            tr("摄像头 · 麦克风 · 定位 · 通知 · 重定向")
-                        },
-                        onClick = { showPermSheet = true },
-                    )
-                    // 隐私增强保护：WebView 专属（Gecko 对应的是并列的「Gecko 高级保护」）
-                    EngineRow(visible = !settings.geckoMode) {
-                        SettingsRow(
-                            title = tr("隐私增强保护"),
-                            summary = privacyEnhanceSummary(settings),
-                            onClick = onOpenPrivacyEnhance,
-                        )
-                    }
-                    EngineRow(visible = settings.geckoMode) {
-                        SettingsRow(
-                            title = tr("Gecko 高级保护"),
-                            summary = GeckoProtection.activeCount().let {
-                                if (it == 0) tr("反追踪 · 指纹保护 · 安全 DNS")
-                                else tr("已开启 {0} 项保护", it)
-                            },
-                            onClick = onOpenGeckoProtection,
-                        )
-                    }
-                }
-
-                SmallTitle(text = tr("高级"))
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    insideMargin = PaddingValues(0.dp),
-                ) {
-                    // 已是系统默认浏览器时整行隐藏（从系统弹窗 / 设置页回来或回到前台时 isDefaultBrowser 会刷新，自动出现 / 消失）
-                    EngineRow(visible = !isDefaultBrowser) {
-                        SettingsRow(
-                            title = tr("设为默认浏览器"),
-                            summary = tr("让其他应用的链接用 Mafari 打开"),
-                            onClick = {
-                                val ok = runCatching {
-                                    defaultRequestAt = android.os.SystemClock.elapsedRealtime()
-                                    defaultBrowserLauncher.launch(DefaultBrowser.requestIntent(context))
-                                }.isSuccess
-                                if (!ok) Toast.makeText(context, tr("无法打开系统设置，请在 系统设置 → 应用 → 默认应用 里选择 Mafari"), Toast.LENGTH_LONG).show()
-                            },
-                        )
-                    }
-                    // 内核切换只在带 Gecko 的版本里出现；无内核版只有系统 WebView
-                    if (EngineSupport.GECKO_BUNDLED) {
-                        AppDropdownPreference(
-                            backdrop = if (glass) backdrop else null,
-                            title = tr("浏览器内核"),
-                            summary = if (settings.browserEngine == ENGINE_GECKO) {
-                                tr("Gecko · 新建标签页生效")
-                            } else {
-                                tr("系统 WebView · 新建标签页生效")
-                            },
-                            items = listOf(tr("WebView（系统）"), "GeckoView（Nightly）"),
-                            selectedIndex = settings.browserEngine.coerceIn(0, 1),
-                            onSelectedIndexChange = { index ->
-                                if (index == ENGINE_GECKO && !EngineSupport.geckoAvailable()) {
-                                    Toast.makeText(context, tr("当前设备不是 arm64-v8a，无法使用 Gecko 内核"), Toast.LENGTH_SHORT).show()
-                                } else if (index != settings.browserEngine) {
-                                    settings.updateBrowserEngine(index)
-                                    // 切 Gecko：记住当前状态并关闭去广告 / 隐私增强保护（脚本两种内核通用，保持不变）；切回 WebView：恢复切换前状态
-                                    if (index == ENGINE_GECKO) {
-                                        settings.suspendForGecko()
-                                        // 关掉 WebView 拓展的后台页（隐藏 WebView），WebView 侧不再常驻
-                                        com.rosenii.mafari.StartupCoordinator.onEngineSwitchedToGecko(context)
-                                    } else {
-                                        settings.resumeFromGecko()
-                                        // 补做 Gecko 默认时跳过的 WebView 侧工作（去广告编译、拓展后台页）
-                                        com.rosenii.mafari.StartupCoordinator.onEngineSwitchedToWebView(context)
+                key(tab) {
+                    if (tab == SETTINGS_TAB_GENERAL) {
+                        SmallTitle(text = tr("外观"))
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp),
+                            insideMargin = PaddingValues(0.dp),
+                        ) {
+                            var languageSel by remember { mutableStateOf(com.rosenii.mafari.i18n.I18n.selected) }
+                            AppDropdownPreference(
+                                backdrop = if (glass) backdrop else null,
+                                title = tr("语言"),
+                                items = listOf(tr("跟随系统"), "English", "简体中文", "繁體中文"),
+                                selectedIndex = languageSel.coerceIn(0, 3),
+                                onSelectedIndexChange = { idx ->
+                                    if (idx != languageSel) {
+                                        languageSel = idx
+                                        com.rosenii.mafari.i18n.I18n.save(context, idx)
+                                        Toast.makeText(context, tr("语言已切换，正在重启…"), Toast.LENGTH_SHORT).show()
+                                        scope.launch {
+                                            kotlinx.coroutines.delay(500)
+                                            com.rosenii.mafari.backup.BackupManager.restartApp(context)
+                                        }
                                     }
-                                    Toast.makeText(
-                                        context,
-                                        tr("新建的标签页将使用 {0} 内核", if (index == ENGINE_GECKO) "Gecko" else "WebView"),
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                }
-                            },
-                        )
-                    }
-                    // 网页增强是 WebView 的总开关（脚本 + 去广告 + 拓展）；Gecko 下脚本只受脚本菜单里的开关控制
-                    EngineRow(visible = !settings.geckoMode) {
-                        AppSwitchPreference(
-                            title = tr("网页增强"),
-                            summary = tr("一键启停脚本、去广告、拓展、嗅探"),
-                            checked = settings.pageEnhancements,
-                            onCheckedChange = {
-                                settings.updatePageEnhancements(it)
-                                onPageEnhancementsChange(it)
-                                AdBlock.updateEnabled(it)
-                            },
-                        )
-                    }
-                    // 拓展两种内核都有入口（Gecko：Firefox 扩展；WebView：自研运行时，实验性）；网页增强 / 去广告依赖 WebView 专有 API；脚本管理两种内核通用
-                    SettingsRow(
-                        title = tr("拓展"),
-                        summary = if (settings.geckoMode) tr("管理 Firefox 扩展") else if (!settings.pageEnhancements) tr("网页增强已关闭 · 拓展未运行") else tr("管理 WebView 拓展（实验性）"),
-                        onClick = onOpenExtensions,
-                    )
-                    EngineRow(visible = !settings.geckoMode) {
-                        SettingsRow(
-                            title = tr("去广告"),
-                            summary = when {
-                                AdBlock.enabled -> tr("已开启 · {0} 个订阅", AdBlock.subs.count { it.enabled })
-                                uboInstalled -> tr("已由 uBlock Origin 接管")
-                                else -> tr("已关闭")
-                            },
-                            onClick = onOpenAdBlock,
-                        )
-                    }
-                    SettingsRow(
-                        title = tr("脚本管理"),
-                        summary = tr("用户脚本 / 油猴脚本"),
-                        onClick = onOpenScripts,
-                    )
-                    SettingsRow(
-                        title = tr("媒体嗅探与播放"),
-                        summary = when {
-                            !settings.mediaMaster -> tr("已关闭")
-                            !settings.geckoMode && !settings.pageEnhancements -> tr("网页增强已关闭 · 未运行")
-                            else -> tr("嗅探 · 悬浮播放 · 画中画 · HLS 转 MP4")
-                        },
-                        onClick = onOpenMediaSniff,
-                    )
-                    EngineRow(visible = settings.geckoMode) {
-                        SettingsRow(
-                            title = tr("Gecko 调试"),
-                            summary = tr("渲染信息 · 沉浸模式 · 系统字体"),
-                            onClick = onOpenGeckoDebug,
-                        )
-                    }
-                    EngineRow(visible = !settings.geckoMode) {
-                        SettingsRow(
-                            title = tr("WebView 调试"),
-                            summary = tr("内核信息 · 运行日志 · 远程调试"),
-                            onClick = onOpenWebViewDebug,
-                        )
-                    }
-                }
-
-                SmallTitle(text = tr("数据"))
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    insideMargin = PaddingValues(0.dp),
-                ) {
-                    SettingsRow(
-                        title = tr("备份与同步"),
-                        summary = tr("加密备份导出 · 从备份恢复"),
-                        onClick = onOpenBackup,
-                    )
-                    SettingsRow(
-                        title = tr("清理缓存"),
-                        summary = (if (settings.autoCleanLaunchAppCache) tr("冷启动自动清理 · 可清理 ") else tr("可清理 ")) +
-                            android.text.format.Formatter.formatFileSize(context, reclaimable),
-                        onClick = {
-                            scope.launch {
-                                val freed = CacheCleaner.cleanAll(context)
-                                reclaimable = withContext(Dispatchers.IO) { CacheCleaner.reclaimableBytes(context) }
-                                Toast.makeText(
-                                    context,
-                                    if (freed > 0) tr("已清理 ") + android.text.format.Formatter.formatFileSize(context, freed) else tr("没有可清理的缓存"),
-                                    Toast.LENGTH_SHORT,
-                                ).show()
+                                },
+                            )
+                            AppDropdownPreference(
+                                backdrop = if (glass) backdrop else null,
+                                title = tr("显示模式"),
+                                items = listOf(tr("跟随系统"), tr("浅色模式"), tr("深色模式")),
+                                selectedIndex = settings.themeMode.coerceIn(0, 2),
+                                onSelectedIndexChange = { settings.updateThemeMode(it) },
+                            )
+                            SettingsRow(
+                                title = tr("壁纸"),
+                                summary = if (settings.wallpaper.isBlank()) tr("未设置") else tr("已设置"),
+                                onClick = { showWallpaper = true },
+                            )
+                            SettingsRow(
+                                title = tr("应用图标"),
+                                summary = AppIconManager.CHOICES[settings.appIcon.coerceIn(0, AppIconManager.CHOICE_COUNT - 1)].label,
+                                onClick = { showAppIcon = true },
+                            )
+                            // 低于 Android 13 没有高级材质可选
+                            if (advancedMaterialSupported) {
+                                AppDropdownPreference(
+                                    backdrop = if (glass) backdrop else null,
+                                    title = tr("高级材质"),
+                                    summary = tr("柔光玻璃 / 磨砂 / 液态玻璃 / 纯色"),
+                                    items = listOf(tr("柔光玻璃"), tr("磨砂"), tr("液态玻璃"), tr("纯色")),
+                                    selectedIndex = blurModes.indexOf(settings.blurMode).coerceAtLeast(0),
+                                    onSelectedIndexChange = { settings.updateBlurMode(blurModes[it]) },
+                                )
                             }
-                        },
-                    )
-                    SettingsRow(
-                        title = tr("自动清理"),
-                        summary = autoCleanSummary(settings),
-                        onClick = onOpenAutoClean,
-                    )
-                }
+                            if (settings.blurMode == BLUR_MIUIX || settings.blurMode == BLUR_LIQUID) {
+                                SettingsRow(
+                                    title = tr("自定义材质参数"),
+                                    summary = if (settings.blurMode == BLUR_LIQUID) liquidParamsSummary(settings) else glassParamsSummary(settings),
+                                    onClick = { showGlassParams = true },
+                                )
+                            }
+                        }
 
-                SmallTitle(text = tr("关于"))
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    insideMargin = PaddingValues(0.dp),
-                ) {
-                    SettingsRow(
-                        title = tr("使用指南"),
-                        summary = tr("重新查看新用户引导"),
-                        onClick = onOpenGuide,
-                    )
-                    SettingsRow(
-                        title = tr("捐赠"),
-                        summary = DONATE_SUMMARY,
-                        onClick = { showDonate = true },
-                    )
-                    SettingsRow(
-                        title = tr("关于 Mafari"),
-                        summary = tr("版本 ") + BuildConfig.VERSION_NAME,
-                        onClick = onOpenAbout,
-                    )
+                        SmallTitle(text = tr("布局"))
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp),
+                            insideMargin = PaddingValues(0.dp),
+                        ) {
+                            AppDropdownPreference(
+                                backdrop = if (glass) backdrop else null,
+                                title = tr("地址栏显示"),
+                                items = listOf(tr("网站标题"), tr("主域名"), tr("完整网址")),
+                                selectedIndex = settings.addressDisplay.coerceIn(0, 2),
+                                onSelectedIndexChange = { settings.updateAddressDisplay(it) },
+                            )
+                            AppDropdownPreference(
+                                backdrop = if (glass) backdrop else null,
+                                title = tr("标签栏样式"),
+                                items = listOf(tr("文字显示"), tr("卡片显示")),
+                                selectedIndex = settings.tabsStyle.coerceIn(0, 1),
+                                onSelectedIndexChange = { settings.updateTabsStyle(it) },
+                            )
+                            AppDropdownPreference(
+                                backdrop = if (glass) backdrop else null,
+                                title = tr("导航栏样式"),
+                                // 顶部 / 底部：随页面滚动自动隐藏；固定在底部 / 顶部：始终显示，不再自动隐藏
+                                items = listOf(tr("顶部"), tr("底部"), tr("始终最小化"), tr("固定在底部"), tr("固定在顶部"), tr("悬浮三段式")),
+                                // 选项顺序与 BAR_POS_* 数值一致（0..5）
+                                selectedIndex = settings.barPosition.coerceIn(0, 5),
+                                onSelectedIndexChange = { settings.updateBarPosition(it) },
+                            )
+                            SettingsRow(
+                                title = tr("定制主页"),
+                                summary = homeContentSummary(settings),
+                                onClick = { showHomeSheet = true },
+                            )
+                            AppSwitchPreference(
+                                title = tr("同站链接新标签页打开"),
+                                summary = tr("同站新窗口链接在新标签页打开"),
+                                checked = settings.sameSiteNewTab,
+                                onCheckedChange = { settings.updateSameSiteNewTab(it) },
+                            )
+                            // 与「Gecko 调试」里的原生沉浸是同一个开关（Gecko 专属）
+                            EngineRow(visible = settings.geckoMode) {
+                                AppSwitchPreference(
+                                    title = tr("原生沉浸"),
+                                    summary = tr("状态栏、导航栏全沉浸浏览"),
+                                    checked = GeckoDebug.nativeImmersive,
+                                    onCheckedChange = { GeckoDebug.updateNativeImmersive(it) },
+                                )
+                            }
+                        }
+                    }
+                    if (tab == SETTINGS_TAB_BROWSING) {
+                        SmallTitle(text = tr("浏览"))
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp),
+                            insideMargin = PaddingValues(0.dp),
+                        ) {
+                            AppDropdownPreference(
+                                backdrop = if (glass) backdrop else null,
+                                title = tr("自定义起始页"),
+                                items = listOf(tr("默认主页"), tr("新建标签页"), tr("指定页面")),
+                                selectedIndex = settings.homeMode.coerceIn(0, 2),
+                                onSelectedIndexChange = {
+                                    // 指定页面要先填网址，确认后才切换模式；其它两项立即生效
+                                    if (it == HOME_MODE_CUSTOM) showHomeUrlDialog = true else settings.updateHomeMode(it)
+                                },
+                            )
+                            if (settings.homeMode == HOME_MODE_CUSTOM) {
+                                SettingsRow(
+                                    title = tr("指定页面地址"),
+                                    summary = settings.homeCustomUrl.ifBlank { tr("未设置") },
+                                    onClick = { showHomeUrlDialog = true },
+                                )
+                            }
+                            AppDropdownPreference(
+                                backdrop = if (glass) backdrop else null,
+                                title = tr("重启恢复标签页"),
+                                summary = when (settings.restoreTabsMode) {
+                                    RestoreMode.KEEP_NEW -> tr("恢复标签页，但停在新标签页")
+                                    RestoreMode.NONE -> tr("不恢复，直接打开新标签页")
+                                    else -> tr("恢复到退出前浏览的页面")
+                                },
+                                items = listOf(tr("恢复为退出前的标签列表状态"), tr("恢复标签并打开新标签页"), tr("不恢复，直接打开新标签页")),
+                                selectedIndex = settings.restoreTabsMode.coerceIn(0, 2),
+                                onSelectedIndexChange = { settings.updateRestoreTabsMode(it) },
+                            )
+                            AppDropdownPreference(
+                                backdrop = if (glass) backdrop else null,
+                                title = tr("外部链接打开方式"),
+                                items = listOf(tr("应用内打开"), tr("自定义标签页"), tr("其他浏览器")),
+                                selectedIndex = settings.linkOpenMode.coerceIn(0, 2),
+                                onSelectedIndexChange = { settings.updateLinkOpenMode(it) },
+                            )
+                            AppSwitchPreference(
+                                title = tr("网页滑动手势"),
+                                summary = tr("右滑后退、左滑前进（需明显长滑）"),
+                                checked = settings.webSwipeNav,
+                                onCheckedChange = { settings.updateWebSwipeNav(it) },
+                            )
+                            SettingsRow(
+                                title = tr("书签与历史"),
+                                summary = tr("书签分组、浏览记录"),
+                                onClick = onOpenBookmarks,
+                            )
+                            SettingsRow(
+                                title = tr("下载"),
+                                summary = tr("查看已下载的文件"),
+                                onClick = onOpenDownloads,
+                            )
+                            SettingsRow(
+                                title = tr("书架"),
+                                summary = tr("本地导入小说 · 封面与书名管理"),
+                                onClick = onOpenBookshelf,
+                            )
+                            SettingsRow(
+                                title = tr("搜索引擎"),
+                                summary = settings.allSearchEngines.getOrNull(settings.searchIndex)?.name ?: tr("自定义"),
+                                onClick = { showSearch = true },
+                            )
+                            SettingsRow(
+                                title = tr("UA 标识管理"),
+                                summary = uaSummary(settings.userAgent),
+                                onClick = { showUa = true },
+                            )
+                        }
+                    }
+                    if (tab == SETTINGS_TAB_ADVANCED) {
+                        SmallTitle(text = tr("隐私与安全"))
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp),
+                            insideMargin = PaddingValues(0.dp),
+                        ) {
+                            SettingsRow(
+                                title = tr("密码"),
+                                summary = passwordSummary(passwordCount),
+                                onClick = onOpenPasswords,
+                            )
+                            SettingsRow(
+                                title = tr("Cookie 管理"),
+                                summary = COOKIE_MODE_NAMES[settings.cookieMode.coerceIn(0, 3)] +
+                                    (if (settings.cookieClearOnLaunch > 0) tr(" · 启动时清理") else ""),
+                                onClick = onOpenCookies,
+                            )
+                            SettingsRow(
+                                title = tr("网站权限管理"),
+                                summary = if (settings.geckoMode) {
+                                    tr("摄像头 · 位置 · 通知 · 例外网站")
+                                } else {
+                                    tr("摄像头 · 麦克风 · 定位 · 通知 · 重定向")
+                                },
+                                onClick = { showPermSheet = true },
+                            )
+                            // 隐私增强保护：WebView 专属（Gecko 对应的是并列的「Gecko 高级保护」）
+                            EngineRow(visible = !settings.geckoMode) {
+                                SettingsRow(
+                                    title = tr("隐私增强保护"),
+                                    summary = privacyEnhanceSummary(settings),
+                                    onClick = onOpenPrivacyEnhance,
+                                )
+                            }
+                            EngineRow(visible = settings.geckoMode) {
+                                SettingsRow(
+                                    title = tr("Gecko 高级保护"),
+                                    summary = GeckoProtection.activeCount().let {
+                                        if (it == 0) tr("反追踪 · 指纹保护 · 安全 DNS")
+                                        else tr("已开启 {0} 项保护", it)
+                                    },
+                                    onClick = onOpenGeckoProtection,
+                                )
+                            }
+                        }
+
+                        SmallTitle(text = tr("高级"))
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp),
+                            insideMargin = PaddingValues(0.dp),
+                        ) {
+                            // 已是系统默认浏览器时整行隐藏（从系统弹窗 / 设置页回来或回到前台时 isDefaultBrowser 会刷新，自动出现 / 消失）
+                            EngineRow(visible = !isDefaultBrowser) {
+                                SettingsRow(
+                                    title = tr("设为默认浏览器"),
+                                    summary = tr("让其他应用的链接用 Mafari 打开"),
+                                    onClick = {
+                                        val ok = runCatching {
+                                            defaultRequestAt = android.os.SystemClock.elapsedRealtime()
+                                            defaultBrowserLauncher.launch(DefaultBrowser.requestIntent(context))
+                                        }.isSuccess
+                                        if (!ok) Toast.makeText(context, tr("无法打开系统设置，请在 系统设置 → 应用 → 默认应用 里选择 Mafari"), Toast.LENGTH_LONG).show()
+                                    },
+                                )
+                            }
+                            // 内核切换只在带 Gecko 的版本里出现；无内核版只有系统 WebView
+                            if (EngineSupport.GECKO_BUNDLED) {
+                                AppDropdownPreference(
+                                    backdrop = if (glass) backdrop else null,
+                                    title = tr("浏览器内核"),
+                                    summary = if (settings.browserEngine == ENGINE_GECKO) {
+                                        tr("Gecko · 新建标签页生效")
+                                    } else {
+                                        tr("系统 WebView · 新建标签页生效")
+                                    },
+                                    items = listOf(tr("WebView（系统）"), "GeckoView（Nightly）"),
+                                    selectedIndex = settings.browserEngine.coerceIn(0, 1),
+                                    onSelectedIndexChange = { index ->
+                                        if (index == ENGINE_GECKO && !EngineSupport.geckoAvailable()) {
+                                            Toast.makeText(context, tr("当前设备不是 arm64-v8a，无法使用 Gecko 内核"), Toast.LENGTH_SHORT).show()
+                                        } else if (index != settings.browserEngine) {
+                                            settings.updateBrowserEngine(index)
+                                            // 切 Gecko：记住当前状态并关闭去广告 / 隐私增强保护（脚本两种内核通用，保持不变）；切回 WebView：恢复切换前状态
+                                            if (index == ENGINE_GECKO) {
+                                                settings.suspendForGecko()
+                                                // 关掉 WebView 拓展的后台页（隐藏 WebView），WebView 侧不再常驻
+                                                com.rosenii.mafari.StartupCoordinator.onEngineSwitchedToGecko(context)
+                                            } else {
+                                                settings.resumeFromGecko()
+                                                // 补做 Gecko 默认时跳过的 WebView 侧工作（去广告编译、拓展后台页）
+                                                com.rosenii.mafari.StartupCoordinator.onEngineSwitchedToWebView(context)
+                                            }
+                                            Toast.makeText(
+                                                context,
+                                                tr("新建的标签页将使用 {0} 内核", if (index == ENGINE_GECKO) "Gecko" else "WebView"),
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
+                                    },
+                                )
+                            }
+                            // 网页增强是 WebView 的总开关（脚本 + 去广告 + 拓展）；Gecko 下脚本只受脚本菜单里的开关控制
+                            EngineRow(visible = !settings.geckoMode) {
+                                AppSwitchPreference(
+                                    title = tr("网页增强"),
+                                    summary = tr("一键启停脚本、去广告、拓展、嗅探"),
+                                    checked = settings.pageEnhancements,
+                                    onCheckedChange = {
+                                        settings.updatePageEnhancements(it)
+                                        onPageEnhancementsChange(it)
+                                        AdBlock.updateEnabled(it)
+                                    },
+                                )
+                            }
+                            // 拓展两种内核都有入口（Gecko：Firefox 扩展；WebView：自研运行时，实验性）；网页增强 / 去广告依赖 WebView 专有 API；脚本管理两种内核通用
+                            SettingsRow(
+                                title = tr("拓展"),
+                                summary = if (settings.geckoMode) tr("管理 Firefox 扩展") else if (!settings.pageEnhancements) tr("网页增强已关闭 · 拓展未运行") else tr("管理 WebView 拓展（实验性）"),
+                                onClick = onOpenExtensions,
+                            )
+                            EngineRow(visible = !settings.geckoMode) {
+                                SettingsRow(
+                                    title = tr("去广告"),
+                                    summary = when {
+                                        AdBlock.enabled -> tr("已开启 · {0} 个订阅", AdBlock.subs.count { it.enabled })
+                                        uboInstalled -> tr("已由 uBlock Origin 接管")
+                                        else -> tr("已关闭")
+                                    },
+                                    onClick = onOpenAdBlock,
+                                )
+                            }
+                            SettingsRow(
+                                title = tr("脚本管理"),
+                                summary = tr("用户脚本 / 油猴脚本"),
+                                onClick = onOpenScripts,
+                            )
+                            SettingsRow(
+                                title = tr("媒体嗅探与播放"),
+                                summary = when {
+                                    !settings.mediaMaster -> tr("已关闭")
+                                    !settings.geckoMode && !settings.pageEnhancements -> tr("网页增强已关闭 · 未运行")
+                                    else -> tr("嗅探 · 悬浮播放 · 画中画 · HLS 转 MP4")
+                                },
+                                onClick = onOpenMediaSniff,
+                            )
+                            EngineRow(visible = settings.geckoMode) {
+                                SettingsRow(
+                                    title = tr("Gecko 调试"),
+                                    summary = tr("渲染信息 · 沉浸模式 · 系统字体"),
+                                    onClick = onOpenGeckoDebug,
+                                )
+                            }
+                            EngineRow(visible = !settings.geckoMode) {
+                                SettingsRow(
+                                    title = tr("WebView 调试"),
+                                    summary = tr("内核信息 · 运行日志 · 远程调试"),
+                                    onClick = onOpenWebViewDebug,
+                                )
+                            }
+                        }
+                    }
+                    if (tab == SETTINGS_TAB_MORE) {
+                        SmallTitle(text = tr("数据"))
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp),
+                            insideMargin = PaddingValues(0.dp),
+                        ) {
+                            SettingsRow(
+                                title = tr("备份与同步"),
+                                summary = tr("加密备份导出 · 从备份恢复"),
+                                onClick = onOpenBackup,
+                            )
+                            SettingsRow(
+                                title = tr("清理缓存"),
+                                summary = (if (settings.autoCleanLaunchAppCache) tr("冷启动自动清理 · 可清理 ") else tr("可清理 ")) +
+                                    android.text.format.Formatter.formatFileSize(context, reclaimable),
+                                onClick = {
+                                    scope.launch {
+                                        val freed = CacheCleaner.cleanAll(context)
+                                        reclaimable = withContext(Dispatchers.IO) { CacheCleaner.reclaimableBytes(context) }
+                                        Toast.makeText(
+                                            context,
+                                            if (freed > 0) tr("已清理 ") + android.text.format.Formatter.formatFileSize(context, freed) else tr("没有可清理的缓存"),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                },
+                            )
+                            SettingsRow(
+                                title = tr("自动清理"),
+                                summary = autoCleanSummary(settings),
+                                onClick = onOpenAutoClean,
+                            )
+                        }
+
+                        SmallTitle(text = tr("关于"))
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp),
+                            insideMargin = PaddingValues(0.dp),
+                        ) {
+                            SettingsRow(
+                                title = tr("使用指南"),
+                                summary = tr("重新查看新用户引导"),
+                                onClick = onOpenGuide,
+                            )
+                            SettingsRow(
+                                title = tr("捐赠"),
+                                summary = DONATE_SUMMARY,
+                                onClick = { showDonate = true },
+                            )
+                            SettingsRow(
+                                title = tr("关于 Mafari"),
+                                summary = tr("版本 ") + BuildConfig.VERSION_NAME,
+                                onClick = onOpenAbout,
+                            )
+                        }
+                    }
                 }
             }
 

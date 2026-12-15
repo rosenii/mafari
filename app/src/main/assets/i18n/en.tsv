@@ -2720,3 +2720,4 @@ Cookie 没有时间信息，选择任意非关闭项都会清除全部 Cookie，
 系统没有文件夹选择器，将继续使用默认位置	No folder picker on this system; the default location will be used
 文件将保存到{0}	Files will be saved to {0}
 无法获得该文件夹的写入权限，请换一个文件夹	Couldn't get write access to that folder; please choose another
+通用	General
