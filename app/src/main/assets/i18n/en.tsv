@@ -2721,3 +2721,10 @@ Cookie 没有时间信息，选择任意非关闭项都会清除全部 Cookie，
 文件将保存到{0}	Files will be saved to {0}
 无法获得该文件夹的写入权限，请换一个文件夹	Couldn't get write access to that folder; please choose another
 通用	General
+搜索设置	Search settings
+输入关键词搜索设置项	Type to search settings
+没有匹配的设置项	No matching settings
+高光	Highlight
+壁纸效果	Wallpaper effects
+模糊度	Blur amount
+自定义搜索引擎	Custom search engine
