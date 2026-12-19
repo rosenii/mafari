@@ -181,13 +181,8 @@ internal fun OnboardingScreen(
     BackHandler(enabled = visible) { if (step > 0) onStepChange(step - 1) }
 
     // 壁纸选择：选好后留在本步，让人先看预览，再自己点「继续」
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            settings.updateWallpaper(uri.toString())
-        }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) settings.importWallpaper(uri)
     }
 
     // 隐私政策：必须滚到底才能完成。内容不够长、根本滚不动时（如平板横屏）稍后放行，不把人卡死在这一步
@@ -314,7 +309,7 @@ internal fun OnboardingScreen(
                                     text = if (hasWallpaper) tr("继续") else tr("选择壁纸"),
                                     primary = true,
                                     onClick = {
-                                        if (hasWallpaper) onStepChange(STEP_HOME) else picker.launch(arrayOf("image/*"))
+                                        if (hasWallpaper) onStepChange(STEP_HOME) else picker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                     },
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -328,7 +323,7 @@ internal fun OnboardingScreen(
                                         text = if (hasWallpaper) tr("重新选择") else tr("跳过此步"),
                                         primary = false,
                                         onClick = {
-                                            if (hasWallpaper) picker.launch(arrayOf("image/*")) else onStepChange(STEP_HOME)
+                                            if (hasWallpaper) picker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) else onStepChange(STEP_HOME)
                                         },
                                         modifier = Modifier.weight(1f),
                                     )

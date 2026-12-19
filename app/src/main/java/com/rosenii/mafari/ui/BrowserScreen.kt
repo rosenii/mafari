@@ -1130,6 +1130,7 @@ fun BrowserScreen(
     entry<AppRoute.PasswordPage> { nav.SubPage(AppRoute.PasswordPage) }
     entry<AppRoute.FxaPage> { nav.SubPage(AppRoute.FxaPage) }
     entry<AppRoute.BackupPage> { nav.SubPage(AppRoute.BackupPage) }
+    entry<AppRoute.AutoCleanPage> { nav.SubPage(AppRoute.AutoCleanPage) }
     entry<AppRoute.PrivacyEnhancePage> { nav.SubPage(AppRoute.PrivacyEnhancePage) }
     entry<AppRoute.Extensions> { nav.SubPage(AppRoute.Extensions) }
     entry<AppRoute.GeckoProtectionPage> { nav.SubPage(AppRoute.GeckoProtectionPage) }

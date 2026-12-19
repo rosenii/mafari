@@ -93,6 +93,23 @@ internal object BookmarkDb {
         )
     }
 
+    private const val META_HOME_HIDDEN = "home_hidden_ids"
+
+    /** 读「已从首页移除、但书签仍保留」的书签 id 集合（本机保存，不参与 Floccus 同步）。 */
+    fun loadHomeHidden(db: SQLiteDatabase): Set<String> {
+        db.rawQuery("SELECT v FROM bookmark_meta WHERE k=?", arrayOf(META_HOME_HIDDEN)).use { c ->
+            if (!c.moveToFirst()) return emptySet()
+            return c.getString(0).split(',').filter { it.isNotBlank() }.toSet()
+        }
+    }
+
+    fun saveHomeHidden(db: SQLiteDatabase, ids: Set<String>) = inTransaction(db) {
+        db.execSQL(
+            "INSERT OR REPLACE INTO bookmark_meta(k,v) VALUES(?,?)",
+            arrayOf<Any?>(META_HOME_HIDDEN, ids.joinToString(",")),
+        )
+    }
+
     /** 备份用：首页书签分组配置的 JSON（界面里最新的那份优先，没有再读库；都没有返回 null）。 */
     fun exportHomeGroups(context: Context): String? {
         runCatching { FavoritesStore.current?.homeGroupsJson() }.getOrNull()?.let { return it }

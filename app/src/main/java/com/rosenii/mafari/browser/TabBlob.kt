@@ -34,6 +34,8 @@ internal class TabBlob(private val tab: BrowserTab) {
         var keepName = false
         /** 先确认再读取：读完直接保存到 Download/mafari，不再回调界面二次确认 */
         var autoSave = false
+        /** 用户在确认弹窗里改的文件名，优先于页面原名 */
+        var rename: String? = null
         var written = 0L
         var failed = false
         var finished = false
@@ -97,7 +99,7 @@ internal class TabBlob(private val tab: BrowserTab) {
                 session.keepName = true
             }
             if (size >= LARGE_BLOB_NOTICE_BYTES) {
-                val label = session.name
+                val label = session.rename ?: session.name
                 tab.webView.post { tab.onBlobStart?.invoke(label) }
             }
             return true
@@ -135,7 +137,8 @@ internal class TabBlob(private val tab: BrowserTab) {
                 reportError(tr("文件读取不完整或写入失败"))
                 return
             }
-            val name = if (session.keepName) session.name else Downloader.withExtension(session.name, session.mime)
+            val name = session.rename?.let { Downloader.withExtension(it, session.mime) }
+                ?: if (session.keepName) session.name else Downloader.withExtension(session.name, session.mime)
             val mime = session.mime
             val path = session.file.absolutePath
             if (session.autoSave) {
@@ -164,6 +167,7 @@ internal class TabBlob(private val tab: BrowserTab) {
         disposition: String? = null,
         mime: String? = null,
         autoSave: Boolean = false,
+        rename: String? = null,
     ) {
         val fileName = Downloader.fileNameFrom(url, disposition)
         val preferredMime = mime ?: "application/octet-stream"
@@ -174,7 +178,10 @@ internal class TabBlob(private val tab: BrowserTab) {
             return
         }
         sessions[token] = BlobSession(file, stream, fileName, mime?.takeIf { it.isNotBlank() && it != "application/octet-stream" })
-            .also { it.autoSave = autoSave }
+            .also {
+                it.autoSave = autoSave
+                it.rename = rename
+            }
         // 分片 256KB 二进制 → base64 约 350KB，避开 JS 桥接/字符串上限
         val js = """
             (function(){

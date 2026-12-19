@@ -190,6 +190,10 @@ import androidx.compose.ui.layout.positionInWindow
 import kotlinx.coroutines.CoroutineStart
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.max
+import kotlin.math.exp
+import kotlinx.coroutines.Job
+import androidx.compose.ui.layout.layout
+import androidx.compose.animation.core.animate
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.graphics.nativeCanvas
@@ -541,34 +545,62 @@ internal fun StartPage(
         }
     }
 
-    // 下拉呼出搜索：滚动位置已经在顶部、手指还在往下拖时，多出来的位移（available.y）累计起来，超过阈值就触发一次；
-    // 松手 / 开始惯性滑动时清零。长按拖动排序（st.dragging）和编辑态下不触发，避免和卡片拖动冲突。
+    // 下拉呼出搜索（可打断）：首页已在顶部、手指继续往下拖时，内容带阻尼跟手下移（[pull] 是累计的原始位移）；
+    // 过阈值有一次触感提示（表示「松手即呼出」）。松手：过阈值 → 展开地址栏并弹键盘；没过 → 回弹取消。
+    // 随时可以打断：没松手时往回拖，先把已拉出的距离收回去（过阈值后收回阈值以下就取消）；回弹动画播放中再次按住拖动，
+    // 立刻接管当前位置继续跟手。长按拖动排序（st.dragging）和编辑态下不触发，避免和卡片拖动冲突。
     val pullHaptic = LocalHapticFeedback.current
     val pullThresholdPx = with(density) { 72.dp.toPx() }
+    val pullMaxPx = with(density) { 160.dp.toPx() }
     val onPullDownState = rememberUpdatedState(onPullDown)
+    val pullScope = rememberCoroutineScope()
+    var pull by remember { mutableFloatStateOf(0f) }
     val pullConnection = remember(scrollState, pullThresholdPx) {
         object : NestedScrollConnection {
-            var acc = 0f
-            var fired = false
+            var armed = false
+            var settle: Job? = null
+
+            fun setPull(v: Float) {
+                settle?.cancel()
+                settle = null
+                pull = v
+                val nowArmed = v >= pullThresholdPx
+                if (nowArmed && !armed) pullHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                armed = nowArmed
+            }
+
+            fun settleBack() {
+                settle?.cancel()
+                val from = pull
+                if (from <= 0f) return
+                settle = pullScope.launch {
+                    animate(from, 0f, animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)) { v, _ -> pull = v }
+                }
+            }
+
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput || pull <= 0f || available.y >= 0f) return Offset.Zero
+                val next = (pull + available.y).coerceAtLeast(0f)
+                val used = next - pull
+                setPull(next)
+                return Offset(0f, used)
+            }
+
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput && st.dragging < 0 && !st.homeEditing) {
-                    if (available.y > 0f && scrollState.value == 0) {
-                        acc += available.y
-                        if (!fired && acc >= pullThresholdPx) {
-                            fired = true
-                            pullHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onPullDownState.value()
-                        }
-                    } else if (available.y < 0f || scrollState.value > 0) {
-                        acc = 0f
-                    }
+                if (source != NestedScrollSource.UserInput || st.dragging >= 0 || st.homeEditing) return Offset.Zero
+                if (available.y > 0f && scrollState.value == 0) {
+                    setPull(pull + available.y)
+                    return Offset(0f, available.y)
                 }
                 return Offset.Zero
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                acc = 0f
-                fired = false
+                if (armed) {
+                    armed = false
+                    onPullDownState.value()
+                }
+                settleBack()
                 return Velocity.Zero
             }
         }
@@ -590,6 +622,14 @@ internal fun StartPage(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                // 下拉呼出搜索时内容跟手下移（阻尼：越拉越吃力）；只在布局放置阶段读 pull，不触发重组
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    layout(placeable.width, placeable.height) {
+                        val shift = (pullMaxPx * (1f - exp(-pull / pullMaxPx))).roundToInt()
+                        placeable.placeRelative(0, shift)
+                    }
+                }
                 .verticalScroll(scrollState)
                 .padding(horizontal = 20.dp)
                 // 悬浮栏浮在内容上，首页要自己给栏让位；停靠栏已经把网页区域缩小了，只留普通呼吸空间（见 BarStyle.homePadding）

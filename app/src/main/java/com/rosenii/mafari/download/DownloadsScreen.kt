@@ -15,6 +15,10 @@ import com.rosenii.mafari.data.DOWNLOAD_THREAD_OPTIONS
 import com.rosenii.mafari.data.downloadThresholdLabel
 import android.content.Context
 import android.content.Intent
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import com.rosenii.mafari.util.SharedStorage
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -229,6 +233,8 @@ fun DownloadsScreen(
     onThreadsChange: (Int) -> Unit = {},
     multiThreadMinMb: Int = DOWNLOAD_MIN_MB_DEFAULT,
     onMultiThreadMinMbChange: (Int) -> Unit = {},
+    downloadDirUri: String = "",
+    onDownloadDirChange: (String?) -> Unit = {},
     externalDownloader: String = "",
     onExternalDownloaderChange: (String) -> Unit = {},
     deleteLocal: Boolean = false,
@@ -244,6 +250,35 @@ fun DownloadsScreen(
     var pendingDelete by remember { mutableStateOf<DownloadTask?>(null) }
     val deleteTask = pendingDelete
     var showClearAll by remember { mutableStateOf(false) }
+    // 「文件下载位置」弹窗：系统文件夹选择器（SAF）选目录，持久授权后保存；不申请「所有文件访问」
+    var showDirDialog by remember { mutableStateOf(false) }
+    val dirPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if (tree != null) {
+            val ok = runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    tree,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }.isSuccess
+            if (ok) {
+                // 换了文件夹就释放旧授权，避免授权数量触顶（系统上限 128 / 512）
+                runCatching { Uri.parse(downloadDirUri) }.getOrNull()
+                    ?.takeIf { downloadDirUri.isNotEmpty() && it != tree }
+                    ?.let { old ->
+                        runCatching {
+                            context.contentResolver.releasePersistableUriPermission(
+                                old,
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                            )
+                        }
+                    }
+                onDownloadDirChange(tree.toString())
+                Toast.makeText(context, tr("文件将保存到{0}", SharedStorage.treePath(tree)), Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, tr("无法获得该文件夹的写入权限，请换一个文件夹"), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     // 「更多下载记录」（今天以外的记录）是否展开
     var historyExpanded by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -314,6 +349,11 @@ fun DownloadsScreen(
                                 selectedIndex = extIndex,
                                 onSelectedIndexChange = { onExternalDownloaderChange(extValues[it]) },
                             )
+                            ArrowPreference(
+                                title = tr("文件下载位置"),
+                                summary = SharedStorage.downloadLocation,
+                                onClick = { showDirDialog = true },
+                            )
                             AppSwitchPreference(
                                 title = tr("网页文件先确认再读取"),
                                 summary = tr("blob 文件先弹出保存确认，确认后在后台读取并自动保存；关闭则要先读完整个文件才弹确认。读取期间不要关闭或离开该网页"),
@@ -350,7 +390,7 @@ fun DownloadsScreen(
                     if (tasks.isEmpty()) {
                         item {
                             Text(
-                                text = tr("还没有下载任务。网页里的下载会先弹确认框，再保存到 /sdcard/Download/mafari。"),
+                                text = tr("还没有下载任务。网页里的下载会先弹确认框，再保存到 {0}。", SharedStorage.downloadLocation),
                                 fontSize = 13.sp,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 modifier = Modifier.padding(24.dp),
@@ -557,6 +597,54 @@ fun DownloadsScreen(
                     ) {
                         Text(text = tr("删除"), style = MiuixTheme.textStyles.button)
                     }
+                }
+            }
+        }
+
+        AppGlassDialog(
+            show = showDirDialog,
+            title = tr("文件下载位置"),
+            summary = tr("当前：{0}", SharedStorage.downloadLocation) + "\n\n" +
+                tr("通过系统文件夹选择器选定，仅获得该文件夹的访问权限；仅对内置下载器与网页文件保存生效。若文件夹不可用，会自动保存到默认位置。"),
+            backdrop = if (glass) backdrop else null,
+            onDismissRequest = { showDirDialog = false },
+        ) {
+            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppDialogButton(
+                    onClick = {
+                        showDirDialog = false
+                        try {
+                            dirPicker.launch(null)
+                        } catch (_: android.content.ActivityNotFoundException) {
+                            // 个别精简系统没有文件夹选择器：保持默认位置
+                            Toast.makeText(context, tr("系统没有文件夹选择器，将继续使用默认位置"), Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(text = tr("选择文件夹…"), style = MiuixTheme.textStyles.button)
+                }
+                if (downloadDirUri.isNotEmpty()) {
+                    AppDialogButton(
+                        onClick = {
+                            showDirDialog = false
+                            runCatching { Uri.parse(downloadDirUri) }.getOrNull()?.let { old ->
+                                runCatching {
+                                    context.contentResolver.releasePersistableUriPermission(
+                                        old,
+                                        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                                    )
+                                }
+                            }
+                            onDownloadDirChange(null)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(text = tr("恢复默认位置"), style = MiuixTheme.textStyles.button)
+                    }
+                }
+                AppDialogButton(onClick = { showDirDialog = false }, modifier = Modifier.fillMaxWidth()) {
+                    Text(text = tr("取消"), style = MiuixTheme.textStyles.button)
                 }
             }
         }

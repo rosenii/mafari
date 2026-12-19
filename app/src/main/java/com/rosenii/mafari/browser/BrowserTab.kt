@@ -156,6 +156,13 @@ class BrowserTab(
     @Volatile internal var proceedTarget: String? = null
     /** WebView：最近一次主框架证书错误的主机 / 证书指纹 / 错误集合；用户点「继续」时据此登记例外（只放行同一张证书） */
     @Volatile internal var pendingSsl: PendingSsl? = null
+
+    /** WebView：当前正显示着自绘错误页（loadDataWithBaseURL）时，对应的失败地址；刷新要重新导航到它，而不是 reload 这个 data 历史项 */
+    @Volatile internal var webErrorFor: String? = null
+    @Volatile internal var webErrorShownAt = 0L
+
+    /** WebView：最近一次导航 / 开始加载的 http(s) 地址；地址被误改成 data: 空白页时，刷新靠它找回来 */
+    @Volatile internal var lastWebUrl: String? = null
     /** WebView：已在 onReceivedSslError 里自己渲染过证书错误页的地址与时间，避免随后的 onReceivedError 再渲染一次 */
     @Volatile internal var sslPageShownFor: String? = null
     @Volatile internal var sslPageShownAt = 0L
@@ -554,7 +561,8 @@ class BrowserTab(
         disposition: String? = null,
         mime: String? = null,
         autoSave: Boolean = false,
-    ) = blob.extract(url, userAgent, disposition, mime, autoSave)
+        rename: String? = null,
+    ) = blob.extract(url, userAgent, disposition, mime, autoSave, rename)
 
     /**
      * onPageStarted 只在导航开始时给一次（重定向前）的地址：http→https、短链跳转、站内 pushState 之后
@@ -692,11 +700,31 @@ class BrowserTab(
 
     private fun engineStop() = ops.stop()
 
-    private fun engineReload() = ops.reload()
+    private fun engineReload() {
+        // WebView 的自绘错误页是 loadDataWithBaseURL 的 data: 历史项，直接 reload() 会重放这个 data 页：
+        // 先闪出系统默认错误页，随后标题变成「内嵌图片」的空白页。改成重新导航到失败的网址。
+        // 连续下拉刷新时，上一次重新导航还没提交，WebView 仍停在错误页的 data: 项上，所以
+        // webErrorFor 在「新页面真正显示」之前不能清掉（见 engineLoad / onPageCommitVisible）；
+        // 已经掉进 data: 空白页的（url 被改成 data:）也靠 lastWebUrl 找回原地址。
+        if (!isGecko) {
+            val failing = webErrorFor?.takeIf { it.isNotEmpty() }
+                ?: lastWebUrl?.takeIf { url.startsWith("data:", ignoreCase = true) }
+            if (!failing.isNullOrEmpty()) {
+                engineLoad(failing, replace = true)
+                return
+            }
+        }
+        ops.reload()
+    }
 
     internal fun engineLoad(target: String, replace: Boolean = false) {
         proceedTarget = null // 换了地址：之前错误页上的「继续」不再有效
         pendingSsl = null
+        // 重新加载同一个失败地址时保留错误页标记：此时 WebView 仍停在错误页上，再来一次刷新还得走这里
+        if (!ErrorPages.sameUrl(target, webErrorFor)) webErrorFor = null
+        if (target.startsWith("http://", ignoreCase = true) || target.startsWith("https://", ignoreCase = true)) lastWebUrl = target
+        // 用户自己打开 data: 页面（内嵌图片等）：刷新就是刷新它，不要回退到上一个网页
+        else if (target.startsWith("data:", ignoreCase = true)) lastWebUrl = null
         if (replace) ops.loadReplacing(target) else ops.load(target)
     }
 
@@ -962,6 +990,8 @@ class BrowserTab(
         val canBind = p != null && ErrorPages.sameUrl(p.url, failingUrl) && !SslExceptions.allows(p.host, p.fp, p.mask, incognito)
         val shown = if (spec.canProceed && !canBind) ErrorPages.withoutProceed(spec) else spec
         proceedTarget = if (shown.canProceed && failingUrl.startsWith("https://", ignoreCase = true)) failingUrl else null
+        webErrorFor = failingUrl
+        webErrorShownAt = android.os.SystemClock.uptimeMillis()
         view.loadDataWithBaseURL(failingUrl, ErrorPages.render(shown, failingUrl, displayDark), "text/html", "UTF-8", failingUrl)
     }
 

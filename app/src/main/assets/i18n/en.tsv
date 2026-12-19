@@ -1607,7 +1607,9 @@ Mafari 是一款本地优先的浏览器。应用不要求注册账号，不包�
 恢复标签并打开新标签页	Restore tabs and open a new tab
 外部链接打开方式	How external links open
 应用内打开	In the app
+Mafari内打开	Open in Mafari
 自定义标签页	Custom tab
+custom tab	Custom tab
 其他浏览器	Another browser
 书签与历史	Bookmarks & history
 书签分组、浏览记录	Bookmark groups, browsing records
@@ -2683,3 +2685,59 @@ blob 文件先弹出保存确认，确认后在后台读取并自动保存；关
 已保存 {0} 个 · 加密存储	Saved {0} · Encrypted
 已显示 {0} 项内容	{0} items shown
 支持 .user.js 链接、本地文件，及篡改猴 / 脚本猫 / 暴力猴备份 zip	Supports .user.js links, local files, and Tampermonkey / ScriptCat / Violentmonkey backup zips
+可清理 	Reclaimable 
+退出时 {0} 项 · 启动时 {1} 项	{0} on exit · {1} on launch
+退出时自动清理	Auto cleanup on exit
+启动时自动清理	Auto cleanup on launch
+本次	This session
+近 6 小时	Last 6 hours
+当天	Today
+浏览记录	Browsing history
+退出应用时清除所选范围内的浏览历史	Clears browsing history in the chosen range when the app exits
+下载记录	Download records
+只清除已完成 / 已失败的记录，不删除已下载的文件；未完成的任务保留	Only completed / failed records are cleared; downloaded files are kept, unfinished tasks are kept
+Cookies 数据	Cookies data
+Cookie 没有时间信息，选择任意非关闭项都会清除全部 Cookie，登录状态会失效	Cookies carry no timestamps, so any option other than Off clears all cookies and signs you out of sites
+本次：本次启动以来产生的记录；近 6 小时：此刻往前 6 小时内；当天：今天 0 点以来。	This session: records made since this launch; Last 6 hours: within the past 6 hours; Today: since midnight today.
+「退出」指返回退出或在最近任务里划掉应用；若应用被系统直接结束，会在下次启动时补做。	"Exit" means leaving with Back or swiping the app away in recents; if the system kills the app, cleanup is done at the next launch.
+应用缓存	App cache
+每次冷启动时清理应用缓存，不影响设置、书签、历史和 Cookie	Clears the app cache at every cold start; settings, bookmarks, history and cookies are untouched
+已下载文件	Downloaded files
+每次冷启动时删除已下载完成的文件及其下载记录，无法恢复	Deletes completed downloads and their records at every cold start; cannot be undone
+网站缓存数据	Site data
+每次冷启动时清除 localStorage / IndexedDB 等网站本地数据，不含 Cookie	Clears localStorage / IndexedDB and other site data at every cold start; cookies excluded
+启动时删除已下载文件	Delete downloaded files at launch
+开启后，每次启动应用都会删除所有已下载完成的文件及记录，无法恢复。确定开启？	Once on, every launch deletes all completed downloads and their records, and this cannot be undone. Turn on?
+开启	Turn on
+删除所选范围内下载完成的文件及其记录，无法恢复；未完成的任务保留	Deletes files downloaded in the chosen range together with their records; cannot be undone; unfinished tasks are kept
+网站缓存数据没有时间信息，选择任意非关闭项都会清除全部 localStorage / IndexedDB 等，不含 Cookie	Site data carries no timestamps, so any option other than Off clears all localStorage / IndexedDB etc.; cookies excluded
+还没有下载任务。网页里的下载会先弹确认框，再保存到 {0}。	No downloads yet. Downloads from web pages show a confirmation first, then save to {0}.
+保存到 {0}	Save to {0}
+已保存到 {0}	Saved to {0}
+文件下载位置	Download location
+当前：{0}	Current: {0}
+通过系统文件夹选择器选定，仅获得该文件夹的访问权限；仅对内置下载器与网页文件保存生效。若文件夹不可用，会自动保存到默认位置。	Chosen with the system folder picker; the app only gets access to that folder. Applies to the built-in downloader and saved web files. If the folder becomes unavailable, files are saved to the default location.
+选择文件夹…	Choose folder…
+恢复默认位置	Restore default location
+系统没有文件夹选择器，将继续使用默认位置	No folder picker on this system; the default location will be used
+文件将保存到{0}	Files will be saved to {0}
+无法获得该文件夹的写入权限，请换一个文件夹	Couldn't get write access to that folder; please choose another
+通用	General
+搜索设置	Search settings
+输入关键词搜索设置项	Type to search settings
+没有匹配的设置项	No matching settings
+高光	Highlight
+壁纸效果	Wallpaper effects
+模糊度	Blur amount
+自定义搜索引擎	Custom search engine
+文件名	File name
+反选	Invert
+移动	Move
+已选择 {0} 项	{0} selected
+删除书签	Delete bookmarks
+将删除选中的 {0} 个书签，此操作无法撤销。	The {0} selected bookmarks will be deleted. This can't be undone.
+已删除 {0} 个书签	Deleted {0} bookmarks
+将删除全部 {0} 个书签（分组会保留为空），此操作无法撤销。	All {0} bookmarks will be deleted (groups are kept, empty). This can't be undone.
+已移动 {0} 个书签	Moved {0} bookmarks
+加入到首页收藏栏	Add to home favorites
+关闭后书签仍保留在书签页，只是不在首页显示	If off, the bookmark stays in Bookmarks but isn't shown on the home page

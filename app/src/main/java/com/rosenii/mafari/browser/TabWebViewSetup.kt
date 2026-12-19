@@ -263,7 +263,19 @@ internal fun BrowserTab.setupWebView() {
             requestLog.clear() // 换页：本页请求重新统计
             webSniffs.clear() // 换页：本页嗅探到的视频重新统计
             pageAdBlocked.set(0)
-            if (!parked) pageUrl?.let { url = it }
+            // 错误页 / 其它 data: 页面不改写地址栏：失败的网址要保留，刷新才能重试它
+            val dataPageOverError = webErrorFor != null && pageUrl?.startsWith("data:", ignoreCase = true) == true
+            if (!parked && !dataPageOverError) pageUrl?.let { url = it }
+            // 错误页自己的加载（紧跟在显示之后）不算；之后再导航（包括错误页上的「重试」链接）就不再是错误页了
+            if (!pageUrl.isNullOrBlank() && !pageUrl.startsWith("data:", ignoreCase = true) &&
+                !pageUrl.startsWith("about:", ignoreCase = true)
+            ) {
+                if (pageUrl.startsWith("http://", ignoreCase = true) || pageUrl.startsWith("https://", ignoreCase = true)) lastWebUrl = pageUrl
+                // 重新加载同一个失败地址时不在这里清：WebView 还停在错误页的 data: 项上，等新页面真正显示（onPageCommitVisible）再清
+                if (!ErrorPages.sameUrl(pageUrl, webErrorFor) &&
+                    android.os.SystemClock.uptimeMillis() - webErrorShownAt > 1_000L
+                ) webErrorFor = null
+            }
             pageHost = runCatching { Uri.parse(pageUrl).host }.getOrNull().orEmpty()
             reader.reset()
     translate.onNavigation()
@@ -285,6 +297,10 @@ internal fun BrowserTab.setupWebView() {
         }
 
         override fun onPageCommitVisible(view: WebView, pageUrl: String?) {
+            // 新页面已经取代错误页显示出来：之后的刷新才可以直接 reload()
+            if (webErrorFor != null && !pageUrl.isNullOrBlank() && !pageUrl.startsWith("data:", ignoreCase = true) &&
+                android.os.SystemClock.uptimeMillis() - webErrorShownAt > 1_000L
+            ) webErrorFor = null
             if (!incognito && !pageUrl.isNullOrBlank()) {
                 appContext.appContainer.webExtensionsOrNull?.onWebRequestMainFrameResponseStarted(id, pageUrl)
                 appContext.appContainer.webExtensionsOrNull?.onWebNavigationCommitted(id, pageUrl)
@@ -308,12 +324,13 @@ internal fun BrowserTab.setupWebView() {
             if (!pageUrl.isNullOrBlank()) lastVisitedHistoryUrl = pageUrl
             // 原生播放器正在播放：新文档里的拦截标记已丢，重新套上
             if (PageMediaGate.nativePlaying) refreshMediaBlock()
-            if (!parked) pageUrl?.let { url = it }
+            val dataPageOverError = webErrorFor != null && pageUrl?.startsWith("data:", ignoreCase = true) == true
+            if (!parked && !dataPageOverError) pageUrl?.let { url = it }
             loading = false
             progress = 1f
             syncNav()
-            val visited = pageUrl ?: url
-            if (!parked && !visited.isNullOrEmpty()) onVisited?.invoke(visited, title)
+            val visited = if (dataPageOverError) url else (pageUrl ?: url)
+            if (!parked && !dataPageOverError && !visited.isNullOrEmpty()) onVisited?.invoke(visited, title)
 
             scripts.injectMissing(view)
             if (!adblockDocStart) view.evaluateJavascript(AdBlock.documentStartScript(), null)

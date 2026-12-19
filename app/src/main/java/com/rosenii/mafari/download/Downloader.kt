@@ -152,6 +152,20 @@ object Downloader {
         return truncateName(cleaned.ifBlank { "download_${System.currentTimeMillis()}" }, 255)
     }
 
+    /**
+     * 下载确认弹窗里用户改过的文件名：没改 / 清空时沿用 [original]；
+     * 非法字符替换为 _，删掉了扩展名则沿用原扩展名。
+     */
+    fun renamed(input: String, original: String): String {
+        if (input == original) return original
+        val cleaned = input.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]"), "_").trim().trimEnd('.')
+        if (cleaned.isBlank()) return original
+        val extension = Regex("\\.(?=[0-9]*[A-Za-z])[A-Za-z0-9]{1,8}$")
+        val name = if (extension.containsMatchIn(cleaned)) cleaned
+        else cleaned + extension.find(original)?.value.orEmpty()
+        return truncateName(name, 80)
+    }
+
     /** 超长文件名截断时保留扩展名 */
     private fun truncateName(name: String, max: Int): String {
         if (name.length <= max) return name
@@ -238,10 +252,7 @@ object Downloader {
         if (done.isNotEmpty()) {
             scope.launch {
                 for (t in done) {
-                    val exists = runCatching {
-                        app.contentResolver.query(t.uri!!, arrayOf(MediaStore.MediaColumns._ID), null, null, null)
-                            ?.use { it.moveToFirst() } == true
-                    }.getOrDefault(true)
+                    val exists = SharedStorage.exists(app, t.uri!!)
                     if (!exists) {
                         tasks.removeAll { it.id == t.id }
                         notifyRemoved(t)
@@ -473,7 +484,7 @@ object Downloader {
         val task = tasks.firstOrNull { it.id == id }
         // 已完成的文件默认保留，只有勾选「同时删除本地文件」才删；未完成的任务留下的是残缺文件，一律清掉
         if (deleteFile || task?.state != DownloadState.DONE) {
-            task?.uri?.let { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
+            task?.uri?.let { uri -> runCatching { SharedStorage.deleteFile(context, uri) } }
         }
         synchronized(tasks) { tasks.removeAll { it.id == id } }
         if (task != null) notifyRemoved(task)
@@ -956,7 +967,7 @@ object Downloader {
         }
     }
 
-    /** 数据下完后一次性写入 /sdcard/Download/mafari。失败时删掉未完成的条目，数据文件保留，重试只重做这一步 */
+    /** 数据下完后一次性写入下载位置（默认 /sdcard/Download/mafari，可在下载页自定义）。失败时删掉未完成的条目，数据文件保留，重试只重做这一步 */
     private suspend fun export(id: Long, file: File) {
         val task = tasks.firstOrNull { it.id == id } ?: return
         val uri = createEntry(app, task) ?: throw IllegalStateException(tr("无法创建文件"))
@@ -985,7 +996,7 @@ object Downloader {
     }
 
     private fun createEntry(context: Context, task: DownloadTask): Uri? = runCatching {
-        SharedStorage.create(context, "Download/mafari", task.name, task.mime ?: "application/octet-stream")
+        SharedStorage.createDownload(context, task.name, task.mime ?: "application/octet-stream")
     }.getOrNull()
 
     /** 读取 MediaStore 实际落盘的显示名；同名文件已存在时系统会自动追加 (1) 等后缀 */
@@ -1015,7 +1026,7 @@ object Downloader {
         init(context)
         var uri: Uri? = null
         return runCatching {
-            val target = SharedStorage.create(context, "Download/mafari", fileName, mime ?: "application/octet-stream")
+            val target = SharedStorage.createDownload(context, fileName, mime ?: "application/octet-stream")
                 ?: return@runCatching (false to null)
             uri = target
             val out = context.contentResolver.openOutputStream(target) ?: error("no output stream")
@@ -1046,7 +1057,7 @@ object Downloader {
     /** 直接把字节写入 Download/mafari（blob / data URL 共用） */
     fun saveBytes(context: Context, bytes: ByteArray, fileName: String, mime: String?): Boolean = runCatching {
         init(context)
-        val uri = SharedStorage.create(context, "Download/mafari", fileName, mime ?: "application/octet-stream")
+        val uri = SharedStorage.createDownload(context, fileName, mime ?: "application/octet-stream")
             ?: return@runCatching false
         context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
         SharedStorage.publish(context.contentResolver, uri)

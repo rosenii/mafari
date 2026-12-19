@@ -134,6 +134,9 @@ import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
 import top.yukonga.miuix.kmp.icon.symbol.Download
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Ok
+import androidx.activity.compose.BackHandler
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
@@ -194,6 +197,34 @@ fun LibraryScreen(
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
 
+    // 书签页「选择」模式：勾选书签后批量移动 / 删除
+    var selecting by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showMoveDialog by remember { mutableStateOf(false) }
+    var confirmDeleteSelected by remember { mutableStateOf(false) }
+    var confirmDeleteAll by remember { mutableStateOf(false) }
+    val exitSelect = {
+        selecting = false
+        selectedIds = emptySet()
+    }
+    BackHandler(enabled = selecting) { exitSelect() }
+    // 切到历史页就退出选择模式
+    LaunchedEffect(pagerState.currentPage) {
+        if (pagerState.currentPage != TAB_BOOKMARKS && selecting) exitSelect()
+    }
+    // 当前列表里（已按搜索词过滤）的全部书签 id：全选 / 反选的范围
+    val visibleIds: List<String> = if (selecting) {
+        val out = ArrayList<String>()
+        fun walk(n: BmNode) {
+            n.items.forEach { out.add(it.id) }
+            n.children.forEach { walk(it) }
+        }
+        buildBookmarkTree(favorites, query.trim(), BookmarkSortMode.entries.first()).forEach { walk(it) }
+        out
+    } else {
+        emptyList()
+    }
+
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -219,7 +250,11 @@ fun LibraryScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             PageGlassTopBar(
-                title = if (pagerState.currentPage == TAB_BOOKMARKS) tr("书签") else tr("历史"),
+                title = when {
+                    selecting -> tr("已选择 {0} 项", selectedIds.size)
+                    pagerState.currentPage == TAB_BOOKMARKS -> tr("书签")
+                    else -> tr("历史")
+                },
                 backdrop = backdrop,
                 glass = glass,
                 scrollBehavior = scrollBehavior,
@@ -236,6 +271,7 @@ fun LibraryScreen(
                         },
                         backdrop = liquid,
                         surfaceVisible = topScrolled,
+                        // 与锁按钮、「更多」按钮保持同样的 8dp 间距（原先书签页这里写成 0dp，搜索和更多会贴在一起）
                         modifier = Modifier.padding(end = 8.dp),
                     ) {
                         Icon(
@@ -244,6 +280,43 @@ fun LibraryScreen(
                             modifier = Modifier.size(22.dp),
                             tint = MiuixTheme.colorScheme.onSurface,
                         )
+                    }
+                    // 书签页右上角「更多」：选择（进入勾选模式）/ 全部删除
+                    if (pagerState.currentPage == TAB_BOOKMARKS && !selecting) {
+                        AppIconCascadingMenu(
+                            entries = listOf(
+                                DropdownEntry(
+                                    listOf(
+                                        DropdownItem(
+                                            text = tr("选择"),
+                                            icon = menuIcon(MiuixIcons.Symbol.Ok.toImageVector()),
+                                            enabled = favorites.items.isNotEmpty(),
+                                            onClick = {
+                                                selectedIds = emptySet()
+                                                selecting = true
+                                            },
+                                        ),
+                                        DropdownItem(
+                                            text = tr("全部删除"),
+                                            icon = menuIcon(MiuixIcons.Symbol.Delete.toImageVector()),
+                                            enabled = favorites.items.isNotEmpty(),
+                                            onClick = { confirmDeleteAll = true },
+                                        ),
+                                    ),
+                                ),
+                            ),
+                            liquid = liquid,
+                            backdrop = if (glass) backdrop else null,
+                            surfaceVisible = topScrolled,
+                            modifier = Modifier.padding(end = 8.dp),
+                        ) {
+                            Icon(
+                                imageVector = MiuixIcons.Symbol.More.toImageVector(),
+                                contentDescription = tr("更多"),
+                                modifier = Modifier.size(22.dp),
+                                tint = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
                     }
                 },
                 bottomContent = {
@@ -292,7 +365,7 @@ fun LibraryScreen(
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier.fillMaxSize(),
-                    userScrollEnabled = true,
+                    userScrollEnabled = !selecting,
                     contentPadding = PaddingValues(top = topInset),
                 ) { page ->
                     when (page) {
@@ -305,6 +378,11 @@ fun LibraryScreen(
                             onGroupLongClick = { renamingGroup = it },
                             query = query,
                             initialGroup = initialGroup,
+                            selecting = selecting,
+                            selectedIds = selectedIds,
+                            onToggleSelect = { id ->
+                                selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+                            },
                         )
 
                         else -> HistoryPage(
@@ -320,7 +398,7 @@ fun LibraryScreen(
             }
 
             // 书签栏右下角 FAB：图标与弹层共用 GlassPopupAnchor，打开时图标随形变消失
-            if (pagerState.currentPage == TAB_BOOKMARKS) {
+            if (pagerState.currentPage == TAB_BOOKMARKS && !selecting) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -366,6 +444,57 @@ fun LibraryScreen(
                 }
             }
 
+            // 选择模式底部的玻璃胶囊按钮：全选 / 反选 / 移动 / 删除 / 取消
+            if (selecting && pagerState.currentPage == TAB_BOOKMARKS) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    LiquidGlassPillButton(
+                        text = tr("全选"),
+                        onClick = { selectedIds = visibleIds.toSet() },
+                        backdrop = liquid,
+                        modifier = Modifier.weight(1f),
+                        enabled = visibleIds.isNotEmpty(),
+                    )
+                    LiquidGlassPillButton(
+                        text = tr("反选"),
+                        onClick = {
+                            val visible = visibleIds.toSet()
+                            selectedIds = (selectedIds - visible) + visibleIds.filter { it !in selectedIds }
+                        },
+                        backdrop = liquid,
+                        modifier = Modifier.weight(1f),
+                        enabled = visibleIds.isNotEmpty(),
+                    )
+                    LiquidGlassPillButton(
+                        text = tr("移动"),
+                        onClick = { showMoveDialog = true },
+                        backdrop = liquid,
+                        modifier = Modifier.weight(1f),
+                        enabled = selectedIds.isNotEmpty(),
+                    )
+                    LiquidGlassPillButton(
+                        text = tr("删除"),
+                        onClick = { confirmDeleteSelected = true },
+                        backdrop = liquid,
+                        modifier = Modifier.weight(1f),
+                        enabled = selectedIds.isNotEmpty(),
+                        role = LiquidRole.Destructive,
+                    )
+                    LiquidGlassPillButton(
+                        text = tr("取消"),
+                        onClick = exitSelect,
+                        backdrop = liquid,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
             // 历史栏右下角清空 FAB：图标与弹层共用 GlassPopupAnchor
             if (pagerState.currentPage == TAB_HISTORY && store.totalCount > 0) {
                 Box(
@@ -401,6 +530,150 @@ fun LibraryScreen(
                             modifier = Modifier.size(26.dp),
                         )
                     }
+                }
+            }
+        }
+
+        // 删除选中的书签 / 全部删除：确认
+        AppGlassDialog(
+            show = confirmDeleteSelected,
+            title = tr("删除书签"),
+            backdrop = backdrop,
+            onDismissRequest = { confirmDeleteSelected = false },
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = tr("将删除选中的 {0} 个书签，此操作无法撤销。", selectedIds.size),
+                    fontSize = 14.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+                Spacer(Modifier.height(16.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LiquidGlassPillButton(
+                        text = tr("取消"),
+                        onClick = { confirmDeleteSelected = false },
+                        backdrop = liquid,
+                        modifier = Modifier.weight(1f),
+                    )
+                    LiquidGlassPillButton(
+                        text = tr("删除"),
+                        onClick = {
+                            val n = favorites.removeByIds(selectedIds)
+                            confirmDeleteSelected = false
+                            exitSelect()
+                            Toast.makeText(context, tr("已删除 {0} 个书签", n), Toast.LENGTH_SHORT).show()
+                        },
+                        backdrop = liquid,
+                        modifier = Modifier.weight(1f),
+                        role = LiquidRole.Destructive,
+                    )
+                }
+            }
+        }
+        AppGlassDialog(
+            show = confirmDeleteAll,
+            title = tr("全部删除"),
+            backdrop = backdrop,
+            onDismissRequest = { confirmDeleteAll = false },
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = tr("将删除全部 {0} 个书签（分组会保留为空），此操作无法撤销。", favorites.items.size),
+                    fontSize = 14.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+                Spacer(Modifier.height(16.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LiquidGlassPillButton(
+                        text = tr("取消"),
+                        onClick = { confirmDeleteAll = false },
+                        backdrop = liquid,
+                        modifier = Modifier.weight(1f),
+                    )
+                    LiquidGlassPillButton(
+                        text = tr("全部删除"),
+                        onClick = {
+                            val n = favorites.clearAllBookmarks()
+                            confirmDeleteAll = false
+                            exitSelect()
+                            Toast.makeText(context, tr("已删除 {0} 个书签", n), Toast.LENGTH_SHORT).show()
+                        },
+                        backdrop = liquid,
+                        modifier = Modifier.weight(1f),
+                        role = LiquidRole.Destructive,
+                    )
+                }
+            }
+        }
+
+        // 移动选中的书签到分组：点选已有分组，或输入新的分组路径
+        var moveTarget by remember(showMoveDialog) { mutableStateOf("") }
+        AppGlassDialog(
+            show = showMoveDialog,
+            title = tr("移动到分组"),
+            backdrop = backdrop,
+            onDismissRequest = { showMoveDialog = false },
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 240.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    favorites.groups().forEach { g ->
+                        val depth = g.count { it == '/' }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .squircleClip(10.dp)
+                                .clickable { moveTarget = g }
+                                .padding(start = (depth * 14).dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = g.substringAfterLast('/'),
+                                fontSize = 15.sp,
+                                color = MiuixTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            PinCheckCircle(checked = moveTarget == g)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                top.yukonga.miuix.kmp.basic.TextField(
+                    value = moveTarget,
+                    onValueChange = { moveTarget = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = tr("或输入/新建分组路径(以/分层)"),
+                    useLabelAsPlaceholder = true,
+                    singleLine = true,
+                )
+                Spacer(Modifier.height(16.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LiquidGlassPillButton(
+                        text = tr("取消"),
+                        onClick = { showMoveDialog = false },
+                        backdrop = liquid,
+                        modifier = Modifier.weight(1f),
+                    )
+                    LiquidGlassPillButton(
+                        text = tr("移动"),
+                        onClick = {
+                            val n = favorites.moveToGroup(selectedIds, moveTarget)
+                            showMoveDialog = false
+                            exitSelect()
+                            Toast.makeText(context, tr("已移动 {0} 个书签", n), Toast.LENGTH_SHORT).show()
+                        },
+                        backdrop = liquid,
+                        modifier = Modifier.weight(1f),
+                        enabled = moveTarget.isNotBlank(),
+                        role = LiquidRole.Primary,
+                    )
                 }
             }
         }
@@ -566,18 +839,22 @@ fun LibraryScreen(
                     editingFav = null
                 }
             },
-            onConfirm = { name, url, group, pinned ->
+            initialOnHome = editingFav?.let { it.id !in favorites.homeHiddenIds } ?: true,
+            onConfirm = { name, url, group, pinned, onHome ->
                 if (editingFav != null) {
                     val idx = favorites.items.indexOfFirst {
                         it.url == editingFav!!.url && it.name == editingFav!!.name
                     }
                     if (idx >= 0) {
                         favorites.update(idx, name, url, group, pinned)
+                        favorites.items.getOrNull(idx)?.let { favorites.setHomeVisible(it.id, onHome) }
                     } else {
                         favorites.add(name, url, group, pinned)
+                        favorites.items.lastOrNull()?.let { favorites.setHomeVisible(it.id, onHome) }
                     }
                 } else {
                     favorites.add(name, url, group, pinned)
+                    favorites.items.lastOrNull()?.let { favorites.setHomeVisible(it.id, onHome) }
                 }
                 creatingFav = false
                 editingFav = null
@@ -748,6 +1025,9 @@ private fun BookmarksPage(
     onGroupLongClick: (String) -> Unit,
     query: String = "",
     initialGroup: String? = null,
+    selecting: Boolean = false,
+    selectedIds: Set<String> = emptySet(),
+    onToggleSelect: (String) -> Unit = {},
 ) {
     val q = query.trim()
     val ctx = LocalContext.current
@@ -915,7 +1195,7 @@ private fun BookmarksPage(
             .fillMaxWidth()
             .scrollEndHaptic()
             .nestedScroll(scrollBehavior.nestedScrollConnection),
-        contentPadding = PaddingValues(top = 0.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(top = 0.dp, bottom = if (selecting) 120.dp else 96.dp),
     ) {
         if (favorites.items.isEmpty()) {
             item {
@@ -991,6 +1271,9 @@ private fun BookmarksPage(
                     onGroupLongClick = onGroupLongClick,
                     onTick = groupTick,
                     dragCtl = bmCtl,
+                    selecting = selecting,
+                    selectedIds = selectedIds,
+                    onToggleSelect = onToggleSelect,
                 )
             }
         }
@@ -1012,6 +1295,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.bookmarkFolderContent
     onGroupLongClick: (String) -> Unit,
     onTick: () -> Unit,
     dragCtl: BmDragCtl = BmDragCtl(),
+    selecting: Boolean = false,
+    selectedIds: Set<String> = emptySet(),
+    onToggleSelect: (String) -> Unit = {},
 ) {
     node.children.forEach { child ->
         if (child.total == 0) return@forEach
@@ -1031,7 +1317,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.bookmarkFolderContent
             )
         }
         if (open) {
-            bookmarkFolderContent(child, level + 1, searching, expanded, onOpen, onEdit, onGroupLongClick, onTick, dragCtl)
+            bookmarkFolderContent(
+                child, level + 1, searching, expanded, onOpen, onEdit, onGroupLongClick, onTick, dragCtl,
+                selecting, selectedIds, onToggleSelect,
+            )
         }
     }
     // key 用书签 id（稳定）：拖动换位时行跟着走，不会因下标变化被当成新行
@@ -1045,7 +1334,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.bookmarkFolderContent
             onOpen = onOpen,
             onEdit = onEdit,
             // 置顶书签的先后由置顶时间决定，不参与拖动
-            dragHandle = dragCtl.enabled && !fav.pinned,
+            dragHandle = dragCtl.enabled && !fav.pinned && !selecting,
+            selecting = selecting,
+            selected = fav.id in selectedIds,
+            onToggle = { onToggleSelect(fav.id) },
             isDragged = dragged,
             dragOffsetY = { dragCtl.offsetY(fav.id) },
             onDragStart = { grab -> dragCtl.onStart(fav.id, grab) },
@@ -1143,6 +1435,10 @@ private fun BookmarkRow(
     onOpen: (String) -> Unit,
     onEdit: (Favorite) -> Unit,
     modifier: Modifier = Modifier,
+    /** 选择模式：点整行切换勾选，右侧显示勾选环代替「编辑」 */
+    selecting: Boolean = false,
+    selected: Boolean = false,
+    onToggle: () -> Unit = {},
     /** 「自定义」排序下：长按左侧书签图标可拖动排序（点一下图标仍是打开书签） */
     dragHandle: Boolean = false,
     isDragged: Boolean = false,
@@ -1197,7 +1493,7 @@ private fun BookmarkRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { onOpen(fav.url) },
+                .clickable { if (selecting) onToggle() else onOpen(fav.url) },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // 外层不裁剪：置顶角标要探出图标底的右上角
@@ -1272,15 +1568,20 @@ private fun BookmarkRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                text = tr("编辑"),
-                fontSize = 12.sp,
-                color = MiuixTheme.colorScheme.primary,
-                modifier = Modifier
-                    .squircleClip(8.dp)
-                    .clickable { onEdit(fav) }
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-            )
+            if (selecting) {
+                Spacer(Modifier.width(8.dp))
+                PinCheckCircle(checked = selected)
+            } else {
+                Text(
+                    text = tr("编辑"),
+                    fontSize = 12.sp,
+                    color = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .squircleClip(8.dp)
+                        .clickable { onEdit(fav) }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+            }
         }
     }
 }
@@ -1876,8 +2177,10 @@ internal fun FavoriteEditorDialog(
     backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
     liquidBackdrop: com.kyant.backdrop.Backdrop?,
     onDismiss: () -> Unit,
-    onConfirm: (name: String, url: String, group: String, pinned: Boolean) -> Unit,
+    onConfirm: (name: String, url: String, group: String, pinned: Boolean, onHome: Boolean) -> Unit,
     onDelete: (() -> Unit)? = null,
+    /** 「加入到首页收藏栏」的初始值：新建默认开；编辑时按书签当前是否在首页 */
+    initialOnHome: Boolean = true,
     /** 新建时预填的名称 / 网址（initial 为空才生效） */
     prefillName: String = "",
     prefillUrl: String = "",
@@ -1890,6 +2193,7 @@ internal fun FavoriteEditorDialog(
     var typedGroup by remember(initial, show) { mutableStateOf("") }
     // 「同层置顶」：编辑时沿用书签当前的置顶状态
     var pinned by remember(initial, show) { mutableStateOf(initial?.pinned ?: false) }
+    var onHome by remember(initial, show) { mutableStateOf(initialOnHome) }
     // 分组弹窗：是否打开、分组行的窗口坐标、宿主 Box 的窗口位置与尺寸（弹窗在宿主 Box 的坐标里定位）
     var groupPopup by remember(initial, show) { mutableStateOf(false) }
     var groupAnchor by remember { mutableStateOf(Rect.Zero) }
@@ -2017,6 +2321,36 @@ internal fun FavoriteEditorDialog(
                 Spacer(Modifier.width(12.dp))
                 PinCheckCircle(checked = pinned)
             }
+            // 首页收藏栏只显示「个人收藏」分组的书签，所以只有当前分组是它时才出现这一项
+            if (current == Favorite.GROUP_PERSONAL) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .squircleClip(10.dp)
+                        .clickable {
+                            chipHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            onHome = !onHome
+                        }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = tr("加入到首页收藏栏"),
+                            fontSize = 15.sp,
+                            color = MiuixTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = tr("关闭后书签仍保留在书签页，只是不在首页显示"),
+                            fontSize = 11.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    PinCheckCircle(checked = onHome)
+                }
+            }
             Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2043,7 +2377,7 @@ internal fun FavoriteEditorDialog(
                     onClick = {
                         // 规整路径：去掉各段首尾空格和多余的 /（如 "a/b/ " → "a/b"）
                         val path = group.split('/').map { it.trim() }.filter { it.isNotEmpty() }.joinToString("/")
-                        if (url.isNotBlank()) onConfirm(name, url, path, pinned)
+                        if (url.isNotBlank()) onConfirm(name, url, path, pinned, onHome)
                     },
                     backdrop = liquidBackdrop,
                     modifier = Modifier.weight(1f),

@@ -86,6 +86,10 @@ class FavoritesStore(context: Context) {
     var homeGroupIds by mutableStateOf<List<String>>(emptyList())
         private set
 
+    /** 已从首页移除（书签本身仍保留在书签页）的书签 id。首页收藏栏跳过它们。 */
+    var homeHiddenIds by mutableStateOf<Set<String>>(emptySet())
+        private set
+
     /** 书签分组弹窗的排列方式：false 竖排（默认），true 横排。 */
     var groupPopupGrid by mutableStateOf(false)
         private set
@@ -94,6 +98,7 @@ class FavoritesStore(context: Context) {
         current = this
         loadFolders()
         loadHomeGroups()
+        loadHomeHidden()
         if (needsPersist) persist()
         if (!useDb) {
             // 旧版本的明文书签 / 旧算法套件的密文：读得出来就立即以当前套件重新加密一次（读不出来绝不覆盖）
@@ -225,6 +230,53 @@ class FavoritesStore(context: Context) {
         }
     }
 
+    private fun loadHomeHidden() {
+        val database = db
+        homeHiddenIds = if (useDb && database != null) {
+            runCatching { BookmarkDb.loadHomeHidden(database) }
+                .onFailure { Diag.log("bookmarks: load home hidden failed: ${it.message}") }
+                .getOrDefault(emptySet())
+        } else {
+            prefs.getString(KEY_HOME_HIDDEN, null).orEmpty().split(',').filter { it.isNotBlank() }.toSet()
+        }
+    }
+
+    private fun persistHomeHidden() {
+        val snapshot = homeHiddenIds
+        val database = db
+        if (useDb && database != null) {
+            AppDatabase.io.execute {
+                runCatching { BookmarkDb.saveHomeHidden(database, snapshot) }
+                    .onFailure { Diag.log("bookmarks: save home hidden failed: ${it.message}") }
+            }
+        } else {
+            prefs.edit().putString(KEY_HOME_HIDDEN, snapshot.joinToString(",")).apply()
+        }
+    }
+
+    /** 首页点 ×：只把书签从首页收藏栏移除，书签仍留在书签页（原分组）里。[index] 是总列表下标。 */
+    fun hideFromHome(index: Int) {
+        val f = items.getOrNull(index) ?: return
+        if (f.id in homeHiddenIds) return
+        homeHiddenIds = homeHiddenIds + f.id
+        persistHomeHidden()
+    }
+
+    /** 编辑弹窗里的「加入到首页收藏栏」开关：[visible] = false 等同于首页点 ×。 */
+    fun setHomeVisible(id: String, visible: Boolean) {
+        if (visible) showOnHome(id) else if (id !in homeHiddenIds && items.any { it.id == id }) {
+            homeHiddenIds = homeHiddenIds + id
+            persistHomeHidden()
+        }
+    }
+
+    /** 让之前从首页移除的书签重新出现在首页。 */
+    fun showOnHome(id: String) {
+        if (id !in homeHiddenIds) return
+        homeHiddenIds = homeHiddenIds - id
+        persistHomeHidden()
+    }
+
     private fun readLegacyHomeGroups(): BookmarkDb.HomeGroupConfig? {
         prefs.getString(KEY_HOME_GROUPS, null)?.let { raw ->
             runCatching { BookmarkDb.parseHomeGroups(raw) }.getOrNull()?.let { return it }
@@ -304,7 +356,9 @@ class FavoritesStore(context: Context) {
      */
     fun homeEntries(): List<Pair<Int, Favorite>> =
         items.withIndex()
-            .filter { (_, f) -> f.group.ifBlank { Favorite.GROUP_PERSONAL } == Favorite.GROUP_PERSONAL }
+            .filter { (_, f) ->
+                f.group.ifBlank { Favorite.GROUP_PERSONAL } == Favorite.GROUP_PERSONAL && f.id !in homeHiddenIds
+            }
             .map { it.index to it.value }
 
     /** 「个人收藏」是系统保留分组：不能删除。 */
@@ -526,6 +580,41 @@ class FavoritesStore(context: Context) {
     }
 
 
+    /** 批量删除（书签页「选择」模式）：按 id 删，返回实际删除数。 */
+    fun removeByIds(ids: Set<String>): Int {
+        if (ids.isEmpty()) return 0
+        val before = items.size
+        items.removeAll { it.id in ids }
+        val removed = before - items.size
+        if (removed > 0) persist()
+        return removed
+    }
+
+    /** 批量移动到分组 [group]（可用 / 分层，不存在则新建）：返回实际移动数。 */
+    fun moveToGroup(ids: Set<String>, group: String): Int {
+        val target = group.split('/').map { it.trim() }.filter { it.isNotEmpty() }
+            .joinToString("/").ifBlank { Favorite.GROUP_PERSONAL }
+        var moved = 0
+        for (i in items.indices) {
+            val f = items[i]
+            if (f.id in ids && f.group.ifBlank { Favorite.GROUP_PERSONAL } != target) {
+                items[i] = f.copy(group = target)
+                moved++
+            }
+        }
+        if (moved > 0) persist()
+        return moved
+    }
+
+    /** 删除全部书签（保留分组结构），返回删除数。 */
+    fun clearAllBookmarks(): Int {
+        val n = items.size
+        if (n == 0) return 0
+        items.clear()
+        persist()
+        return n
+    }
+
     fun reset() {
         items.clear()
         items.addAll(defaults())
@@ -545,17 +634,23 @@ class FavoritesStore(context: Context) {
     fun importBookmarks(text: String): ImportResult {
         val body = text.trimStart('\uFEFF', ' ', '\n', '\r', '\t')
         if (body.isEmpty()) return ImportResult(0, 0)
-        var parsed: List<Triple<String, String, String>> = emptyList() // 名称、网址、分组
+        var parsed: List<Triple<String, String, String>> = emptyList() // 名称、网址、分组（多级用 / 连成路径）
+        val folders = LinkedHashSet<String>() // 文件里出现过的文件夹路径（父在前），含没有书签的空文件夹
         if (body.startsWith("{") || body.startsWith("[")) {
-            parsed = runCatching { parseJsonBookmarks(body) }.getOrDefault(emptyList())
+            parsed = runCatching { parseJsonBookmarks(body, folders) }.getOrDefault(emptyList())
         }
-        if (parsed.isEmpty()) parsed = parseHtmlBookmarks(body)
+        if (parsed.isEmpty()) {
+            folders.clear()
+            parsed = parseHtmlBookmarks(body, folders)
+        }
         if (parsed.isEmpty()) {
             parsed = Regex("""https?://[^\s"'<>]+""").findAll(body).map {
                 val u = it.value
                 Triple(hostOf(u), u, Favorite.GROUP_PERSONAL)
             }.toList()
         }
+        // 把文件夹层级和顺序登记进文件夹注册表（空文件夹也保留）
+        folders.forEach { registerFolder(it) }
         var added = 0
         parsed.forEach { (title, href, folder) ->
             val group = folder.ifBlank { Favorite.GROUP_PERSONAL }
@@ -578,12 +673,14 @@ class FavoritesStore(context: Context) {
 
     /**
      * 手写的 Netscape HTML 扫描（不用大正则，避免大文件栈溢出 / 回溯卡死）：
-     * H3 是文件夹名，紧随其后的 DL 开启该文件夹，/DL 结束；书签归入最内层有名字的文件夹。
+     * H3 是文件夹名，紧随其后的 DL 开启该文件夹，/DL 结束；书签归入所在的完整文件夹路径（多级用 / 连接，
+     * 如「工作/前端/文档」），没有名字的层级被跳过。文件夹名里自带的 / 换成全角，避免被当成层级。
      * href 兼容双引号 / 单引号 / 无引号，标签与属性名不区分大小写。
      */
-    private fun parseHtmlBookmarks(html: String): List<Triple<String, String, String>> {
+    private fun parseHtmlBookmarks(html: String, folderPaths: MutableSet<String>): List<Triple<String, String, String>> {
         val out = ArrayList<Triple<String, String, String>>()
         val folders = ArrayList<String>()
+        fun currentPath() = folders.filter { it.isNotBlank() }.joinToString("/")
         var pending = ""
         val n = html.length
         var i = 0
@@ -604,13 +701,14 @@ class FavoritesStore(context: Context) {
             when (name) {
                 "h3" -> if (!closing) {
                     val end = html.indexOf("</h3", i, ignoreCase = true).let { if (it < 0) n else it }
-                    pending = cleanText(html.substring(i, end))
+                    pending = folderName(cleanText(html.substring(i, end)))
                     i = end
                 }
                 "dl" -> if (closing) {
                     if (folders.isNotEmpty()) folders.removeAt(folders.lastIndex)
                 } else {
                     folders.add(pending)
+                    if (pending.isNotBlank()) folderPaths.add(currentPath())
                     pending = ""
                 }
                 "a" -> if (!closing) {
@@ -619,7 +717,7 @@ class FavoritesStore(context: Context) {
                     val title = if (end < 0) "" else cleanText(html.substring(i, end))
                     if (end >= 0) i = end
                     if (!skipUrl(href)) {
-                        out.add(Triple(title, href, folders.lastOrNull { it.isNotBlank() }.orEmpty()))
+                        out.add(Triple(title, href, currentPath()))
                     }
                 }
             }
@@ -650,21 +748,33 @@ class FavoritesStore(context: Context) {
         }
     }
 
+    /** 文件夹名里的 / 是层级分隔符，名字本身带的换成全角。 */
+    private fun folderName(raw: String): String = raw.replace('/', '／').trim()
+
     private fun cleanText(raw: String): String =
         unescapeHtml(raw.replace(Regex("<[^>]*>"), "")).trim()
 
     /** Firefox 备份（title / uri / children）与 Chromium Bookmarks（name / url / children）。 */
-    private fun parseJsonBookmarks(text: String): List<Triple<String, String, String>> {
+    private fun parseJsonBookmarks(text: String, folderPaths: MutableSet<String>): List<Triple<String, String, String>> {
         val out = ArrayList<Triple<String, String, String>>()
         fun folderTitle(o: JSONObject): String {
-            val t = o.optString("title").ifBlank { o.optString("name") }
-            return when (t) {
-                "bookmarksMenu" -> "书签菜单"
-                "bookmarksToolbar" -> "书签工具栏"
-                "unfiledBookmarks" -> "其他书签"
-                "mobileBookmarks" -> "移动设备书签"
-                else -> t
+            // Firefox 备份里的内置根文件夹靠 root 字段识别（title 是 menu / toolbar 等内部名）
+            when (o.optString("root")) {
+                "bookmarksMenuFolder" -> return "书签菜单"
+                "toolbarFolder" -> return "书签工具栏"
+                "unfiledBookmarksFolder" -> return "其他书签"
+                "mobileFolder" -> return "移动设备书签"
             }
+            val t = o.optString("title").ifBlank { o.optString("name") }
+            return folderName(
+                when (t) {
+                    "bookmarksMenu" -> "书签菜单"
+                    "bookmarksToolbar" -> "书签工具栏"
+                    "unfiledBookmarks" -> "其他书签"
+                    "mobileBookmarks" -> "移动设备书签"
+                    else -> t
+                },
+            )
         }
         fun walk(node: Any?, folder: String) {
             when (node) {
@@ -678,11 +788,19 @@ class FavoritesStore(context: Context) {
                     } else {
                         val kids = node.optJSONArray("children")
                         if (kids != null) {
-                            walk(kids, folderTitle(node).ifBlank { folder })
+                            // 层级累加成完整路径：父路径 / 本层名字（本层没有名字就沿用父路径）
+                            val name = folderTitle(node)
+                            val path = if (name.isBlank()) folder else if (folder.isBlank()) name else "$folder/$name"
+                            if (name.isNotBlank()) folderPaths.add(path)
+                            walk(kids, path)
                         } else {
                             // Chromium 根：{"roots":{"bookmark_bar":{...},"other":{...}}}
                             val roots = node.optJSONObject("roots") ?: return
-                            roots.keys().forEach { key -> walk(roots.opt(key), folder) }
+                            // 固定顺序（书签栏 → 其他书签 → 同步的书签），不依赖 JSONObject 的遍历顺序
+                            val rank = listOf("bookmark_bar", "other", "synced")
+                            roots.keys().asSequence().toList()
+                                .sortedBy { rank.indexOf(it).let { r -> if (r < 0) rank.size else r } }
+                                .forEach { key -> walk(roots.opt(key), folder) }
                         }
                     }
                 }
@@ -829,6 +947,7 @@ class FavoritesStore(context: Context) {
         private const val KEY_FOLDERS = "favorites_folders"
         /** 首页书签分组配置的旧存储键（备份恢复写回 / 加密库不可用时使用），明文 JSON，见 [BookmarkDb.homeGroupsToJson]。 */
         private const val KEY_HOME_GROUPS = "home_groups"
+        private const val KEY_HOME_HIDDEN = "home_hidden_ids"
         /** 旧版本把首页分组 id 放在应用设置里的位置（升级 / 旧备份时一次性导入加密库） */
         private const val SETTINGS_PREFS = "mafari_settings"
         private const val LEGACY_SETTINGS_HOME_GROUP_IDS = "home_group_ids"

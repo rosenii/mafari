@@ -371,13 +371,14 @@ object LiquidGlassMaterial : AppMaterial {
     @Composable
     override fun SwitchRow(
         checked: Boolean, onCheckedChange: (Boolean) -> Unit, title: String, modifier: Modifier,
-        summary: String?, enabled: Boolean,
+        summary: String?, enabled: Boolean, startAction: @Composable (() -> Unit)?,
     ) {
         val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
         BasicComponent(
             modifier = modifier,
             title = title,
             summary = summary,
+            startAction = startAction,
             endActions = {
                 LiquidSwitch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
             },
@@ -553,7 +554,8 @@ object LiquidGlassMaterial : AppMaterial {
             onClick = onClick,
             backdrop = backdrop,
             modifier = Modifier,
-            size = 40.dp,
+            // 与 miuix 模式的顶栏按钮同尺寸（44dp）
+            size = top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults.ButtonSize,
             tint = MiuixTheme.colorScheme.surfaceContainer,
             tintAlpha = 0.35f,
             coloredTint = false,
@@ -608,6 +610,35 @@ private fun liquidCascadeSurfaceBox(liquid: LiquidBackdrop): @Composable BoxScop
             .matchParentSize()
             .liquidPanel(backdrop = liquid, shape = shape),
     )
+}
+
+/** 悬浮底栏的液态背景：参数与 [LiquidGlassSurface] 一致，和旁边的圆钮是同一块玻璃。 */
+@Composable
+internal fun liquidBarSurface(liquid: LiquidBackdrop): @Composable BoxScope.(GlassShape) -> Unit {
+    val p = LocalLiquidParams.current
+    val tint = MiuixTheme.colorScheme.surfaceContainer.copy(alpha = p.tintAlpha(0.35f))
+    return { shape ->
+        Box(
+            Modifier
+                .matchParentSize()
+                .drawBackdrop(
+                    backdrop = liquid,
+                    shape = { shape },
+                    effects = {
+                        if (p.vibrancy) vibrancy()
+                        if (p.hasColorTweak) colorControls(brightness = p.brightness, saturation = p.saturation)
+                        if (p.hasBlur) backdropBlur(p.blurDp(2f).dp.toPx())
+                        if (p.hasLens) {
+                            lens(
+                                p.lensHeightDp(12f).dp.toPx(), p.lensAmountDp(24f).dp.toPx(),
+                                depthEffect = p.depthEffect, chromaticAberration = p.chromaticAberration,
+                            )
+                        }
+                    },
+                    onDrawSurface = { drawRect(tint) },
+                ),
+        )
+    }
 }
 
 private fun liquidPopupSurface(liquid: LiquidBackdrop): @Composable BoxScope.(GlassShape) -> Unit = { _ ->

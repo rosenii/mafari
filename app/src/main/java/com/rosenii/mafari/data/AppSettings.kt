@@ -5,6 +5,7 @@
 
 package com.rosenii.mafari.data
 
+import com.rosenii.mafari.util.SharedStorage
 import com.rosenii.mafari.util.advancedMaterialSupported
 import com.rosenii.mafari.books.data.BookSort
 
@@ -643,6 +644,20 @@ class AppSettings(context: Context) {
         prefs.edit().putString(KEY_DL_EXTERNAL, value).apply()
     }
 
+    /** 自定义下载文件夹（SAF tree Uri 字符串），空 = 默认位置。授权失效时读取即回退为空 */
+    var downloadDirUri by mutableStateOf(
+        SharedStorage.configureDownloadDir(context, prefs.getString(KEY_DL_DIR, ""))?.toString() ?: "",
+    )
+        private set
+
+
+    /** 设置 / 清除（传 null 或空）自定义下载文件夹；调用方需先对该 Uri 做持久授权 */
+    fun updateDownloadDir(tree: String?) {
+        val applied = SharedStorage.configureDownloadDir(appContext, tree)
+        downloadDirUri = applied?.toString() ?: ""
+        prefs.edit().putString(KEY_DL_DIR, downloadDirUri).apply()
+    }
+
     /** 删除下载记录时「同时删除本地文件」的勾选状态：勾选一次一直生效，直到下次取消勾选 */
     var downloadDeleteLocal by mutableStateOf(prefs.getBoolean(KEY_DL_DELETE_LOCAL, false))
         private set
@@ -703,7 +718,7 @@ class AppSettings(context: Context) {
         else -> 0 // 立体 / 深色 → 新默认
     }
 
-    /** 外部链接打开方式：0=应用内打开 1=交给其他浏览器（询问） */
+    /** 外部链接打开方式：0=Mafari内打开 1=custom tab 2=交给其他浏览器（询问）；其他应用的 Custom Tabs 请求同样按它分流 */
     var linkOpenMode by mutableStateOf(prefs.getInt(KEY_LINK_MODE, 0))
         private set
 
@@ -888,6 +903,29 @@ class AppSettings(context: Context) {
     fun updateThemeMode(mode: Int) {
         themeMode = mode.coerceIn(0, 2)
         prefs.edit().putInt(KEY_THEME, themeMode).apply()
+    }
+
+    /**
+     * 照片选择器（Photo Picker）选出来的图片：它给的 content:// 授权是临时的（重启 / 清理后可能失效），
+     * 所以复制一份到应用私有目录，壁纸用这份本地副本的 file:// 地址。复制在后台线程做，完成后回主线程生效；
+     * 复制失败就退回原 uri。
+     */
+    fun importWallpaper(source: android.net.Uri) {
+        Thread {
+            val dir = java.io.File(appContext.filesDir, "wallpaper").apply { mkdirs() }
+            val target = java.io.File(dir, "wallpaper_${System.currentTimeMillis()}")
+            val copied = runCatching {
+                appContext.contentResolver.openInputStream(source)?.use { input ->
+                    target.outputStream().use { input.copyTo(it) }
+                } != null && target.length() > 0
+            }.getOrDefault(false)
+            val result = if (copied) android.net.Uri.fromFile(target).toString() else source.toString()
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                updateWallpaper(result)
+                // 清掉以前复制过的旧副本
+                if (copied) dir.listFiles()?.filter { it != target }?.forEach { it.delete() }
+            }
+        }.start()
     }
 
     fun updateWallpaper(uri: String) {
@@ -1373,6 +1411,80 @@ class AppSettings(context: Context) {
         prefs.edit().putInt(KEY_COOKIE_CLEAR, cookieClearOnLaunch).apply()
     }
 
+    // ---- 设置 → 数据 → 自动清理 ----
+
+    /** 退出时清理浏览记录：0 关闭 / 1 本次 / 2 近 6 小时 / 3 当天（见 [com.rosenii.mafari.browser.AutoCleaner]） */
+    var autoCleanExitHistory by mutableStateOf(prefs.getInt(KEY_AC_EXIT_HISTORY, 0).coerceIn(0, 3))
+        private set
+
+    fun updateAutoCleanExitHistory(mode: Int) {
+        autoCleanExitHistory = mode.coerceIn(0, 3)
+        prefs.edit().putInt(KEY_AC_EXIT_HISTORY, autoCleanExitHistory).apply()
+    }
+
+    /** 退出时清理下载记录（只清已完成 / 失败的记录，不删文件）：0 关闭 / 1 本次 / 2 近 6 小时 / 3 当天 */
+    var autoCleanExitDownloads by mutableStateOf(prefs.getInt(KEY_AC_EXIT_DOWNLOADS, 0).coerceIn(0, 3))
+        private set
+
+    fun updateAutoCleanExitDownloads(mode: Int) {
+        autoCleanExitDownloads = mode.coerceIn(0, 3)
+        prefs.edit().putInt(KEY_AC_EXIT_DOWNLOADS, autoCleanExitDownloads).apply()
+    }
+
+    /** 退出时清理 Cookies 数据：0 关闭 / 1 本次 / 2 近 6 小时 / 3 当天（系统不提供 Cookie 时间信息，非关闭档都清除全部 Cookie） */
+    var autoCleanExitCookies by mutableStateOf(prefs.getInt(KEY_AC_EXIT_COOKIES, 0).coerceIn(0, 3))
+        private set
+
+    fun updateAutoCleanExitCookies(mode: Int) {
+        autoCleanExitCookies = mode.coerceIn(0, 3)
+        prefs.edit().putInt(KEY_AC_EXIT_COOKIES, autoCleanExitCookies).apply()
+    }
+
+    /** 退出时删除已下载的文件（及其记录）：0 关闭 / 1 本次 / 2 近 6 小时 / 3 当天（按下载创建时间） */
+    var autoCleanExitFiles by mutableStateOf(prefs.getInt(KEY_AC_EXIT_FILES, 0).coerceIn(0, 3))
+        private set
+
+    fun updateAutoCleanExitFiles(mode: Int) {
+        autoCleanExitFiles = mode.coerceIn(0, 3)
+        prefs.edit().putInt(KEY_AC_EXIT_FILES, autoCleanExitFiles).apply()
+    }
+
+    /** 退出时清理网站缓存数据（无时间信息，非关闭档都清除全部）：0 关闭 / 1 本次 / 2 近 6 小时 / 3 当天 */
+    var autoCleanExitSiteData by mutableStateOf(prefs.getInt(KEY_AC_EXIT_SITE, 0).coerceIn(0, 3))
+        private set
+
+    fun updateAutoCleanExitSiteData(mode: Int) {
+        autoCleanExitSiteData = mode.coerceIn(0, 3)
+        prefs.edit().putInt(KEY_AC_EXIT_SITE, autoCleanExitSiteData).apply()
+    }
+
+    /** 启动时清理应用缓存（默认开：沿用此前「冷启动自动清理」的行为） */
+    var autoCleanLaunchAppCache by mutableStateOf(prefs.getBoolean(KEY_AC_LAUNCH_CACHE, true))
+        private set
+
+    fun updateAutoCleanLaunchAppCache(on: Boolean) {
+        autoCleanLaunchAppCache = on
+        prefs.edit().putBoolean(KEY_AC_LAUNCH_CACHE, on).apply()
+    }
+
+    /** 启动时删除已下载完成的文件及其记录（默认关） */
+    var autoCleanLaunchDownloads by mutableStateOf(prefs.getBoolean(KEY_AC_LAUNCH_DOWNLOADS, false))
+        private set
+
+    fun updateAutoCleanLaunchDownloads(on: Boolean) {
+        autoCleanLaunchDownloads = on
+        prefs.edit().putBoolean(KEY_AC_LAUNCH_DOWNLOADS, on).apply()
+    }
+
+    /** 启动时清理网站缓存数据（localStorage / IndexedDB 等，不含 Cookie；默认关） */
+    var autoCleanLaunchSiteData by mutableStateOf(prefs.getBoolean(KEY_AC_LAUNCH_SITE, false))
+        private set
+
+    fun updateAutoCleanLaunchSiteData(on: Boolean) {
+        autoCleanLaunchSiteData = on
+        prefs.edit().putBoolean(KEY_AC_LAUNCH_SITE, on).apply()
+    }
+
     /** 网页权限：摄像头 0=每次使用时询问 1=总是允许 2=总是拒绝 */
     var cameraPermission by mutableStateOf(prefs.getInt(KEY_CAM, 0))
         private set
@@ -1527,6 +1639,7 @@ class AppSettings(context: Context) {
         const val KEY_DL_EXTERNAL = "download_external_app"
         const val KEY_DL_BLOB_FIRST = "download_blob_confirm_first"
         const val KEY_DL_HLS_MP4 = "download_hls_to_mp4"
+        const val KEY_DL_DIR = "download_dir_tree"
         const val KEY_DL_DELETE_LOCAL = "download_delete_local_file"
         const val KEY_UA = "ua"
         const val KEY_THEME = "theme_mode"
@@ -1569,6 +1682,14 @@ class AppSettings(context: Context) {
         const val KEY_3P_COOKIE = "third_party_cookie"
         const val KEY_COOKIE_MODE = "cookie_mode"
         const val KEY_COOKIE_CLEAR = "cookie_clear_on_launch"
+        const val KEY_AC_EXIT_HISTORY = "autoclean_exit_history"
+        const val KEY_AC_EXIT_DOWNLOADS = "autoclean_exit_downloads"
+        const val KEY_AC_EXIT_FILES = "autoclean_exit_files"
+        const val KEY_AC_EXIT_SITE = "autoclean_exit_site"
+        const val KEY_AC_EXIT_COOKIES = "autoclean_exit_cookies"
+        const val KEY_AC_LAUNCH_CACHE = "autoclean_launch_cache"
+        const val KEY_AC_LAUNCH_DOWNLOADS = "autoclean_launch_downloads"
+        const val KEY_AC_LAUNCH_SITE = "autoclean_launch_site"
         const val KEY_CAM = "perm_camera"
         const val KEY_MIC = "perm_mic"
         const val KEY_LOC = "perm_location"

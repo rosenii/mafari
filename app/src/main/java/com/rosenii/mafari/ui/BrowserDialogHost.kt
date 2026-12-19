@@ -54,6 +54,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextField
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -137,12 +140,11 @@ BrowserChunk {
                 show = downloadRequest != null,
                 title = tr("下载文件"),
                 summary = downloadRequest?.let {
-                    it.fileName + "\n" +
-                        when {
-                            it.tempPath != null || it.deferred != null -> tr("页面内文件（blob）")
-                            it.dataUri != null -> tr("页面内文件（data）")
-                            else -> tr("保存到 /sdcard/Download/mafari")
-                        }
+                    when {
+                        it.tempPath != null || it.deferred != null -> tr("页面内文件（blob）")
+                        it.dataUri != null -> tr("页面内文件（data）")
+                        else -> tr("保存到 {0}", com.rosenii.mafari.util.SharedStorage.downloadLocation)
+                    }
                 },
                 backdrop = if (glassAvailable) glassBackdrop else null,
                 onDismissRequest = {
@@ -152,7 +154,16 @@ BrowserChunk {
                 },
             ) {
                 if (downloadRequest != null) {
+                    var fileName by remember(downloadRequest) { mutableStateOf(downloadRequest.fileName) }
                     Column(modifier = Modifier.fillMaxWidth()) {
+                        TextField(
+                            value = fileName,
+                            onValueChange = { fileName = it.replace("\n", "") },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = tr("文件名"),
+                            maxLines = 3,
+                        )
+                        Spacer(Modifier.height(16.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -169,12 +180,14 @@ BrowserChunk {
                             }
                             AppDialogButton(
                                 onClick = {
-                                    val req = downloadRequest
+                                    val name = Downloader.renamed(fileName, downloadRequest.fileName)
+                                    val rename = name.takeIf { it != downloadRequest.fileName }
+                                    val req = downloadRequest.copy(fileName = name)
                                     pendingDownload = null
                                     val deferred = req.deferred
                                     if (deferred != null) {
                                         // blob 先确认再读取：确认后才开始读，读完自动保存
-                                        deferred.invoke()
+                                        deferred.invoke(rename)
                                         android.widget.Toast.makeText(context, tr("正在读取文件，读完将自动保存。期间请勿关闭或离开本页"), android.widget.Toast.LENGTH_LONG).show()
                                         return@AppDialogButton
                                     }
@@ -224,7 +237,7 @@ BrowserChunk {
                                             withContext(kotlinx.coroutines.Dispatchers.Main) {
                                                 android.widget.Toast.makeText(
                                                     context,
-                                                    if (saved) tr("已保存到 Download/mafari") else tr("保存失败"),
+                                                    if (saved) tr("已保存到 {0}", com.rosenii.mafari.util.SharedStorage.downloadLocation) else tr("保存失败"),
                                                     android.widget.Toast.LENGTH_SHORT,
                                                 ).show()
                                             }
@@ -833,8 +846,9 @@ BrowserChunk {
                 prefillName = bookmarkPrefillName,
                 prefillUrl = bookmarkPrefillUrl,
                 onDismiss = { showBookmarkCreate = false },
-                onConfirm = { name, url, group, pinned ->
+                onConfirm = { name, url, group, pinned, onHome ->
                     favorites.add(name, url, group, pinned)
+                    favorites.items.lastOrNull()?.let { favorites.setHomeVisible(it.id, onHome) }
                     showBookmarkCreate = false
                     android.widget.Toast.makeText(context, tr("添加书签成功"), android.widget.Toast.LENGTH_SHORT).show()
                 },

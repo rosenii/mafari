@@ -89,35 +89,68 @@ object CookieControl {
 
     // ------------------------------------------------------------------ 启动时清理
 
+    /** Gecko 运行时还没创建时挂起的清理项（[StorageController.ClearFlags] 位掩码） */
     @Volatile
-    private var pendingGeckoClear = 0
+    private var pendingGeckoFlags = 0L
 
     /** MainActivity.onCreate 调用：WebView 立刻清；Gecko 等运行时创建后再清 */
     fun runOnColdStart(context: Context, settings: AppSettings) {
         val mode = settings.cookieClearOnLaunch
-        if (mode == 0) return
+        runLaunchClear(
+            settings,
+            cookies = mode >= 1,
+            storage = mode == 2 || settings.autoCleanLaunchSiteData,
+        )
+    }
+
+    /**
+     * 清 Cookie / 网站存储（localStorage、IndexedDB 等）。WebView 立刻清；Gecko 运行时若尚未创建则挂起，
+     * 创建后由 [runPendingGeckoColdClear] 执行；已创建则直接清。
+     */
+    fun runLaunchClear(settings: AppSettings, cookies: Boolean, storage: Boolean) {
+        if (!cookies && !storage) return
+        var flags = 0L
+        if (cookies) flags = flags or StorageController.ClearFlags.COOKIES
+        if (storage) flags = flags or StorageController.ClearFlags.DOM_STORAGES
         if (settings.geckoMode) {
-            pendingGeckoClear = mode
+            val rt = GeckoRuntimeHolder.peek()
+            if (rt == null) pendingGeckoFlags = pendingGeckoFlags or flags
+            else runCatching { rt.storageController.clearData(flags) }
             return
         }
         runCatching {
-            CookieManager.getInstance().removeAllCookies(null)
-            CookieManager.getInstance().flush()
-            if (mode == 2) WebStorage.getInstance().deleteAllData()
+            val cm = CookieManager.getInstance()
+            if (cookies) { cm.removeAllCookies(null); cm.flush() }
+            if (storage) WebStorage.getInstance().deleteAllData()
+        }
+    }
+
+    /** 退出时清 Cookie：不为清理去创建没用过的内核；Cookie 清完立刻落盘（进程随时可能被收掉） */
+    fun clearOnExit(context: Context, cookies: Boolean = true, storage: Boolean = false) {
+        runCatching {
+            if (EngineSupport.webViewNeeded(context)) {
+                val cm = CookieManager.getInstance()
+                if (cookies) { cm.removeAllCookies(null); cm.flush() }
+                if (storage) WebStorage.getInstance().deleteAllData()
+            }
+        }
+        if (EngineSupport.GECKO_BUNDLED) {
+            runCatching {
+                var flags = 0L
+                if (cookies) flags = flags or StorageController.ClearFlags.COOKIES
+                if (storage) flags = flags or StorageController.ClearFlags.DOM_STORAGES
+                if (flags != 0L) GeckoRuntimeHolder.peek()?.storageController?.clearData(flags)
+            }
         }
     }
 
     /** [GeckoRuntimeHolder.get] 刚创建运行时后调用 */
     fun runPendingGeckoColdClear() {
-        val mode = pendingGeckoClear
-        if (mode == 0) return
-        pendingGeckoClear = 0
+        val flags = pendingGeckoFlags
+        if (flags == 0L) return
+        pendingGeckoFlags = 0L
         val rt = GeckoRuntimeHolder.peek() ?: return
-        runCatching {
-            var flags = StorageController.ClearFlags.COOKIES
-            if (mode == 2) flags = flags or StorageController.ClearFlags.DOM_STORAGES
-            rt.storageController.clearData(flags)
-        }
+        runCatching { rt.storageController.clearData(flags) }
     }
 
     // ------------------------------------------------------------------ 手动清除（主线程协程调用）
