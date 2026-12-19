@@ -135,6 +135,9 @@ internal object BarStyles {
     /** 平铺停靠：贴着屏幕边缘的整宽栏，更矮，网页从栏的另一侧展开 */
     val DockedFlat: BarStyle = DockedFlatStyle
 
+    /** 固定在底部：与 [DockedFlat] 同款平铺停靠，整体更高一些（顶部固定栏仍用 [DockedFlat]） */
+    val DockedFlatBottom: BarStyle = DockedFlatBottomStyle
+
     /** Safari 三段式：左后退 / 中地址栏 / 右更多，三块分开的玻璃件，固定在底部（网页在栏上面结束，滚到底时深入栏下） */
     val SafariSplit: BarStyle = SafariSplitStyle
 
@@ -142,7 +145,7 @@ internal object BarStyles {
     fun resolve(position: Int): BarLayout = when (position) {
         BAR_POS_TOP -> BarLayout(BarEdge.Top, FloatingCapsule)
         BAR_POS_FIXED_TOP -> BarLayout(BarEdge.Top, DockedFlat)
-        BAR_POS_FIXED_BOTTOM -> BarLayout(BarEdge.Bottom, DockedFlat)
+        BAR_POS_FIXED_BOTTOM -> BarLayout(BarEdge.Bottom, DockedFlatBottom)
         BAR_POS_SAFARI_BOTTOM -> BarLayout(BarEdge.Bottom, SafariSplit)
         // BAR_POS_BOTTOM / BAR_POS_MINIMIZED（始终最小化的圆钮在底部）
         else -> BarLayout(BarEdge.Bottom, FloatingCapsule)
@@ -187,17 +190,36 @@ private object FloatingCapsuleStyle : BarStyle {
     )
 }
 
-private object DockedFlatStyle : BarStyle {
-    override val id = "docked_flat"
-    override val docked = true
-    override val metrics = BarMetrics(
+private val DockedFlatStyle: BarStyle = DockedFlatImpl(
+    id = "docked_flat",
+    metrics = BarMetrics(
         height = 50.dp,
         corner = 0.dp,
         buttonSize = 42.dp,
         contentPadding = 4.dp,
         addressHeight = 36.dp,
         addressCorner = 18.dp,
-    )
+    ),
+)
+
+// 固定在底部：整体比顶部固定栏高 8dp（栏高 58、按钮 / 地址栏跟着略放大）
+private val DockedFlatBottomStyle: BarStyle = DockedFlatImpl(
+    id = "docked_flat_bottom",
+    metrics = BarMetrics(
+        height = 58.dp,
+        corner = 0.dp,
+        buttonSize = 44.dp,
+        contentPadding = 4.dp,
+        addressHeight = 40.dp,
+        addressCorner = 20.dp,
+    ),
+)
+
+private class DockedFlatImpl(
+    override val id: String,
+    override val metrics: BarMetrics,
+) : BarStyle {
+    override val docked = true
     override val horizontalMargin = 0.dp
     override fun edgeGap(edge: BarEdge): Dp = 0.dp
 
@@ -233,8 +255,9 @@ private object SafariSplitStyle : BarStyle {
     override val splitPills = true
     // 这里写的是「放大前」的设计值；对外（页面让位、首页内边距）暴露的是放大 5% 之后的尺寸，栏内部再按同一倍数放大绘制
     private val baseMetrics = BarMetrics(
-        // 玻璃件 44dp（原 52dp 同比例 ×0.85），上下各留 5dp
-        height = 54.dp,
+        // 玻璃件 44dp（原 52dp 同比例 ×0.85）；上下各留 11dp（原 5dp）：玻璃件在栏里垂直居中，
+        // 所以栏加高 12dp = 三段式整体离屏幕底部（导航栏上沿）再抬高 6dp
+        height = 66.dp,
         corner = 22.dp,
         // 后退 / 更多 圆钮直径
         buttonSize = 44.dp,
@@ -248,7 +271,7 @@ private object SafariSplitStyle : BarStyle {
     override fun edgeGap(edge: BarEdge): Dp = 0.dp
 
     // 首页内容一直铺到屏幕底，栏悬浮在它上面：底部要让出 栏高度 + 呼吸空间（导航栏那一段由首页层另外加上）
-    override fun homePadding(edge: BarEdge): BarHomePadding = BarHomePadding(top = 44.dp, bottom = 74.dp * SafariSplitScale)
+    override fun homePadding(edge: BarEdge): BarHomePadding = BarHomePadding(top = 44.dp, bottom = 86.dp * SafariSplitScale)
 
     @Composable
     override fun surface(
