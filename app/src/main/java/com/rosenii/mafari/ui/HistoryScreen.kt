@@ -271,7 +271,8 @@ fun LibraryScreen(
                         },
                         backdrop = liquid,
                         surfaceVisible = topScrolled,
-                        modifier = Modifier.padding(end = if (pagerState.currentPage == TAB_BOOKMARKS && !selecting) 0.dp else 8.dp),
+                        // 与锁按钮、「更多」按钮保持同样的 8dp 间距（原先书签页这里写成 0dp，搜索和更多会贴在一起）
+                        modifier = Modifier.padding(end = 8.dp),
                     ) {
                         Icon(
                             imageVector = MiuixIcons.Symbol.Search.toImageVector(),

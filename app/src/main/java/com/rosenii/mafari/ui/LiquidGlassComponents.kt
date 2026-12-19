@@ -371,13 +371,14 @@ object LiquidGlassMaterial : AppMaterial {
     @Composable
     override fun SwitchRow(
         checked: Boolean, onCheckedChange: (Boolean) -> Unit, title: String, modifier: Modifier,
-        summary: String?, enabled: Boolean,
+        summary: String?, enabled: Boolean, startAction: @Composable (() -> Unit)?,
     ) {
         val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
         BasicComponent(
             modifier = modifier,
             title = title,
             summary = summary,
+            startAction = startAction,
             endActions = {
                 LiquidSwitch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
             },

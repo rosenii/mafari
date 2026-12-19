@@ -242,6 +242,7 @@ interface AppMaterial {
         modifier: Modifier,
         summary: String?,
         enabled: Boolean,
+        startAction: @Composable (() -> Unit)?,
     )
 
     @Composable
@@ -564,7 +565,7 @@ open class MiuixGlassMaterialBase(private val sampling: Boolean) : AppMaterial {
     @Composable
     override fun SwitchRow(
         checked: Boolean, onCheckedChange: (Boolean) -> Unit, title: String, modifier: Modifier,
-        summary: String?, enabled: Boolean,
+        summary: String?, enabled: Boolean, startAction: @Composable (() -> Unit)?,
     ) {
         SwitchPreference(
             checked = checked,
@@ -573,6 +574,7 @@ open class MiuixGlassMaterialBase(private val sampling: Boolean) : AppMaterial {
             modifier = modifier,
             summary = summary,
             enabled = enabled,
+            startAction = startAction,
         )
     }
 
@@ -1247,7 +1249,8 @@ fun AppSwitchPreference(
     modifier: Modifier = Modifier,
     summary: String? = null,
     enabled: Boolean = true,
-) = currentMaterial().SwitchRow(checked, onCheckedChange, title, modifier, summary, enabled)
+    startAction: @Composable (() -> Unit)? = null,
+) = currentMaterial().SwitchRow(checked, onCheckedChange, title, modifier, summary, enabled, startAction)
 
 /** 独立开关 */
 @Composable
