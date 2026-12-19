@@ -249,10 +249,12 @@ object UpdateDownload {
             phase = UpdatePhase.IDLE
             return
         }
-        val view = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, APK_MIME)
-            .setClipData(android.content.ClipData.newRawUri("", uri))
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val view = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, APK_MIME)
+            // setClipData 返回 Unit，不能放在链式调用中间
+            clipData = android.content.ClipData.newRawUri("", uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
         val chooser = Intent.createChooser(view, tr("打开方式"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         val ok = runCatching { context.startActivity(chooser) }.isSuccess
