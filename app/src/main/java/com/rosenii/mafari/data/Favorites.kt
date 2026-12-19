@@ -231,8 +231,9 @@ class FavoritesStore(context: Context) {
     }
 
     private fun loadHomeHidden() {
-        homeHiddenIds = if (useDb && db != null) {
-            runCatching { BookmarkDb.loadHomeHidden(db) }
+        val database = db
+        homeHiddenIds = if (useDb && database != null) {
+            runCatching { BookmarkDb.loadHomeHidden(database) }
                 .onFailure { Diag.log("bookmarks: load home hidden failed: ${it.message}") }
                 .getOrDefault(emptySet())
         } else {
