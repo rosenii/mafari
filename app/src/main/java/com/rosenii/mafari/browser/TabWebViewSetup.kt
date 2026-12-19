@@ -268,8 +268,14 @@ internal fun BrowserTab.setupWebView() {
             if (!parked && !dataPageOverError) pageUrl?.let { url = it }
             // 错误页自己的加载（紧跟在显示之后）不算；之后再导航（包括错误页上的「重试」链接）就不再是错误页了
             if (!pageUrl.isNullOrBlank() && !pageUrl.startsWith("data:", ignoreCase = true) &&
-                android.os.SystemClock.uptimeMillis() - webErrorShownAt > 1_000L
-            ) webErrorFor = null
+                !pageUrl.startsWith("about:", ignoreCase = true)
+            ) {
+                if (pageUrl.startsWith("http://", ignoreCase = true) || pageUrl.startsWith("https://", ignoreCase = true)) lastWebUrl = pageUrl
+                // 重新加载同一个失败地址时不在这里清：WebView 还停在错误页的 data: 项上，等新页面真正显示（onPageCommitVisible）再清
+                if (!ErrorPages.sameUrl(pageUrl, webErrorFor) &&
+                    android.os.SystemClock.uptimeMillis() - webErrorShownAt > 1_000L
+                ) webErrorFor = null
+            }
             pageHost = runCatching { Uri.parse(pageUrl).host }.getOrNull().orEmpty()
             reader.reset()
     translate.onNavigation()
@@ -291,6 +297,10 @@ internal fun BrowserTab.setupWebView() {
         }
 
         override fun onPageCommitVisible(view: WebView, pageUrl: String?) {
+            // 新页面已经取代错误页显示出来：之后的刷新才可以直接 reload()
+            if (webErrorFor != null && !pageUrl.isNullOrBlank() && !pageUrl.startsWith("data:", ignoreCase = true) &&
+                android.os.SystemClock.uptimeMillis() - webErrorShownAt > 1_000L
+            ) webErrorFor = null
             if (!incognito && !pageUrl.isNullOrBlank()) {
                 appContext.appContainer.webExtensionsOrNull?.onWebRequestMainFrameResponseStarted(id, pageUrl)
                 appContext.appContainer.webExtensionsOrNull?.onWebNavigationCommitted(id, pageUrl)

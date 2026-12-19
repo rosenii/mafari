@@ -554,7 +554,8 @@ object LiquidGlassMaterial : AppMaterial {
             onClick = onClick,
             backdrop = backdrop,
             modifier = Modifier,
-            size = 40.dp,
+            // 与 miuix 模式的顶栏按钮同尺寸（44dp）
+            size = top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults.ButtonSize,
             tint = MiuixTheme.colorScheme.surfaceContainer,
             tintAlpha = 0.35f,
             coloredTint = false,

@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -153,6 +154,9 @@ fun LiquidGlassSurface(
                             layerBlock = {
                                 liquidLayer()
                                 alpha = surfaceAlpha
+                                // 底板淡入淡出时 alpha < 1：默认的离屏合成会把图层裁到控件边界，溢出边界的投影被切成方块，
+                                // 圆钮四角就闪出灰色方影。改成逐绘制指令调制透明度，不走离屏缓冲，投影保持圆形外扩
+                                compositingStrategy = CompositingStrategy.ModulateAlpha
                             },
                             onDrawSurface = {
                                 if (coloredTint) {

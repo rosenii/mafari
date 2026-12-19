@@ -765,8 +765,8 @@ fun AppGlassDialog(
     )
 }
 
-/** 所有 bottom sheet 标题行左右两侧圆钮的尺寸，以标签列表弹窗头部按钮为准（40dp 圆钮 + 22dp 图标）。 */
-val SheetHeaderButtonSize: Dp = 40.dp
+/** 所有 bottom sheet 标题行左右两侧圆钮的尺寸，与 miuix 的 GlassBottomSheet 头部按钮一致（44dp 圆钮 + 22dp 图标）。 */
+val SheetHeaderButtonSize: Dp = 44.dp
 val SheetHeaderIconSize: Dp = 22.dp
 
 /** 底部 sheet */
@@ -1105,7 +1105,7 @@ fun AppIconCascadingMenu(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     surfaceVisible: Boolean = true,
-    size: Dp = 40.dp,
+    size: Dp = GlassTopAppBarDefaults.ButtonSize,
     tint: Color = MiuixTheme.colorScheme.surfaceContainer,
     tintAlpha: Float = 0.35f,
     coloredTint: Boolean = false,
@@ -1295,13 +1295,13 @@ fun AppTextButton(
     text, onClick, modifier, enabled, primary, inPage, cornerRadius, minWidth, minHeight, insideMargin, textStyle,
 )
 
-/** 圆形图标按钮（顶栏按钮用 40dp） */
+/** 圆形图标按钮（顶栏按钮与 miuix 一致：GlassTopAppBarDefaults.ButtonSize = 44dp） */
 @Composable
 fun LiquidGlassButton(
     onClick: () -> Unit,
     backdrop: LiquidBackdrop?,
     modifier: Modifier = Modifier,
-    size: Dp = 40.dp,
+    size: Dp = GlassTopAppBarDefaults.ButtonSize,
     tint: Color = MiuixTheme.colorScheme.surfaceContainer,
     tintAlpha: Float = 0.35f,
     coloredTint: Boolean = false,
