@@ -62,6 +62,8 @@ internal class WebLoginChannel(private val host: Host) {
      * 返回 false 时调用方不要关掉系统自动填充，保持原来的行为。
      */
     fun install(webView: WebView): Boolean {
+        // 密码「保存」和「填充」都关着时不注入检测脚本，也不接管系统自动填充：页面里不会多出任何登录框监听
+        if (!PasswordPrefs.saveEnabled(host.appContext) && !PasswordPrefs.fillEnabled(host.appContext)) return false
         val supported = runCatching {
             WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) &&
                 WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)

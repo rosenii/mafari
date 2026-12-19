@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.rosenii.mafari.data.BAR_POS_FIXED_BOTTOM
 import com.rosenii.mafari.data.BAR_POS_FIXED_TOP
-import com.rosenii.mafari.data.BAR_POS_SAFARI_BOTTOM
+import com.rosenii.mafari.data.BAR_POS_SPLIT_BOTTOM
 import com.rosenii.mafari.data.BAR_POS_TOP
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 
@@ -69,8 +69,8 @@ internal data class BarMetrics(
     )
 }
 
-/** 悬浮三段式整体放大倍数：栏内一切 dp / sp 都按它放大（见 [SafariSplitBar]），栏占掉的页面高度也按它算 */
-internal const val SafariSplitScale = 1.05f
+/** 悬浮三段式整体放大倍数：栏内一切 dp / sp 都按它放大（见 [SplitBar]），栏占掉的页面高度也按它算 */
+internal const val SplitBarScale = 1.05f
 
 /** 首页（新建标签页）内容的上 / 下内边距 */
 @Immutable
@@ -89,7 +89,7 @@ internal interface BarStyle {
     val metrics: BarMetrics
 
     /**
-     * true = 三段式（Safari）：后退 / 地址栏 / 更多各自一块玻璃，由 [SafariSplitBar] 画内容，
+     * true = 三段式：后退 / 地址栏 / 更多各自一块玻璃，由 [SplitBar] 画内容，
      * 不用 [BottomBar]（没有前进 / 主页 / 标签数按钮）。
      */
     val splitPills: Boolean get() = false
@@ -138,15 +138,15 @@ internal object BarStyles {
     /** 固定在底部：与 [DockedFlat] 同款平铺停靠，整体更高一些（顶部固定栏仍用 [DockedFlat]） */
     val DockedFlatBottom: BarStyle = DockedFlatBottomStyle
 
-    /** Safari 三段式：左后退 / 中地址栏 / 右更多，三块分开的玻璃件，固定在底部（网页在栏上面结束，滚到底时深入栏下） */
-    val SafariSplit: BarStyle = SafariSplitStyle
+    /** 三段式：左后退 / 中地址栏 / 右更多，三块分开的玻璃件，固定在底部（网页在栏上面结束，滚到底时深入栏下） */
+    val Split: BarStyle = SplitBarStyle
 
     /** 把设置里的「导航栏样式」(BAR_POS_*) 翻译成「边 + 样式」。位置与样式的对应关系只在这里决定。 */
     fun resolve(position: Int): BarLayout = when (position) {
         BAR_POS_TOP -> BarLayout(BarEdge.Top, FloatingCapsule)
         BAR_POS_FIXED_TOP -> BarLayout(BarEdge.Top, DockedFlat)
         BAR_POS_FIXED_BOTTOM -> BarLayout(BarEdge.Bottom, DockedFlatBottom)
-        BAR_POS_SAFARI_BOTTOM -> BarLayout(BarEdge.Bottom, SafariSplit)
+        BAR_POS_SPLIT_BOTTOM -> BarLayout(BarEdge.Bottom, Split)
         // BAR_POS_BOTTOM / BAR_POS_MINIMIZED（始终最小化的圆钮在底部）
         else -> BarLayout(BarEdge.Bottom, FloatingCapsule)
     }
@@ -246,10 +246,10 @@ private class DockedFlatImpl(
 }
 
 /**
- * Safari 三段式：停靠在底部（网页让出栏的高度）。底板用高级材质（[flatBarSurface]），后退 / 地址栏 / 更多三块玻璃盖在上面；
- * 栏的左右留白、块与块的间距都由 [SafariSplitBar] 处理。向下滑动页面时底板淡出，三段式缩成只剩标题的小胶囊，网页铺满屏幕。
+ * 三段式：停靠在底部（网页让出栏的高度）。底板用高级材质（[flatBarSurface]），后退 / 地址栏 / 更多三块玻璃盖在上面；
+ * 栏的左右留白、块与块的间距都由 [SplitBar] 处理。向下滑动页面时底板淡出，三段式缩成只剩标题的小胶囊，网页铺满屏幕。
  */
-private object SafariSplitStyle : BarStyle {
+private object SplitBarStyle : BarStyle {
     override val id = "safari_split"
     override val docked = true
     override val splitPills = true
@@ -266,12 +266,12 @@ private object SafariSplitStyle : BarStyle {
         addressHeight = 44.dp,
         addressCorner = 22.dp,
     )
-    override val metrics = baseMetrics.scaledBy(SafariSplitScale)
+    override val metrics = baseMetrics.scaledBy(SplitBarScale)
     override val horizontalMargin = 0.dp
     override fun edgeGap(edge: BarEdge): Dp = 0.dp
 
     // 首页内容一直铺到屏幕底，栏悬浮在它上面：底部要让出 栏高度 + 呼吸空间（导航栏那一段由首页层另外加上）
-    override fun homePadding(edge: BarEdge): BarHomePadding = BarHomePadding(top = 44.dp, bottom = 86.dp * SafariSplitScale)
+    override fun homePadding(edge: BarEdge): BarHomePadding = BarHomePadding(top = 44.dp, bottom = 86.dp * SplitBarScale)
 
     @Composable
     override fun surface(

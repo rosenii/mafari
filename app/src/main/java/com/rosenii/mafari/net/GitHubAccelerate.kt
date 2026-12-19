@@ -12,8 +12,11 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * GitHub 公共加速线路：直连 + 多个公益镜像前缀，双线（多线）并发探测，先通者优先。
+ * GitHub 访问线路：**先直连**，直连不通时才退到公益镜像前缀（并发探测，先通者优先）。
  * 镜像规则：`前缀 + 完整 https URL`（与 gh-proxy / ghfast 等一致）。
+ *
+ * 约定：镜像只在「用户主动触发」的操作里作为回退使用（手动检查更新、点「下载」、加载 GitHub 上的脚本图标），
+ * 后台自动检测一律只直连，不会在用户不知情时向第三方镜像发请求。
  */
 object GitHubAccelerate {
 
@@ -93,7 +96,22 @@ object GitHubAccelerate {
         return raceFirst(timeoutMs, fetchers)
     }
 
-    /** 映射后的下载 URL：探测胜出者优先，全失败退回直连 */
-    fun pickDownloadUrl(rawUrl: String): String =
-        resolveReachable(rawUrl) ?: rawUrl
+    /** 映射后的下载 URL：直连可达就用直连；不通才并发探测镜像，全失败退回直连 */
+    fun pickDownloadUrl(rawUrl: String): String {
+        if (probe(rawUrl, 4000)) return rawUrl
+        val mirrors = MIRRORS.filter { it.isNotEmpty() }.map { map(rawUrl, it) }
+        val hit = raceFirst(6000, mirrors.map { m -> { if (probe(m)) m else null } })
+        return hit ?: rawUrl
+    }
+
+    /**
+     * 先直连，失败（返回 null）且 [allowMirrors] 为 true 时才并发尝试镜像。
+     * [fetch] 拿到的是已映射好的完整 URL。
+     */
+    fun <T> directThenMirrors(url: String, allowMirrors: Boolean, directTimeoutMs: Long, mirrorTimeoutMs: Long, fetch: (String) -> T?): T? {
+        val direct = raceFirst(directTimeoutMs, listOf { fetch(url) })
+        if (direct != null || !allowMirrors) return direct
+        val mirrors = MIRRORS.filter { it.isNotEmpty() }.map { prefix -> { fetch(map(url, prefix)) } }
+        return raceFirst(mirrorTimeoutMs, mirrors)
+    }
 }

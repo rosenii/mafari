@@ -6,6 +6,7 @@
 package com.rosenii.mafari.books.data.legado
 
 import com.rosenii.mafari.i18n.tr
+import org.mozilla.javascript.ClassShutter
 import org.mozilla.javascript.Context
 import org.mozilla.javascript.ContextFactory
 import org.mozilla.javascript.NativeJSON
@@ -27,7 +28,8 @@ class LegadoJsTimeout : Error("脚本执行超时")
  * 执行书源里的 `@js:` / `<js>` / `{{ }}`。Rhino 在 Android 上只能走解释器（optimizationLevel = -1）。
  * 每次求值新建一个全局作用域（不共享状态，多线程安全），注入 Legado 书源常用的对象：
  * `java`（[LegadoJavaBridge]）、`cookie`、`source`、`cache`，以及 `result` / `baseUrl` / `key` / `page` 等变量。
- * `Packages.java.*` / `Packages.android.*` 照常可用（书源会直接 `Packages.java.lang.Thread.sleep`、`Packages.android.graphics.BitmapFactory`）。
+ * `Packages.java.*` / `Packages.android.graphics.*` 等常用类照常可用（书源会直接 `Packages.java.lang.Thread.sleep`、`Packages.android.graphics.BitmapFactory`）；
+ * 进程执行、反射、类加载、文件系统、应用内部类等由 [SourceClassShutter] 拦截。
  */
 internal class LegadoJs(private val engine: LegadoEngine) {
 
@@ -78,12 +80,44 @@ internal class LegadoJs(private val engine: LegadoEngine) {
             cx.languageVersion = Context.VERSION_ES6
             cx.instructionObserverThreshold = 50_000
             cx.wrapFactory = NoPrimitiveWrap
+            // 书源是第三方文本：不让它经 Packages.* / getClass() 摸到进程执行、反射、类加载、文件系统和应用内部类。
+            // 书源常用的 java.lang.String / Math / Thread.sleep、java.util.*、java.net.URLEncoder、android.graphics.BitmapFactory 等照常可用。
+            cx.setClassShutter(SourceClassShutter)
             return cx
         }
 
         override fun observeInstructionCount(cx: Context, instructionCount: Int) {
             val start = cx.getThreadLocal(START_KEY) as? Long ?: return
             if (System.currentTimeMillis() - start > TIMEOUT_MS) throw LegadoJsTimeout()
+        }
+    }
+
+    /** 书源脚本可见的 Java 类：黑名单（前缀 / 全名），其余保持 Legado 兼容。 */
+    internal object SourceClassShutter : ClassShutter {
+        private val DENIED_PREFIXES = listOf(
+            "java.lang.reflect.", "java.lang.invoke.", "java.lang.ref.", "java.lang.management.",
+            "java.nio.file.", "java.nio.channels.", "java.rmi.", "java.sql.",
+            "dalvik.", "libcore.", "sun.", "jdk.", "kotlin.reflect.",
+            "android.content.", "android.app.", "android.os.", "android.system.", "android.provider.",
+            "android.accounts.", "android.telephony.", "android.net.", "android.webkit.", "android.database.",
+            "org.mozilla.", "com.rosenii.",
+        )
+        private val DENIED_EXACT = setOf(
+            "java.lang.Runtime", "java.lang.Process", "java.lang.ProcessBuilder", "java.lang.ProcessHandle",
+            "java.lang.System", "java.lang.Class", "java.lang.ClassLoader", "java.lang.Compiler",
+            "java.lang.SecurityManager", "java.lang.Module", "java.lang.ModuleLayer",
+            "java.io.File", "java.io.FileInputStream", "java.io.FileOutputStream", "java.io.FileReader",
+            "java.io.FileWriter", "java.io.RandomAccessFile", "java.net.Socket", "java.net.ServerSocket",
+            "java.net.DatagramSocket", "java.net.URLClassLoader",
+        )
+
+        /** 书源自己的桥对象（LegadoJavaBridge 等）属于 legado 包，必须放行，否则 `java.xxx()` 不可用 */
+        private const val OWN_PACKAGE = "com.rosenii.mafari.books.data.legado."
+
+        override fun visibleToScripts(fullClassName: String): Boolean {
+            if (fullClassName.startsWith(OWN_PACKAGE)) return true
+            if (fullClassName in DENIED_EXACT) return false
+            return DENIED_PREFIXES.none { fullClassName.startsWith(it) }
         }
     }
 

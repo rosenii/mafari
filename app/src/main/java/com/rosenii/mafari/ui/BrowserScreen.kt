@@ -28,7 +28,7 @@ import com.rosenii.mafari.data.AppSettings
 import com.rosenii.mafari.data.BAR_POS_FIXED_BOTTOM
 import com.rosenii.mafari.data.BAR_POS_FIXED_TOP
 import com.rosenii.mafari.data.BAR_POS_MINIMIZED
-import com.rosenii.mafari.data.BAR_POS_SAFARI_BOTTOM
+import com.rosenii.mafari.data.BAR_POS_SPLIT_BOTTOM
 import com.rosenii.mafari.data.BAR_POS_TOP
 import com.rosenii.mafari.engine.EngineSupport
 import com.rosenii.mafari.engine.gecko.GeckoDebug
@@ -324,7 +324,7 @@ fun BrowserScreen(
     val alwaysMin = settings.barPosition == BAR_POS_MINIMIZED
     // 固定在顶部 / 底部 / 悬浮三段式：不随滚动自动隐藏，也不响应滑动收起 / 缩成圆钮 / 换边；栏停靠在屏幕边缘，网页从栏的另一侧展开
     val barFixed = settings.barPosition == BAR_POS_FIXED_TOP || settings.barPosition == BAR_POS_FIXED_BOTTOM ||
-        settings.barPosition == BAR_POS_SAFARI_BOTTOM
+        settings.barPosition == BAR_POS_SPLIT_BOTTOM
     var showQuickPicker by ui::showQuickPicker
     var showGroupPicker by ui::showGroupPicker
     // 书签分组弹窗：显示开关与路径 / 锚点分开存，关闭动画期间内容不会突然消失
@@ -537,7 +537,7 @@ fun BrowserScreen(
         barFixed = barFixed,
         dockedEdge = if (barFixed) barLayout.edge else null,
         dockedBarPx = dockedBarPx,
-        compactOnScroll = settings.barPosition == BAR_POS_SAFARI_BOTTOM,
+        compactOnScroll = settings.barPosition == BAR_POS_SPLIT_BOTTOM,
     )
 
     val statusBarHeight = with(androidx.compose.ui.platform.LocalDensity.current) {

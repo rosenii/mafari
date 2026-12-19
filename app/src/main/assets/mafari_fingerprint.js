@@ -426,6 +426,11 @@
 
     if (OCP && (MASK & (CANVAS | WEBGL))) {
       var origOffscreenGetContext = OCP.getContext;
+      // convertToBlob 的副本绘制要用未被 hook 的原始方法（下面会替换 getImageData）；
+      // 之前这三个变量没有声明，运行时 ReferenceError 被 try/catch 吞掉，导致 OffscreenCanvas 导出一直没有被保护。
+      var origOCGetImageData = OC2 && OC2.getImageData;
+      var origOCPutImageData = OC2 && OC2.putImageData;
+      var origOCDrawImage = OC2 && OC2.drawImage;
       hook(OCP, 'getContext', function (orig) {
         return function getContext(type) {
           var result = Reflect.apply(orig, this, arguments);

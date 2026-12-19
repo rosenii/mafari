@@ -23,7 +23,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -52,14 +51,31 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** 启动时自动检查更新的进程级状态：同一进程只检查一次（旋转屏幕等重组不会重复请求）。 */
+/**
+ * 启动时自动检查更新：同一进程只查一次，且距上次成功检查不足 [MIN_INTERVAL_MS]（12 小时）时跳过。
+ * 自动检查只直连 GitHub，不经任何第三方镜像；用户手动「检查更新」才会在直连不通时退到镜像。
+ */
 object UpdateChecker {
     @Volatile
     var checkedThisProcess = false
 
-    /** 有可提示的新版本则返回，否则 null（网络失败、已是最新、已被用户忽略都返回 null）。 */
+    private const val PREFS = "mafari_update"
+    private const val KEY_LAST_OK = "last_ok_check"
+    private const val MIN_INTERVAL_MS = 12L * 60 * 60 * 1000
+
+    /** 距上次成功的自动检查是否已过间隔（时钟被往回调时也视为到期） */
+    fun isDue(context: Context): Boolean {
+        val last = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_LAST_OK, 0L)
+        val now = System.currentTimeMillis()
+        return last == 0L || now < last || now - last >= MIN_INTERVAL_MS
+    }
+
+    /** 有可提示的新版本则返回，否则 null（网络失败、已是最新、已被用户忽略、未到间隔都返回 null）。 */
     fun findPending(context: Context, ignored: String, channel: Int): AppRelease? {
-        val rel = fetchLatestRelease(channel) ?: return null
+        if (!isDue(context)) return null
+        val rel = fetchLatestRelease(channel, allowMirrors = false) ?: return null
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putLong(KEY_LAST_OK, System.currentTimeMillis()).apply()
         if (!isUpdateAvailable(context, rel, channel)) return null
         if (rel.version.removePrefix("v") == ignored.removePrefix("v")) return null
         return rel
@@ -182,7 +198,7 @@ object UpdateDownload {
         val expected = expectedSha256
         if (expected == null) {
             phase = UpdatePhase.DONE
-            Toast.makeText(context, tr("更新已下载完成，点击安装"), Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tr("更新已下载完成，点击后在「打开方式」中选择安装"), Toast.LENGTH_SHORT).show()
             return
         }
         val appCtx = context.applicationContext
@@ -194,7 +210,7 @@ object UpdateDownload {
                 if (gen != generation || phase != UpdatePhase.DOWNLOADING) return@post
                 if (actual != null && UpdateIntegrity.same(expected, actual)) {
                     phase = UpdatePhase.DONE
-                    Toast.makeText(appCtx, tr("更新已下载完成，点击安装"), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(appCtx, tr("更新已下载完成，点击后在「打开方式」中选择安装"), Toast.LENGTH_SHORT).show()
                 } else {
                     Downloader.delete(appCtx, taskId)
                     taskId = 0L
@@ -218,7 +234,10 @@ object UpdateDownload {
         phase = UpdatePhase.IDLE
     }
 
-    /** 直接唤起系统默认安装器打开安装包；安装来源授权由系统安装器自己处理 */
+    /**
+     * 用系统「打开方式」选择器打开安装包，由用户挑选处理它的应用（系统安装器、文件管理器等）。
+     * 本应用不声明「安装未知应用」权限，也不直接调用安装器：安装来源授权由用户选中的应用自己处理。
+     */
     fun install(context: Context) {
         val uri = apkUri
         val readable = uri != null && runCatching { context.contentResolver.openInputStream(uri)?.close() }.isSuccess
@@ -230,16 +249,14 @@ object UpdateDownload {
             phase = UpdatePhase.IDLE
             return
         }
-        // 直接把安装包交给系统安装器：未授权「安装未知应用」时，系统安装器会自己弹出授权提示，
-        // 不需要先跳到本应用的授权设置页
-        val ok = runCatching {
-            context.startActivity(
-                Intent(Intent.ACTION_VIEW)
-                    .setDataAndType(uri, APK_MIME)
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        }.isSuccess
-        if (!ok) Toast.makeText(context, tr("无法唤起系统安装器，请在下载页打开安装包"), Toast.LENGTH_LONG).show()
+        val view = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, APK_MIME)
+            .setClipData(android.content.ClipData.newRawUri("", uri))
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val chooser = Intent.createChooser(view, tr("打开方式"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val ok = runCatching { context.startActivity(chooser) }.isSuccess
+        if (!ok) Toast.makeText(context, tr("没有可打开安装包的应用，请在下载页打开安装包"), Toast.LENGTH_LONG).show()
     }
 }
 

@@ -1964,10 +1964,11 @@ CSV 导入 · 加密存储 · 自动填充	CSV import · Encrypted storage · Au
 用于「{0}」	For "{0}"
 选定后，之后在此应用里会直接列出这个账号	Once chosen, this account will be listed directly in this app from now on
 找不到下载好的安装包	Can't find the downloaded installer
-更新已下载完成，点击安装	Update downloaded; tap to install
+更新已下载完成，点击后在「打开方式」中选择安装	Update downloaded; tap, then choose an app under “Open with” to install
 安装包已不存在，请重新下载	The installer no longer exists; please download it again
 请先允许 Mafari 安装应用，返回后再点「安装」	Allow Mafari to install apps first, then come back and tap "Install"
-无法唤起系统安装器，请在下载页打开安装包	Can't launch the system installer; open the package from the Downloads page
+没有可打开安装包的应用，请在下载页打开安装包	No app can open the package; open it from the Downloads page
+打开方式	Open with
 更新已就绪	Update ready
 已暂停（可在下载页继续）	Paused (resume from the Downloads page)
 正在连接…	Connecting…

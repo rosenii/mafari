@@ -71,7 +71,7 @@ class PasswordCsvTest {
     }
 
     @Test
-    fun safariOnePasswordLastPassKeePassDashlane() {
+    fun importSourcesOnePasswordLastPassKeePassDashlane() {
         assertEquals("Safari / iCloud 钥匙串", PasswordCsv.parse("Title,URL,Username,Password,Notes,OTPAuth\nA,https://a.com,u,p,,\n").format)
         assertEquals("1Password", PasswordCsv.parse("Title,Url,Username,Password,Notes,Type\nA,https://a.com,u,p,,Login\n").format)
         val lp = PasswordCsv.parse("url,username,password,totp,extra,name,grouping,fav\nhttps://a.com,u,p,,n,A,,0\n")

@@ -153,11 +153,8 @@ object RemoteIconLoader {
     private fun fetchIcon(url: String): Bitmap? {
         if (url.startsWith("data:", ignoreCase = true)) return decodeDataUri(url)
         if (GITHUB_HOST.containsMatchIn(url)) {
-            // 直连 + 各加速镜像并发，先成功者胜出
-            val fetchers = GitHubAccelerate.MirrorPrefixes.map { prefix ->
-                { fetchWithReferer(GitHubAccelerate.map(url, prefix)) }
-            }
-            return GitHubAccelerate.raceFirst(9000, fetchers)
+            // 只直连：图标加载属于后台行为，不向第三方镜像发请求（取不到时由调用方退回站点 favicon）
+            return GitHubAccelerate.directThenMirrors(url, allowMirrors = false, directTimeoutMs = 8000, mirrorTimeoutMs = 9000) { fetchWithReferer(it) }
         }
         val candidates = if (url.startsWith("http://", ignoreCase = true)) listOf("https://" + url.substring(7), url) else listOf(url)
         for (candidate in candidates) {
