@@ -86,6 +86,10 @@ class FavoritesStore(context: Context) {
     var homeGroupIds by mutableStateOf<List<String>>(emptyList())
         private set
 
+    /** 已从首页移除（书签本身仍保留在书签页）的书签 id。首页收藏栏跳过它们。 */
+    var homeHiddenIds by mutableStateOf<Set<String>>(emptySet())
+        private set
+
     /** 书签分组弹窗的排列方式：false 竖排（默认），true 横排。 */
     var groupPopupGrid by mutableStateOf(false)
         private set
@@ -94,6 +98,7 @@ class FavoritesStore(context: Context) {
         current = this
         loadFolders()
         loadHomeGroups()
+        loadHomeHidden()
         if (needsPersist) persist()
         if (!useDb) {
             // 旧版本的明文书签 / 旧算法套件的密文：读得出来就立即以当前套件重新加密一次（读不出来绝不覆盖）
@@ -225,6 +230,52 @@ class FavoritesStore(context: Context) {
         }
     }
 
+    private fun loadHomeHidden() {
+        homeHiddenIds = if (useDb && db != null) {
+            runCatching { BookmarkDb.loadHomeHidden(db) }
+                .onFailure { Diag.log("bookmarks: load home hidden failed: ${it.message}") }
+                .getOrDefault(emptySet())
+        } else {
+            prefs.getString(KEY_HOME_HIDDEN, null).orEmpty().split(',').filter { it.isNotBlank() }.toSet()
+        }
+    }
+
+    private fun persistHomeHidden() {
+        val snapshot = homeHiddenIds
+        val database = db
+        if (useDb && database != null) {
+            AppDatabase.io.execute {
+                runCatching { BookmarkDb.saveHomeHidden(database, snapshot) }
+                    .onFailure { Diag.log("bookmarks: save home hidden failed: ${it.message}") }
+            }
+        } else {
+            prefs.edit().putString(KEY_HOME_HIDDEN, snapshot.joinToString(",")).apply()
+        }
+    }
+
+    /** 首页点 ×：只把书签从首页收藏栏移除，书签仍留在书签页（原分组）里。[index] 是总列表下标。 */
+    fun hideFromHome(index: Int) {
+        val f = items.getOrNull(index) ?: return
+        if (f.id in homeHiddenIds) return
+        homeHiddenIds = homeHiddenIds + f.id
+        persistHomeHidden()
+    }
+
+    /** 编辑弹窗里的「加入到首页收藏栏」开关：[visible] = false 等同于首页点 ×。 */
+    fun setHomeVisible(id: String, visible: Boolean) {
+        if (visible) showOnHome(id) else if (id !in homeHiddenIds && items.any { it.id == id }) {
+            homeHiddenIds = homeHiddenIds + id
+            persistHomeHidden()
+        }
+    }
+
+    /** 让之前从首页移除的书签重新出现在首页。 */
+    fun showOnHome(id: String) {
+        if (id !in homeHiddenIds) return
+        homeHiddenIds = homeHiddenIds - id
+        persistHomeHidden()
+    }
+
     private fun readLegacyHomeGroups(): BookmarkDb.HomeGroupConfig? {
         prefs.getString(KEY_HOME_GROUPS, null)?.let { raw ->
             runCatching { BookmarkDb.parseHomeGroups(raw) }.getOrNull()?.let { return it }
@@ -304,7 +355,9 @@ class FavoritesStore(context: Context) {
      */
     fun homeEntries(): List<Pair<Int, Favorite>> =
         items.withIndex()
-            .filter { (_, f) -> f.group.ifBlank { Favorite.GROUP_PERSONAL } == Favorite.GROUP_PERSONAL }
+            .filter { (_, f) ->
+                f.group.ifBlank { Favorite.GROUP_PERSONAL } == Favorite.GROUP_PERSONAL && f.id !in homeHiddenIds
+            }
             .map { it.index to it.value }
 
     /** 「个人收藏」是系统保留分组：不能删除。 */
@@ -525,6 +578,41 @@ class FavoritesStore(context: Context) {
         }
     }
 
+
+    /** 批量删除（书签页「选择」模式）：按 id 删，返回实际删除数。 */
+    fun removeByIds(ids: Set<String>): Int {
+        if (ids.isEmpty()) return 0
+        val before = items.size
+        items.removeAll { it.id in ids }
+        val removed = before - items.size
+        if (removed > 0) persist()
+        return removed
+    }
+
+    /** 批量移动到分组 [group]（可用 / 分层，不存在则新建）：返回实际移动数。 */
+    fun moveToGroup(ids: Set<String>, group: String): Int {
+        val target = group.split('/').map { it.trim() }.filter { it.isNotEmpty() }
+            .joinToString("/").ifBlank { Favorite.GROUP_PERSONAL }
+        var moved = 0
+        for (i in items.indices) {
+            val f = items[i]
+            if (f.id in ids && f.group.ifBlank { Favorite.GROUP_PERSONAL } != target) {
+                items[i] = f.copy(group = target)
+                moved++
+            }
+        }
+        if (moved > 0) persist()
+        return moved
+    }
+
+    /** 删除全部书签（保留分组结构），返回删除数。 */
+    fun clearAllBookmarks(): Int {
+        val n = items.size
+        if (n == 0) return 0
+        items.clear()
+        persist()
+        return n
+    }
 
     fun reset() {
         items.clear()
@@ -858,6 +946,7 @@ class FavoritesStore(context: Context) {
         private const val KEY_FOLDERS = "favorites_folders"
         /** 首页书签分组配置的旧存储键（备份恢复写回 / 加密库不可用时使用），明文 JSON，见 [BookmarkDb.homeGroupsToJson]。 */
         private const val KEY_HOME_GROUPS = "home_groups"
+        private const val KEY_HOME_HIDDEN = "home_hidden_ids"
         /** 旧版本把首页分组 id 放在应用设置里的位置（升级 / 旧备份时一次性导入加密库） */
         private const val SETTINGS_PREFS = "mafari_settings"
         private const val LEGACY_SETTINGS_HOME_GROUP_IDS = "home_group_ids"

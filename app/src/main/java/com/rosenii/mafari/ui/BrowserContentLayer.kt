@@ -231,7 +231,8 @@ internal fun BrowserUiState.BrowserContentLayer(
                     onOpen = { state.openOrReuse(it, tab.incognito, fromStartPage = true) },
                     onToggleEdit = { favEditing = !favEditing },
                     // 首页只显示「个人收藏」分组：回调里的下标是首页列表里的位置，要换算回总列表的下标
-                    onRemove = { pos -> homeFavEntries.getOrNull(pos)?.let { favorites.remove(it.first) } },
+                    // 只从首页移除，书签仍保留在书签页
+                    onRemove = { pos -> homeFavEntries.getOrNull(pos)?.let { favorites.hideFromHome(it.first) } },
                     onMove = { from, to ->
                         val a = homeFavEntries.getOrNull(from)?.first
                         val b = homeFavEntries.getOrNull(to)?.first

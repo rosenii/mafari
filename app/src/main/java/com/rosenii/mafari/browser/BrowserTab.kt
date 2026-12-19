@@ -156,6 +156,10 @@ class BrowserTab(
     @Volatile internal var proceedTarget: String? = null
     /** WebView：最近一次主框架证书错误的主机 / 证书指纹 / 错误集合；用户点「继续」时据此登记例外（只放行同一张证书） */
     @Volatile internal var pendingSsl: PendingSsl? = null
+
+    /** WebView：当前正显示着自绘错误页（loadDataWithBaseURL）时，对应的失败地址；刷新要重新导航到它，而不是 reload 这个 data 历史项 */
+    @Volatile internal var webErrorFor: String? = null
+    @Volatile internal var webErrorShownAt = 0L
     /** WebView：已在 onReceivedSslError 里自己渲染过证书错误页的地址与时间，避免随后的 onReceivedError 再渲染一次 */
     @Volatile internal var sslPageShownFor: String? = null
     @Volatile internal var sslPageShownAt = 0L
@@ -693,11 +697,21 @@ class BrowserTab(
 
     private fun engineStop() = ops.stop()
 
-    private fun engineReload() = ops.reload()
+    private fun engineReload() {
+        // WebView 的自绘错误页是 loadDataWithBaseURL 的 data: 历史项，直接 reload() 会重放这个 data 页：
+        // 先闪出系统默认错误页，随后标题变成「内嵌图片」的空白页。改成重新导航到失败的网址
+        val failing = webErrorFor
+        if (!isGecko && !failing.isNullOrEmpty()) {
+            engineLoad(failing, replace = true)
+            return
+        }
+        ops.reload()
+    }
 
     internal fun engineLoad(target: String, replace: Boolean = false) {
         proceedTarget = null // 换了地址：之前错误页上的「继续」不再有效
         pendingSsl = null
+        webErrorFor = null
         if (replace) ops.loadReplacing(target) else ops.load(target)
     }
 
@@ -963,6 +977,8 @@ class BrowserTab(
         val canBind = p != null && ErrorPages.sameUrl(p.url, failingUrl) && !SslExceptions.allows(p.host, p.fp, p.mask, incognito)
         val shown = if (spec.canProceed && !canBind) ErrorPages.withoutProceed(spec) else spec
         proceedTarget = if (shown.canProceed && failingUrl.startsWith("https://", ignoreCase = true)) failingUrl else null
+        webErrorFor = failingUrl
+        webErrorShownAt = android.os.SystemClock.uptimeMillis()
         view.loadDataWithBaseURL(failingUrl, ErrorPages.render(shown, failingUrl, displayDark), "text/html", "UTF-8", failingUrl)
     }
 

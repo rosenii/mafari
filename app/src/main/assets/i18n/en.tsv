@@ -2729,3 +2729,13 @@ Cookie 没有时间信息，选择任意非关闭项都会清除全部 Cookie，
 模糊度	Blur amount
 自定义搜索引擎	Custom search engine
 文件名	File name
+反选	Invert
+移动	Move
+已选择 {0} 项	{0} selected
+删除书签	Delete bookmarks
+将删除选中的 {0} 个书签，此操作无法撤销。	The {0} selected bookmarks will be deleted. This can't be undone.
+已删除 {0} 个书签	Deleted {0} bookmarks
+将删除全部 {0} 个书签（分组会保留为空），此操作无法撤销。	All {0} bookmarks will be deleted (groups are kept, empty). This can't be undone.
+已移动 {0} 个书签	Moved {0} bookmarks
+加入到首页收藏栏	Add to home favorites
+关闭后书签仍保留在书签页，只是不在首页显示	If off, the bookmark stays in Bookmarks but isn't shown on the home page

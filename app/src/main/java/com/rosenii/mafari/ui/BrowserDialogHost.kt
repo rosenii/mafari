@@ -846,8 +846,9 @@ BrowserChunk {
                 prefillName = bookmarkPrefillName,
                 prefillUrl = bookmarkPrefillUrl,
                 onDismiss = { showBookmarkCreate = false },
-                onConfirm = { name, url, group, pinned ->
+                onConfirm = { name, url, group, pinned, onHome ->
                     favorites.add(name, url, group, pinned)
+                    favorites.items.lastOrNull()?.let { favorites.setHomeVisible(it.id, onHome) }
                     showBookmarkCreate = false
                     android.widget.Toast.makeText(context, tr("添加书签成功"), android.widget.Toast.LENGTH_SHORT).show()
                 },
