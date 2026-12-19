@@ -221,16 +221,9 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     var reclaimable by remember { mutableStateOf(0L) }
     LaunchedEffect(Unit) { reclaimable = withContext(Dispatchers.IO) { CacheCleaner.reclaimableBytes(context) } }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                )
-            }
-            settings.updateWallpaper(uri.toString())
-        }
+    // 壁纸：系统照片选择器（Photo Picker），不需要文件权限，只授权用户选中的那张图
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) settings.importWallpaper(uri)
     }
 
     val backdrop = rememberLayerBackdrop()
@@ -501,7 +494,7 @@ fun SettingsScreen(
                                 AppDropdownPreference(
                                     backdrop = if (glass) backdrop else null,
                                     title = tr("外部链接打开方式"),
-                                    items = listOf(tr("应用内打开"), tr("自定义标签页"), tr("其他浏览器")),
+                                    items = listOf(tr("Mafari内打开"), tr("custom tab"), tr("其他浏览器")),
                                     selectedIndex = settings.linkOpenMode.coerceIn(0, 2),
                                     onSelectedIndexChange = { settings.updateLinkOpenMode(it) },
                                 )
@@ -899,7 +892,7 @@ fun SettingsScreen(
                         title = tr("选择壁纸"),
                         onClick = {
                             showWallpaper = false
-                            picker.launch(arrayOf("image/*"))
+                            picker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         },
                     )
                     WallpaperDialogRow(

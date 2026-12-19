@@ -718,7 +718,7 @@ class AppSettings(context: Context) {
         else -> 0 // 立体 / 深色 → 新默认
     }
 
-    /** 外部链接打开方式：0=应用内打开 1=交给其他浏览器（询问） */
+    /** 外部链接打开方式：0=Mafari内打开 1=custom tab 2=交给其他浏览器（询问）；其他应用的 Custom Tabs 请求同样按它分流 */
     var linkOpenMode by mutableStateOf(prefs.getInt(KEY_LINK_MODE, 0))
         private set
 
@@ -903,6 +903,29 @@ class AppSettings(context: Context) {
     fun updateThemeMode(mode: Int) {
         themeMode = mode.coerceIn(0, 2)
         prefs.edit().putInt(KEY_THEME, themeMode).apply()
+    }
+
+    /**
+     * 照片选择器（Photo Picker）选出来的图片：它给的 content:// 授权是临时的（重启 / 清理后可能失效），
+     * 所以复制一份到应用私有目录，壁纸用这份本地副本的 file:// 地址。复制在后台线程做，完成后回主线程生效；
+     * 复制失败就退回原 uri。
+     */
+    fun importWallpaper(source: android.net.Uri) {
+        Thread {
+            val dir = java.io.File(appContext.filesDir, "wallpaper").apply { mkdirs() }
+            val target = java.io.File(dir, "wallpaper_${System.currentTimeMillis()}")
+            val copied = runCatching {
+                appContext.contentResolver.openInputStream(source)?.use { input ->
+                    target.outputStream().use { input.copyTo(it) }
+                } != null && target.length() > 0
+            }.getOrDefault(false)
+            val result = if (copied) android.net.Uri.fromFile(target).toString() else source.toString()
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                updateWallpaper(result)
+                // 清掉以前复制过的旧副本
+                if (copied) dir.listFiles()?.filter { it != target }?.forEach { it.delete() }
+            }
+        }.start()
     }
 
     fun updateWallpaper(uri: String) {
