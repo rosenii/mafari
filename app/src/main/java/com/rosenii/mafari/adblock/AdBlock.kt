@@ -808,7 +808,7 @@ object AdBlock {
     val fingerprintActive: Boolean get() = fpMask != 0
 
     /**
-     * 自上次「从全关到开启」以来被指纹保护处理过的读取次数（页面经 [TrustedChannel] 低频上报，仅作展示）；
+     * 自上次「从全关到开启」以来被指纹保护处理过的读取次数（注入脚本经控制台单向低频上报，仅作展示）；
      * 持久化，重启不清零，全部关闭后再开启时重新计数。
      */
     var fpReads by mutableLongStateOf(0L)
@@ -886,6 +886,31 @@ object AdBlock {
 
     private const val FP_CFG_TOKEN = "/*@MAFARI_FP_CFG@*/null"
 
+    /** 统计口令占位符（脚本里的字符串字面量内）。 */
+    private const val FP_REPORT_PLACEHOLDER = "/*@MAFARI_FP_TOKEN@*/"
+
+    /**
+     * 每个进程一个随机口令：注入脚本用它标记「被处理的读取次数」控制台消息，原生据此认出并吞掉。
+     * 它只出现在 document-start 注入的脚本源码里，页面读不到。
+     */
+    private val fpReportToken: String by lazy {
+        val b = ByteArray(12)
+        java.security.SecureRandom().nextBytes(b)
+        "mfp" + b.joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * WebChromeClient.onConsoleMessage 里先调一次：是指纹保护的统计消息就记账并返回 true（调用方应直接吞掉，
+     * 不进调试日志），否则返回 false。口令不符的一律当普通页面消息。
+     */
+    fun consumeFingerprintReport(message: String?): Boolean {
+        val m = message ?: return false
+        if (!m.startsWith(fpReportToken)) return false
+        val n = m.substring(fpReportToken.length).removePrefix(":").trim().toLongOrNull() ?: return true
+        recordFingerprintReads(n.coerceIn(0L, 100_000L))
+        return true
+    }
+
     /**
      * 把配置内联进脚本模板，得到这组来源规则专属的 document-start 脚本。
      * rules：脚本运行时 self.origin 必须命中的规则（同时也是注册规则）；
@@ -900,7 +925,7 @@ object AdBlock {
             .put("rules", JSONArray(rules.toList()))
             .put("embedders", JSONArray(embedders.toList()))
             .toString()
-        return template.replace(FP_CFG_TOKEN, json)
+        return template.replace(FP_CFG_TOKEN, json).replace(FP_REPORT_PLACEHOLDER, fpReportToken)
     }
 
     @Volatile private var fpJs: String? = null
@@ -974,11 +999,12 @@ object AdBlock {
      */
     const val COSMETIC_JS = """(function(){
   try {
-    if (window.__mafariAdblockInit) return;
-    // 先确认桥已就绪再占位：桥没准备好时，后面的兜底注入还能再试
-    if (typeof MafariAdblock === 'undefined') return;
+    // 取走桥并立刻从 window 删掉：页面探测不到 MafariAdblock，也没有「已初始化」全局标记；再次注入时桥已不在，天然幂等
+    var bridge = window.MafariAdblock;
+    if (!bridge) return;
     var host = location.hostname;
     if (!host) return;
+    try { delete window.MafariAdblock; } catch (e) {}
     var topHost = host;
     try {
       var ao = location.ancestorOrigins;
@@ -1001,7 +1027,6 @@ object AdBlock {
         if (!root) return false;
         if (!st) {
           st = document.createElement('style');
-          st.setAttribute('data-mafari-adblock', '1');
           st.textContent = css;
         }
         if (!st.isConnected) root.appendChild(st);
@@ -1014,16 +1039,14 @@ object AdBlock {
       var watch = new MutationObserver(function () { if (st && !st.isConnected) mount(); });
       if (document.documentElement) watch.observe(document.documentElement, { childList: true });
     }
-    if (typeof MafariAdblock.postMessage === 'function') {
+    if (typeof bridge.postMessage === 'function') {
       // 主路径：WebMessageListener。本框架的 host 由原生按来源判定，这里只带顶层站点；CSS 异步回来
-      MafariAdblock.onmessage = function (e) { if (e && typeof e.data === 'string') apply(e.data); };
-      window.__mafariAdblockInit = 1;
-      MafariAdblock.postMessage(topHost);
-    } else if (typeof MafariAdblock.css === 'function') {
+      bridge.onmessage = function (e) { if (e && typeof e.data === 'string') apply(e.data); };
+      bridge.postMessage(topHost);
+    } else if (typeof bridge.css === 'function') {
       // 降级路径：系统 WebView 不支持 WebMessageListener 时的同步桥
       var css = '';
-      try { css = MafariAdblock.css(host, topHost); } catch (e) { return; }
-      window.__mafariAdblockInit = 1;
+      try { css = bridge.css(host, topHost); } catch (e) { return; }
       apply(css);
     }
   } catch (e) {}

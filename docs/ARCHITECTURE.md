@@ -55,7 +55,7 @@ MainActivity ──► BrowserScreen（Compose，约 3000 行：手势 / 弹层 
                   ├─ NavDisplay(backStack: AppRoute) ─ Settings / About / Downloads / Library / Extensions / BackupPage …（栈底永远是 Browser）
                   ├─ HomeScreen（主页）· BrowserBottomBar（底栏 / 地址栏）· BrowserMenuPanels（更多面板 / 标签面板）
                   └─ BrowserState（标签集合 + 切换 / 恢复 / 回收）
-                       └─ BrowserTab（每标签一个）──┬─ WebView ── AdBlock / FingerprintInjector / GmBridge / TrustedChannel …
+                       └─ BrowserTab（每标签一个）──┬─ WebView ── AdBlock / FingerprintInjector / GmBridge …
                                                     └─ GeckoTabEngine（GeckoSession + GeckoView，可惰性、可回收）
                                                           └─ GeckoRuntimeHolder（进程内唯一 GeckoRuntime，首次需要才创建）
 其它入口：WebAppActivity（「添加到桌面」轻应用，仅 WebView）· DownloadService（前台服务）· DownloadActionReceiver / GmNotificationReceiver
@@ -183,7 +183,7 @@ MainActivity ──► BrowserScreen（Compose，约 3000 行：手势 / 弹层 
 - **去广告**：`AdBlockEngine`（纯 Kotlin：解析 + 域名索引 → token 倒排 → 兜底匹配）+ `AdBlock`（单例：订阅 / 重建 / WebView 接入）；`AdBlockScreen` 为设置页。
   请求拦截 `shouldInterceptRequest` → `AdBlock.intercept`（含 `TrackerList` 第三方统计域名）；元素隐藏在 document-start 脚本里经 `MafariAdblock.css()` 取（`cssFor` LRU）。
   规则变化 → `requestRebuild()`（150ms 防抖）→ 后台 `compileNow()`，订阅按文件时间戳缓存。订阅内容不可信：选择器含 `{ } ;` 一律拒绝。
-- **指纹保护（WebView）**：`FingerprintInjector` 按 origin 注册 document-start 脚本，配置由原生内联、页面不可查询；`FpPreregistry` 管豁免站点；`TrustedChannel`（`MafariTrusted`，WebMessageListener）只承载低频、需严格来源的操作。细节与降级路径见 `FINGERPRINT.md`。
+- **指纹保护（WebView）**：`FingerprintInjector` 按 origin 注册 document-start 脚本，配置由原生内联、页面不可查询；`FpPreregistry` 管豁免站点；页面里不留任何原生对象：统计经注入脚本取走的 console.log 单向上报，不再有 `MafariTrusted`。细节与降级路径见 `FINGERPRINT.md`。
 - **Gecko**：`GeckoProtection`（ETP / 指纹 / DoH / 仅 HTTPS…）+ `GeckoPrefs`（`about:config` 反射写入，Gecko 未启动只记录期望值，启动后统一 flush）+ `CookieControl.pushGecko`。设置页按当前内核只显示 `PrivacyEnhanceScreen`（WebView）或 `GeckoProtectionScreen`（Gecko）之一。
 - 功能置灰：`GeckoFeatureGate`（Gecko 下不支持的功能行置灰 + toast）。
 

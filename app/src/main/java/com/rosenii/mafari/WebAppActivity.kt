@@ -635,6 +635,7 @@ open class WebAppActivity : ComponentActivity() {
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
+                if (com.rosenii.mafari.adblock.AdBlock.consumeFingerprintReport(message.message())) return true
                 WebViewDebug.logConsole(message)
                 return super.onConsoleMessage(message)
             }

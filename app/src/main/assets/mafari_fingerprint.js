@@ -121,15 +121,18 @@
     MASK = MASK & 15;
     if (!MASK) return;
 
-    // 低频统计：只累计「被处理的读取次数」，在页面隐藏 / 卸载时经 WebMessageListener 上报一次。
-    // 只有主框架上报；通道对象在 document-start 就被捕获，之后页面改写 window.MafariTrusted 不影响。
-    // 上报内容只有一个计数，页面伪造也只能影响它自己的计数；没有该通道（降级 / 未安装）时是 no-op。
+    // 低频统计：只累计「被处理的读取次数」，在页面隐藏 / 卸载时上报一次。
+    // 页面里没有任何原生对象（不再有 MafariTrusted）：计数经 document-start 就取走的 console.log 单向交给原生，
+    // 原生按「每个进程随机的口令」认出这条消息并吞掉；页面之后改写 console 既看不到也拦不住。
+    // 口令只存在于本脚本的闭包里；伪造它的页面最多只能影响展示用的计数。降级 / 口令缺失时是 no-op。
     var reads = 0;
     var post = null;
     try {
-      var channel = window.MafariTrusted;
-      if (channel && typeof channel.postMessage === 'function' && window.top === window) {
-        post = channel.postMessage.bind(channel);
+      var REPORT = '/*@MAFARI_FP_TOKEN@*/';
+      if (REPORT && REPORT.indexOf('@') < 0 && window.top === window && typeof console === 'object' &&
+          typeof console.log === 'function') {
+        var nativeLog = console.log.bind(console);
+        post = function (n) { nativeLog(REPORT + ':' + n); };
       }
     } catch (_) {}
 
@@ -139,7 +142,7 @@
       if (!post || !reads) return;
       var n = reads;
       reads = 0;
-      try { post(JSON.stringify({ op: 'fp.stats', n: n })); } catch (_) {}
+      try { post(n); } catch (_) {}
     }
 
     if (post) {
@@ -641,8 +644,10 @@
         var key = hashString(String(ctx.font) + '|' + String(text));
         var factor = 1 + (((key % 2001) - 1000) / 1000) * 3e-4;
         return new Proxy(metrics, {
-          get: function (target, prop, receiver) {
-            var value = Reflect.get(target, prop, receiver);
+          get: function (target, prop) {
+            // receiver 必须是真实的 TextMetrics：把代理本身当 receiver 会让原生 getter 抛 Illegal invocation，
+            // 页面一读 width 就报错
+            var value = Reflect.get(target, prop, target);
             return typeof value === 'number' ? value * factor : value;
           }
         });

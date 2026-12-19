@@ -12,11 +12,14 @@
   'use strict';
   var win = window;
   try {
-    if (window.__mafariAdblockInit) return;
-    // 先确认桥已就绪再占位：桥没准备好时，后面的兜底注入还能再试
-    if (typeof MafariAdblock === 'undefined') return;
+    // 桥对象在页面世界里只存在到本脚本取走它为止：取走后立刻从 window 删掉，页面既探测不到 MafariAdblock，
+    // 也没有任何「已初始化」之类的全局标记。再次注入（兜底路径）时对象已不在，天然幂等。
+    // 桥没准备好时不取、不删，后面的兜底注入还能再试。
+    var bridge = window.MafariAdblock;
+    if (!bridge) return;
     var host = location.hostname;
     if (!host) return;
+    try { delete window.MafariAdblock; } catch (e) {}
     var topHost = host;
     try {
       var ao = location.ancestorOrigins;
@@ -44,7 +47,6 @@
         if (!root) return false;
         if (!st) {
           st = document.createElement('style');
-          st.setAttribute('data-mafari-adblock', '1');
           st.textContent = css;
         }
         if (!st.isConnected) root.appendChild(st);
@@ -491,18 +493,16 @@
       }
     }
 
-    if (typeof MafariAdblock.postMessage === 'function') {
+    if (typeof bridge.postMessage === 'function') {
       // 主路径：WebMessageListener。本框架的 host 由原生按来源判定，这里只带顶层站点；规则异步回来
-      MafariAdblock.onmessage = function (e) {
+      bridge.onmessage = function (e) {
         if (e && typeof e.data === 'string') applyPayload(e.data);
       };
-      window.__mafariAdblockInit = 1;
-      MafariAdblock.postMessage(topHost);
-    } else if (typeof MafariAdblock.css === 'function') {
+      bridge.postMessage(topHost);
+    } else if (typeof bridge.css === 'function') {
       // 降级路径：系统 WebView 不支持 WebMessageListener 时的同步桥
       var out = '';
-      try { out = MafariAdblock.css(host, topHost); } catch (e) { return; }
-      window.__mafariAdblockInit = 1;
+      try { out = bridge.css(host, topHost); } catch (e) { return; }
       applyPayload(out);
     }
   } catch (e) {}

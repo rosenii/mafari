@@ -116,10 +116,6 @@ internal fun BrowserTab.setupWebView() {
         loading = false
         errorText = tr("指纹保护：{0} 未能在加载前注册保护，已停止加载", runCatching { Uri.parse(target).host }.getOrNull().orEmpty())
     }
-    // 低频可信通道（豁免请求、统计上报）：来源由 WebView 校验，与指纹配置无关；不支持时静默跳过
-    TrustedChannel.install(webView, object : TrustedChannel.Host {
-        override fun onFingerprintExemptRequested(origin: WebOrigin) = handleFpExemptRequest(origin)
-    })
     // 密码填充 / 保存：和 Gecko 标签同一套应用内弹窗（见 WebLoginChannel）。装上后关掉本 WebView 的系统自动填充，
     // 否则系统的下拉 / 保存提示会和应用弹窗同时出现；不支持（WebView 太旧）时保持系统自动填充不变
     runCatching {
@@ -133,7 +129,6 @@ internal fun BrowserTab.setupWebView() {
                 ui(p)
                 return true
             }
-            override fun evalJs(js: String) { webView.evaluateJavascript(js, null) }
         }).install(webView)
         if (ok) webView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
     }.onFailure { Diag.log("web login channel failed: ${it.message}") }
@@ -563,6 +558,7 @@ internal fun BrowserTab.setupWebView() {
         }
 
         override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
+            if (AdBlock.consumeFingerprintReport(message.message())) return true
             if (!incognito) WebViewDebug.logConsole(message)
             return super.onConsoleMessage(message)
         }
