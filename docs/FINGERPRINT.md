@@ -196,3 +196,25 @@ Worker、WebGL2 PBO、所有 CSS 字体探测、OfflineAudioContext 的 `getChan
 > 集合外的跨源框架不保护；未预注册的重定向落点按「兜底策略」止损，但那一次加载本身可能没有保护。
 
 不要写成「自动覆盖所有跨源 iframe」或「所有重定向都受保护」。
+
+
+## 10. 3.1 加固与页面痕迹收敛
+
+**指纹脚本（`mafari_fingerprint.js`，测试：`tools/fp-test/run.js`，用 vm 多领域桩环境，14 项）**
+
+| 漏洞 | 修复 |
+|---|---|
+| 页面改写 `Reflect.apply` / `WeakMap.prototype.get/set` / `Math.imul` / `Number` / `HTMLCanvasElement.prototype.width` / `ImageData.prototype.data` / `%TypedArray%.prototype.length` 等，扰动被绕过，或 hook 内抛错导致页面画布 API 直接失效（原版实测：篡改 `Reflect.apply` 后 `getContext` 抛错） | 原语与访问器在 document-start 固化，之后只用固化引用 |
+| `iframe.contentWindow` / `contentDocument` / `window.open()` 取得同源新领域，再读未 hook 的原型 | 这些入口返回前给同源未处理领域补 hook（以 `W.Function.prototype` 为领域键）；iframe `load`（捕获）再补一次。跨源 / sandbox 窗口读 origin 会抛错，直接放过 |
+| OfflineAudioContext + `getChannelData`（最常见音频指纹）无保护 | 离线渲染结果在 `complete` 事件 / `startRendering` Promise 上标记，首次 `getChannelData` 一次性扰动，`copyFromChannel` 与之一致；实时播放的 AudioBuffer 不动 |
+| `measureText` 返回 Proxy：`structuredClone` / `postMessage` 失败，本身可识别 | 返回原生 TextMetrics，系数放在 `TextMetrics.prototype` 访问器里 |
+| `instanceof Uint8Array` 在跨领域数组上失效 | 改用固化的 `@@toStringTag` getter |
+
+仍未覆盖（有意保留）：`window[0]` / `frames[0]` 索引取得的 iframe 窗口（无法 hook 索引属性，依赖 WebView 对子框架的注入）、Worker、WebGL `getParameter(UNMASKED_*)`、DOM 字体宽度探测、降级路径的 `__mafariFp3` 幂等标记。子框架若同时被 WebView 注入与父页补丁，同一 seed 的扰动会叠加两次（确定性，不影响一致性）。
+
+**页面痕迹**
+
+- 隔离世界 `mafari-core`（`CoreWorld`）：翻译 / 阅读 / 元素标记 / 顶底栏探测。原生→世界借「中枢」hello 拿到的回复通道 `executeJavaScript`；`onPageStarted` 作废旧通道。中枢未就绪时：阅读可退回页面世界（用完即删），翻译 / 元素标记不退回（它们的桥只在隔离世界里）。
+- 必须在页面世界的脚本（嗅探、去广告受限脚本、blob 缓存、桌面模式）：桥取走即删（所有框架）、状态入闭包、函数 toString 伪装；blob 的缓存与桥经随机口令事件取用。
+- 残留：不支持 `JS_INJECTION_IN_FRAME_AND_WORLD` / `DOCUMENT_START_SCRIPT` 的旧 WebView 走旧路径；页面若在 document-start 之后钩住 `dispatchEvent` 并恰好在 blob 提取瞬间监听，能读到 `MafariBlob`（方法都要原生会话 token，无 token 无效）。
+- **未实机验证、未编译**：本次只能做 JS 层测试与静态检查，Kotlin 改动（`CoreWorld`、各 `evaluateCore` 调用点、`TabBlob` 提取脚本）需在设备上走一遍：翻译开始 / 停止、阅读进入 / 退出 / 听书取文本、长按标记广告、blob 下载、顶/底栏探测。

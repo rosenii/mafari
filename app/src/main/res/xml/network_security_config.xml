@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 网络安全配置。
+     Mafari 是浏览器：网页本身可能是 http，局域网投屏（DLNA）与本机回环服务也走明文，
+     所以全局保持允许明文，下面只把「应用自己发起的、固定的 GitHub 域名」收紧为仅 https。
+     信任锚只用系统证书（targetSdk ≥ 24 默认就不信用户证书，这里写明便于审计）。
+     用户自填的镜像前缀由代码层 HttpFetcher.requireHttps 强制 https，无法在这里枚举。 -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <!-- 检查更新 / 下载安装包 / 脚本图标：只许 https -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">github.com</domain>
+        <domain includeSubdomains="true">githubusercontent.com</domain>
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </domain-config>
+
+    <!-- 仅调试构建：允许抓包工具的用户证书，release 不受影响 -->
+    <debug-overrides>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </debug-overrides>
+</network-security-config>

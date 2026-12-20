@@ -1,4 +1,13 @@
 # Changelog
+## [2.2.9]
+- 更新：隐私政策（2026-12-20）
+- 新增：网络安全配置（`network_security_config.xml`）：只信任系统证书；GitHub 域名仅允许 https；调试构建额外信任用户证书
+- 调整：GitHub 镜像不再内置，改为「设置 → 更多 → 数据 → 镜像加速」由用户自填
+- 优化：能迁移的脚本迁入 Mafari 私有隔离世界（新增 `CoreWorld` 中枢）：翻译、阅读模式、元素标记、页面顶/底栏探测。低版本不支持隔离世界时退回页面世界，且用完即删（阅读检测后、翻译停止后、退出阅读后删除全局）
+- 优化：必须留在页面世界的脚本改为「页内用完即删」：`MafariSniff` 在所有框架里取走即删
+- 优化：页面里不再暴露 Mafari 专有对象——移除 `MafariTrusted`（统计改走 document-start 取走的 console.log 单向上报；删除页面发起的豁免请求）
+- 修复：（指纹保护 3.1）：将页面改写等全局原语在 document-start 固化； 同源拿到未 hook 的新 JS 领域的经典绕过——入口处给同源新领域补同一套 hook（iframe load 时再补一次）；部分音频指纹路径此前完全没保护——离线渲染结果现在首次读出时一次性扰动；`measureText` 不再返回 Proxy，改 hook `TextMetrics.prototype` 访问器
+- 修复：指纹保护「字体」项开启时，`measureText()` 返回的对象一读 `width` 就抛 Illegal invocation（代理把自己当 receiver 传给了原生 getter）
 ## [2.2.8]
 - 新增：设置页一级目录标题新增彩色icon
 - 新增：书签页支持批量操作：移动、删除、排序

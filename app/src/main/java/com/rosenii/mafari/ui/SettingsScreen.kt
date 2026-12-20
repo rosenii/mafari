@@ -39,6 +39,7 @@ import com.rosenii.mafari.data.HOME_MODE_NEW_TAB
 import com.rosenii.mafari.data.PasswordDb
 import com.rosenii.mafari.data.RestoreMode
 import com.rosenii.mafari.data.SEARCH_ENGINES
+import com.rosenii.mafari.net.GitHubAccelerate
 import com.rosenii.mafari.data.rememberSearchIcon
 import com.rosenii.mafari.engine.EngineSupport
 import com.rosenii.mafari.engine.gecko.GeckoDebug
@@ -231,6 +232,7 @@ fun SettingsScreen(
     var showUa by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var showAddEngine by remember { mutableStateOf(false) }
+    var showMirror by remember { mutableStateOf(false) }
     var showWallpaper by remember { mutableStateOf(false) }
     var showWallpaperEffects by remember { mutableStateOf(false) }
     var showAppIcon by remember { mutableStateOf(false) }
@@ -846,6 +848,15 @@ fun SettingsScreen(
                                     onClick = onOpenAutoClean,
                                 )
                             }
+                            SettingsAnchor("镜像加速") {
+                                SettingsRow(
+                                    title = tr("镜像加速"),
+                                    startAction = settingsIcon(AppIcons.Globe, IconOrange),
+                                    summary = if (settings.githubMirrors.isEmpty()) tr("未设置 · 仅直连 GitHub")
+                                    else tr("已添加 {0} 条 · 直连不通时回退", settings.githubMirrors.size),
+                                    onClick = { showMirror = true },
+                                )
+                            }
                         }
 
                         SmallTitle(text = tr("关于"))
@@ -928,6 +939,17 @@ fun SettingsScreen(
                     } else {
                         false
                     }
+                },
+            )
+
+            MirrorDialog(
+                show = showMirror,
+                current = settings.githubMirrors,
+                backdrop = if (glass) backdrop else null,
+                onDismiss = { showMirror = false },
+                onSave = {
+                    settings.updateGithubMirrors(it)
+                    showMirror = false
                 },
             )
 
@@ -1790,6 +1812,73 @@ private fun AddEngineDialog(
                 }
                 AppDialogButton(
                     onClick = { if (!onSave(name, address)) error = true },
+                    modifier = Modifier.weight(1f),
+                    cornerRadius = 14.dp,
+                    minHeight = 44.dp,
+                ) {
+                    Text(text = tr("保存"), style = MiuixTheme.textStyles.button)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 镜像加速：用户自填 GitHub 镜像前缀，一行一个（规则：前缀 + 完整 https 地址，如 https://example.com/）。
+ * 有不合法的行时不保存，弹窗保持打开并列出问题行；留空保存 = 清空，只直连。
+ */
+@Composable
+private fun MirrorDialog(
+    show: Boolean,
+    current: List<String>,
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
+    onDismiss: () -> Unit,
+    onSave: (List<String>) -> Unit,
+) {
+    var text by remember(show) { mutableStateOf(current.joinToString("\n")) }
+    var bad by remember(show) { mutableStateOf<List<String>>(emptyList()) }
+    AppGlassDialog(
+        show = show,
+        title = tr("镜像加速"),
+        backdrop = backdrop,
+        onDismissRequest = onDismiss,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            TextField(
+                value = text,
+                onValueChange = { text = it; bad = emptyList() },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                label = tr("镜像前缀（一行一个）"),
+                singleLine = false,
+                minLines = 4,
+            )
+            Text(
+                text = if (bad.isNotEmpty()) {
+                    tr("以下内容不合法（需为 https 地址）：") + bad.take(3).joinToString("、") + if (bad.size > 3) "…" else ""
+                } else {
+                    tr("规则：前缀 + 完整 https 地址，例如 https://example.com/。直连 GitHub 不通时，检查更新、下载安装包、加载 GitHub 脚本图标才会并发尝试这些镜像；留空则只直连。")
+                },
+                fontSize = 12.sp,
+                color = if (bad.isNotEmpty()) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                AppDialogButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                    cornerRadius = 14.dp,
+                    minHeight = 44.dp,
+                ) {
+                    Text(text = tr("取消"), style = MiuixTheme.textStyles.button)
+                }
+                AppDialogButton(
+                    onClick = {
+                        val (ok, invalid) = GitHubAccelerate.parsePrefixes(text)
+                        if (invalid.isEmpty()) onSave(ok) else bad = invalid
+                    },
                     modifier = Modifier.weight(1f),
                     cornerRadius = 14.dp,
                     minHeight = 44.dp,

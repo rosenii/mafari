@@ -598,7 +598,7 @@ fun BrowserScreen(
         LaunchedEffect(tab.id, tab.url, tab.loading, tab.pageHasTopBar, tab.statusStretchSpent) {
             if (tab.url.isEmpty() || tab.loading || tab.isGecko || tab.statusStretchSpent) return@LaunchedEffect
             delay(350)
-            tab.evaluateJs(STATUS_COLOR_JS) { raw ->
+            tab.evaluateCore(STATUS_COLOR_JS, pageFallback = true) { raw ->
                 StatusInsetPolicy.parseColor(raw)?.let { tab.statusFrozenColor = it }
             }
         }

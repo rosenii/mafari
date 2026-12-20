@@ -185,27 +185,32 @@ internal class TabBlob(private val tab: BrowserTab) {
         // 分片 256KB 二进制 → base64 约 350KB，避开 JS 桥接/字符串上限
         val js = """
             (function(){
-              var B = window.MafariBlob;
               var token = ${org.json.JSONObject.quote(token)};
               var url = ${org.json.JSONObject.quote(url)};
               var preferredMime = ${org.json.JSONObject.quote(preferredMime)};
+              var EVT = ${org.json.JSONObject.quote(com.rosenii.mafari.engine.webview.PageSecrets.blobEvent)};
               var CHUNK = 256 * 1024;
+
+              // 缓存 / 桥都只能经口令事件取（页面世界里没有 window.__mafariBlobCache / MafariBlob）；
+              // 旧 WebView 没装 document-start 脚本时，桥仍是 window.MafariBlob，缓存为空，走下面的 XHR / fetch。
+              function ask(w, u) {
+                var o = {};
+                try { w.dispatchEvent(new w.CustomEvent(EVT, { detail: { u: u, out: o } })); } catch (e) {}
+                return o;
+              }
+              var mine = ask(window, url);
+              var B = mine.bridge || window.MafariBlob;
               if (!B) return;
 
               function findCached(u) {
-                try {
-                  if (window.__mafariBlobCache && window.__mafariBlobCache[u]) {
-                    return window.__mafariBlobCache[u];
-                  }
-                } catch (e) {}
+                if (mine.blob) return mine.blob;
                 try {
                   var list = document.querySelectorAll('iframe');
                   for (var i = 0; i < list.length; i++) {
                     try {
                       var w = list[i].contentWindow;
-                      if (w && w.__mafariBlobCache && w.__mafariBlobCache[u]) {
-                        return w.__mafariBlobCache[u];
-                      }
+                      var o = w && ask(w, u);
+                      if (o && o.blob) return o.blob;
                     } catch (e) {}
                   }
                 } catch (e) {}
@@ -239,15 +244,14 @@ internal class TabBlob(private val tab: BrowserTab) {
               }
 
               function findName(u, b) {
-                try {
-                  if (window.__mafariBlobNames && window.__mafariBlobNames[u]) return window.__mafariBlobNames[u];
-                } catch (e) {}
+                if (mine.name) return mine.name;
                 try {
                   var list = document.querySelectorAll('iframe');
                   for (var i = 0; i < list.length; i++) {
                     try {
                       var w = list[i].contentWindow;
-                      if (w && w.__mafariBlobNames && w.__mafariBlobNames[u]) return w.__mafariBlobNames[u];
+                      var o = w && ask(w, u);
+                      if (o && o.name) return o.name;
                     } catch (e) {}
                   }
                 } catch (e) {}

@@ -473,6 +473,13 @@ class BrowserTab(
     /** 指纹保护：按 origin 注册 document-start 脚本（见 FingerprintInjector / docs/FINGERPRINT.md）。 */
     internal val fpInjector: FingerprintInjector? = webViewOrNull?.let { FingerprintInjector(it) }
 
+    /**
+     * Mafari 私有隔离世界里的中枢：翻译 / 阅读 / 元素标记 / 顶底栏探测的脚本与消息桥只存在于这个世界，
+     * 页面世界里没有它们的任何痕迹。系统 WebView 不支持隔离世界时为「未安装」，调用方退回页面世界的旧路径。
+     */
+    internal val core: com.rosenii.mafari.engine.webview.CoreWorld? =
+        webViewOrNull?.let { com.rosenii.mafari.engine.webview.CoreWorld(it) }
+
     /** blob / data URL 抽取（分片会话 + JS 桥），见 [TabBlob] */
     internal val blob = TabBlob(this)
 
@@ -783,6 +790,21 @@ class BrowserTab(
         }
     }
 
+    /**
+     * 优先在隔离世界里执行（页面世界看不到脚本和它的全局）；中枢还没就绪时，[pageFallback] 为 true 才退回页面世界
+     * （脚本自己不依赖只存在于隔离世界里的消息桥时才允许）。返回是否已发出。
+     */
+    fun evaluateCore(js: String, pageFallback: Boolean, callback: ((String?) -> Unit)? = null): Boolean {
+        val c = core
+        if (c != null && c.exec(js, callback)) return true
+        if (c != null && c.available && !pageFallback) {
+            callback?.invoke(null)
+            return false
+        }
+        evaluateJs(js, callback)
+        return true
+    }
+
     /** 可见区域尺寸变化后：让内容视图重新布局，并通知页面重新计算响应式布局 */
     fun onViewportChanged() {
         // GeckoView 由 AndroidView/自身的 View 测量流程接收 Surface 尺寸变化；
@@ -830,7 +852,7 @@ class BrowserTab(
             return
         }
         if (isGecko) return
-        runCatching { webViewOrNull?.evaluateJavascript(PAUSE_MEDIA_JS, null) }
+        runCatching { evaluateCore(PAUSE_MEDIA_JS, pageFallback = true) }
     }
 
     /** 重新套用拦截：原生播放器开始 / 停止播放、页面换了文档（脚本里的拦截标记随文档丢失）后调用 */
@@ -850,7 +872,8 @@ class BrowserTab(
             return
         }
         if (isGecko) return
-        runCatching { webViewOrNull?.evaluateJavascript(if (block) PARK_MEDIA_JS else UNPARK_MEDIA_JS, null) }
+        // 拦截标记 window.__mfPark 是有状态的：park / unpark / 全屏恢复必须落在同一个世界，所以这里不退回页面世界
+        runCatching { evaluateCore(if (block) PARK_MEDIA_JS else UNPARK_MEDIA_JS, pageFallback = false) }
     }
 
     /** 最近一次作为当前标签（或被创建）的时间，uptime 毫秒；闲置时长 = now - 它 */

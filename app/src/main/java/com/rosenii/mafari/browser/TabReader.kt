@@ -73,8 +73,8 @@ internal class TabReader(private val tab: BrowserTab) {
         if (!(u.startsWith("http://", true) || u.startsWith("https://", true))) return
         readerDetectUrl = u
         val gen = readerGeneration
-        tab.evaluateJs(ReaderMode.detectScript(ReaderMode.source(tab.appContext))) { raw ->
-            if (gen != readerGeneration || tab.closed || tab.destroyed || readerActive) return@evaluateJs
+        tab.evaluateCore(ReaderMode.detectScript(ReaderMode.source(tab.appContext)), pageFallback = true) { raw ->
+            if (gen != readerGeneration || tab.closed || tab.destroyed || readerActive) return@evaluateCore
             val ok = raw == "true"
             readerable = ok
             if (!ok && readerAttempt < 2) {
@@ -118,8 +118,8 @@ internal class TabReader(private val tab: BrowserTab) {
             GeckoReader.send(port, org.json.JSONObject().put("t", "enter").put("dark", dark))
             return
         }
-        tab.evaluateJs(ReaderMode.enterScript(ReaderMode.source(tab.appContext), dark)) { raw ->
-            if (tab.closed || tab.destroyed) return@evaluateJs
+        tab.evaluateCore(ReaderMode.enterScript(ReaderMode.source(tab.appContext), dark), pageFallback = true) { raw ->
+            if (tab.closed || tab.destroyed) return@evaluateCore
             if (raw == "true") {
                 readerActive = true
                 readerUrl = tab.url
@@ -145,11 +145,9 @@ internal class TabReader(private val tab: BrowserTab) {
             GeckoReader.requestText(port, callback)
             return
         }
-        tab.evaluateJs(ReaderMode.textScript(ReaderMode.source(tab.appContext))) { raw ->
-            val text = runCatching {
-                org.json.JSONTokener(raw ?: "").nextValue() as? String
-            }.getOrNull().orEmpty()
-            callback(text)
+        tab.evaluateCore(ReaderMode.textScript(ReaderMode.source(tab.appContext)), pageFallback = true) { raw ->
+            // 文本带 U+0001 标记前缀：隔离世界的字符串结果可能带引号也可能不带，标记让两种形态都能精确还原
+            callback(com.rosenii.mafari.engine.webview.CoreWorld.decodeMarked(raw).orEmpty())
         }
     }
 
@@ -161,7 +159,7 @@ internal class TabReader(private val tab: BrowserTab) {
         if (tab.isGecko) {
             readerPort?.let { GeckoReader.send(it, org.json.JSONObject().put("t", "exit")) }
         } else {
-            tab.evaluateJs(ReaderMode.EXIT_SCRIPT, null)
+            tab.evaluateCore(ReaderMode.EXIT_SCRIPT, pageFallback = true, callback = null)
         }
     }
 

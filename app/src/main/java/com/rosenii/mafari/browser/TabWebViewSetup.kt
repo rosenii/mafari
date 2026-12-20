@@ -92,15 +92,21 @@ internal fun BrowserTab.setupWebView() {
     webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
     // 原生滚动回调（API 23+）：底栏收起 / 展开由滚动事件唤醒，不再靠定时轮询
     webView.setOnScrollChangeListener { _, _, _, _, _ -> scrollSignal.trySend(Unit) }
+    // 隔离世界中枢必须最先装：后面的翻译 / 元素标记 / 顶底栏桥优先装在它里面
+    val coreOk = core?.install() == true
     // 元素隐藏桥：优先 WebMessageListener（host 由系统按来源给出）；不支持时退回旧的同步桥
     val cosmeticAllowed = { !incognito || adblockInIncognito }
     if (!com.rosenii.mafari.engine.webview.CosmeticBridge.install(webView, cosmeticAllowed)) {
         runCatching { webView.addJavascriptInterface(AdBlockBridge(cosmeticAllowed), "MafariAdblock") }
     }
+    // MafariBlob：对象由 addJavascriptInterface 注入所有框架；mafari_blob_cache.js 在 document-start（页面脚本之前）取走并删除，
+    // 之后只能经口令事件取用（见 TabBlob）。不支持 document-start 脚本的旧 WebView 上它仍留在 window 上。
     runCatching { webView.addJavascriptInterface(blob.bridge, "MafariBlob") }
     // 页内翻译：页面脚本经它把待译文本交给原生（只在翻译进行中受理）。单向消息，优先 WebMessageListener
     // （只受理主框架 http(s) 来源）；系统 WebView 不支持时退回 addJavascriptInterface
-    if (!com.rosenii.mafari.engine.webview.OneWayBridge.install(webView, "MafariTr", TabTranslate.MAX_WEB_MESSAGE_CHARS) { translate.onWebMessage(it) }) {
+    if (!(coreOk && core!!.addOneWay("MafariTr", TabTranslate.MAX_WEB_MESSAGE_CHARS) { translate.onWebMessage(it) }) &&
+        !com.rosenii.mafari.engine.webview.OneWayBridge.install(webView, "MafariTr", TabTranslate.MAX_WEB_MESSAGE_CHARS) { translate.onWebMessage(it) }
+    ) {
         runCatching { webView.addJavascriptInterface(translate.webBridge(), "MafariTr") }
     }
     installMediaSniff()
@@ -138,7 +144,8 @@ internal fun BrowserTab.setupWebView() {
             // 社区通用：缓存 createObjectURL 的 Blob，extractBlob 直接读，避免 fetch blob: 失败
             runCatching {
                 // 全文只读一次（启动预热线程已提前读好，见 StartupWarmup），每个标签不再在主线程上打开 asset
-                val cacheJs = InjectAssets.read(appContext, "mafari_blob_cache.js") ?: error("mafari_blob_cache.js missing")
+                val cacheJs = (InjectAssets.read(appContext, "mafari_blob_cache.js") ?: error("mafari_blob_cache.js missing"))
+                    .replace("/*@MAFARI_BLOB_EVT@*/", com.rosenii.mafari.engine.webview.PageSecrets.blobEvent)
                 androidx.webkit.WebViewCompat.addDocumentStartJavaScript(webView, cacheJs, setOf("*"))
             }.onFailure { Diag.log("blob cache install failed: ${it.message}") }
             androidx.webkit.WebViewCompat.addDocumentStartJavaScript(webView, AdBlock.documentStartScript(), setOf("*"))
@@ -243,6 +250,7 @@ internal fun BrowserTab.setupWebView() {
     var lastVisitedHistoryUrl: String? = url
     webView.webViewClient = object : WebViewClient() {
         override fun onPageStarted(view: WebView, pageUrl: String?, favicon: Bitmap?) {
+            core?.invalidate() // 旧文档的隔离世界回复通道作废，等新文档的 hello
             // 换了地址就不再沿用上一个地址的 5xx 重试计数（重试本身重新加载同一地址，不会清零）
             if (httpRetryUrl != null && !ErrorPages.sameUrl(pageUrl, httpRetryUrl)) {
                 httpRetryUrl = null
@@ -547,7 +555,9 @@ internal fun BrowserTab.setupWebView() {
     }
 
     // 长按元素：同上，单向消息优先走 WebMessageListener
-    if (!com.rosenii.mafari.engine.webview.OneWayBridge.install(webView, "MafariElement", TabElementInspector.MAX_MESSAGE_CHARS) { inspector.onMessage(it) }) {
+    if (!(coreOk && core!!.addOneWay("MafariElement", TabElementInspector.MAX_MESSAGE_CHARS) { inspector.onMessage(it) }) &&
+        !com.rosenii.mafari.engine.webview.OneWayBridge.install(webView, "MafariElement", TabElementInspector.MAX_MESSAGE_CHARS) { inspector.onMessage(it) }
+    ) {
         runCatching { webView.addJavascriptInterface(inspector.bridge, "MafariElement") }
     }
 
@@ -741,16 +751,16 @@ private const val FS_RESUME_JS =
 
 private fun BrowserTab.armFullscreenResume() {
     if (PageMediaGate.nativePlaying) return
-    runCatching { webViewOrNull?.evaluateJavascript(FS_ARM_JS, null) }
+    runCatching { evaluateCore(FS_ARM_JS, pageFallback = false) }
 }
 
 private fun BrowserTab.resumeAfterFullscreenSwitch() {
     if (PageMediaGate.nativePlaying) return
     val wv = webViewOrNull ?: return
-    // 全屏容器挂上 / 窗口尺寸稳定需要一小会儿：分几次检查
+    // 全屏容器挂上 / 窗口尺寸稳定需要一小会儿：分几次检查（与 FS_ARM_JS 同一世界，读的是它记下的状态）
     longArrayOf(250, 800, 1800).forEach { d ->
         wv.postDelayed({
-            if (!PageMediaGate.nativePlaying) runCatching { wv.evaluateJavascript(FS_RESUME_JS, null) }
+            if (!PageMediaGate.nativePlaying) runCatching { evaluateCore(FS_RESUME_JS, pageFallback = false) }
         }, d)
     }
 }

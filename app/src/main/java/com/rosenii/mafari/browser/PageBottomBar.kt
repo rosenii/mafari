@@ -144,7 +144,7 @@ return hasBottomBar();})()"""
 /** WebView：执行一次检测并写进 [BrowserTab.pageHasBottomBar]（Gecko 没有 evaluateJavascript，走内容脚本回报）。 */
 internal suspend fun BrowserTab.pollPageBottomBar() {
     val raw = suspendCancellableCoroutine<String?> { c ->
-        evaluateJs(PageBottomBar.DETECT_JS) { if (c.isActive) c.resume(it) }
+        evaluateCore(PageBottomBar.DETECT_JS, pageFallback = true) { if (c.isActive) c.resume(it) }
     }
     if (raw != null) pageHasBottomBar = raw == "true"
 }

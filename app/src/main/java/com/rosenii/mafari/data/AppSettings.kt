@@ -10,6 +10,7 @@ import com.rosenii.mafari.util.advancedMaterialSupported
 import com.rosenii.mafari.books.data.BookSort
 
 import com.rosenii.mafari.i18n.tr
+import com.rosenii.mafari.net.GitHubAccelerate
 
 import com.rosenii.mafari.adblock.AdBlock
 import com.rosenii.mafari.download.Downloader
@@ -1458,6 +1459,22 @@ class AppSettings(context: Context) {
         prefs.edit().putInt(KEY_AC_EXIT_SITE, autoCleanExitSiteData).apply()
     }
 
+    /**
+     * GitHub 镜像加速前缀（设置 → 更多 → 数据 → 镜像加速，用户自填，默认空 = 只直连）。
+     * 存的是规范化后的前缀；同时写入 [GitHubAccelerate.userPrefixes] 供后台线程读取。
+     */
+    var githubMirrors: List<String> by mutableStateOf(
+        GitHubAccelerate.parsePrefixes(prefs.getString(KEY_GH_MIRRORS, "").orEmpty()).first
+            .also { GitHubAccelerate.userPrefixes = it },
+    )
+        private set
+
+    fun updateGithubMirrors(prefixes: List<String>) {
+        githubMirrors = prefixes
+        GitHubAccelerate.userPrefixes = prefixes
+        prefs.edit().putString(KEY_GH_MIRRORS, prefixes.joinToString("\n")).apply()
+    }
+
     /** 启动时清理应用缓存（默认开：沿用此前「冷启动自动清理」的行为） */
     var autoCleanLaunchAppCache by mutableStateOf(prefs.getBoolean(KEY_AC_LAUNCH_CACHE, true))
         private set
@@ -1688,6 +1705,7 @@ class AppSettings(context: Context) {
         const val KEY_AC_EXIT_SITE = "autoclean_exit_site"
         const val KEY_AC_EXIT_COOKIES = "autoclean_exit_cookies"
         const val KEY_AC_LAUNCH_CACHE = "autoclean_launch_cache"
+        const val KEY_GH_MIRRORS = "github_mirrors"
         const val KEY_AC_LAUNCH_DOWNLOADS = "autoclean_launch_downloads"
         const val KEY_AC_LAUNCH_SITE = "autoclean_launch_site"
         const val KEY_CAM = "perm_camera"

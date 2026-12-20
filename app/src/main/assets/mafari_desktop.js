@@ -7,8 +7,6 @@
 // 1) 重写 / 补上 viewport，使布局宽度 >= 1280px（页面随后由 WebView 缩放以适应屏幕）
 // 2) 伪装 platform / userAgentData / 触控特征 / 指针媒体查询 / screen 尺寸
 (function () {
-  if (window.__mafariDesktop) return;
-  window.__mafariDesktop = true;
 
   var realW = 0, realH = 0;
   try { realW = screen.width || 0; realH = screen.height || 0; } catch (e) {}

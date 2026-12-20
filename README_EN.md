@@ -191,6 +191,10 @@ Settings → Appearance → first row "Language": follow system / English / 简�
 
 The WebView extension adapter (experimental) is documented in [`docs/WEBEXT_WEBVIEW.md`](docs/WEBEXT_WEBVIEW.md). Mafari-specific APIs (clipboard, native userscript bridge, partial `webRequestBlocking`) are in [`docs/WEBEXT_MAFARI_APIS.md`](docs/WEBEXT_MAFARI_APIS.md) and [`docs/MAFARI_WEBEXT_API.md`](docs/MAFARI_WEBEXT_API.md); dynamic DNR rules and the `userScripts` subset are in [`docs/WEBEXT_DNR_USERSCRIPTS.md`](docs/WEBEXT_DNR_USERSCRIPTS.md). The compatibility matrix is in [`WEBEXT_API_COMPATIBILITY_MATRIX_UPDATED.md`](WEBEXT_API_COMPATIBILITY_MATRIX_UPDATED.md).
 
+## Privacy
+
+Mafari does not collect or upload your private information: there are no accounts, no data-collection servers, and no ad, analytics or crash-reporting components. History, bookmarks, passwords, cookies and similar data stay on your device. Data leaves the device only when you set up sync or backup yourself, and only to the place you choose. Network features (updates, translation, site icons, etc.) send requests to the matching third-party services; the full details are in the in-app privacy policy.
+
 ## Copyright and license
 
 Copyright © 2026 rosenii. All rights reserved.

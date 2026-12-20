@@ -28,7 +28,9 @@ internal object PageBarWatcher {
 
     /** 注入的完整脚本：把两段探测 IIFE 包成函数，由调度器按需调用 */
     val SCRIPT: String = "(function(){\n" +
-        "if (window.top !== window || !window.__MB) return;\n" +
+        // 桥对象所有框架都先取走再删；脚本在隔离世界里运行时，页面世界看不到它，这里的 delete 只是保险
+        "var MB = window.$BRIDGE; try { delete window.$BRIDGE; } catch (e) {}\n" +
+        "if (window.top !== window || !MB) return;\n" +
         "var topFn = function(){ return " + PageTopBar.DETECT_JS + "; };\n" +
         "var botFn = function(){ return " + PageBottomBar.DETECT_JS + "; };\n" +
         """
@@ -43,7 +45,7 @@ function run() {
   try { t = !!topFn(); } catch (e) {}
   try { b = !!botFn(); } catch (e) {}
   var s = (t ? '1' : '0') + (b ? '1' : '0');
-  if (s !== last) { last = s; try { window.__MB.postMessage(s); } catch (e) {} }
+  if (s !== last) { last = s; try { MB.postMessage(s); } catch (e) {} }
 }
 function schedule(delay) {
   dirty = true;
@@ -78,12 +80,20 @@ schedule(300);
 })();
 """
 
-    /** 安装消息桥 + 文档开始脚本。成功返回 true（此时原生不再轮询）；不支持时返回 false，调用方退回 [runPageBarProbe] 的自适应轮询。 */
+    /**
+     * 安装消息桥 + 文档开始脚本。成功返回 true（此时原生不再轮询）；不支持时返回 false，调用方退回 [runPageBarProbe] 的自适应轮询。
+     * 优先装进 Mafari 私有的隔离世界（桥和脚本都只存在于那里，页面世界什么都看不到）；不支持隔离世界时退回页面世界，
+     * 脚本在 document-start 取走桥并从 window 删除。
+     */
     fun install(tab: BrowserTab): Boolean = runCatching {
+        val core = tab.core
+        if (core != null && core.available &&
+            core.addOneWay(BRIDGE, 8) { tab.onPageBarsMessage(it) } &&
+            core.addDocumentStart(SCRIPT)
+        ) return true
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return false
         if (!OneWayBridge.install(tab.webView, BRIDGE, 8) { tab.onPageBarsMessage(it) }) return false
-        // 脚本里用 window.__MB 指向桥对象，避免被页面改写 MafariBars 后影响调度
-        WebViewCompat.addDocumentStartJavaScript(tab.webView, "window.__MB=window.$BRIDGE;" + SCRIPT, setOf("*"))
+        WebViewCompat.addDocumentStartJavaScript(tab.webView, SCRIPT, setOf("*"))
         true
     }.onFailure { Diag.log("page bar watcher install failed: ${it.message}") }.getOrDefault(false)
 }

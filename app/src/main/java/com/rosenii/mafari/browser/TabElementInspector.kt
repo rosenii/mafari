@@ -99,7 +99,7 @@ internal class TabElementInspector(private val tab: BrowserTab) {
     return 1;
   } catch (e) { return 0; }
 })()"""
-        tab.evaluateJs(js) { raw ->
+        tab.evaluateCore(js, pageFallback = false) { raw ->
             if (raw?.trim() != "1") onNotFound()
         }
     }
@@ -163,7 +163,7 @@ internal class TabElementInspector(private val tab: BrowserTab) {
   document.addEventListener('touchend', function(){ clearTimeout(timer); }, { capture: true, passive: true });
   document.addEventListener('touchcancel', function(){ clearTimeout(timer); }, { capture: true, passive: true });
 })();"""
-        view.evaluateJavascript(js, null)
+        tab.evaluateCore(js, pageFallback = false, callback = null)
     }
     companion object {
         /** 单条消息字数上限（图片地址可能是 data: base64，所以比较宽） */

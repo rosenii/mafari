@@ -191,6 +191,10 @@ Mafari 由个人业余时间开发维护，完全免费、无广告。如果它�
 
 WebView 拓展适配器（实验性）的说明见 [`docs/WEBEXT_WEBVIEW.md`](docs/WEBEXT_WEBVIEW.md)。Mafari 专有接口（剪贴板、原生油猴桥、部分 `webRequestBlocking`）见 [`docs/WEBEXT_MAFARI_APIS.md`](docs/WEBEXT_MAFARI_APIS.md) 和 [`docs/MAFARI_WEBEXT_API.md`](docs/MAFARI_WEBEXT_API.md)；动态 DNR 规则与 `userScripts` 子集见 [`docs/WEBEXT_DNR_USERSCRIPTS.md`](docs/WEBEXT_DNR_USERSCRIPTS.md)；兼容性矩阵见 [`WEBEXT_API_COMPATIBILITY_MATRIX_UPDATED.md`](WEBEXT_API_COMPATIBILITY_MATRIX_UPDATED.md)。
 
+## 隐私
+
+Mafari 不收集、不上传你的隐私信息：没有账号体系和数据收集服务器，不含广告、统计分析与崩溃上报组件；历史、书签、密码、Cookie 等只保存在你的设备上。只有你主动配置同步 / 备份时，数据才会发到你自己选择的位置。联网功能（更新、翻译、站点图标等）会向对应的第三方发请求，完整说明见应用内「设置 → 更多 → 关于 Mafari → 隐私政策」。
+
 ## 版权与许可证
 
 Copyright © 2026 rosenii. All rights reserved.
