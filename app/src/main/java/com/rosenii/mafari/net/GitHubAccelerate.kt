@@ -12,22 +12,54 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * GitHub 公共加速线路：直连 + 多个公益镜像前缀，双线（多线）并发探测，先通者优先。
+ * GitHub 访问线路：**先直连**，直连不通时才退到用户自己填写的镜像前缀（并发探测，先通者优先）。
  * 镜像规则：`前缀 + 完整 https URL`（与 gh-proxy / ghfast 等一致）。
+ *
+ * 镜像列表由用户在「设置 → 更多 → 数据 → 镜像加速」里填写，应用不再内置任何第三方镜像；列表为空时只直连。
+ *
+ * 约定：镜像只在「用户主动触发」的操作里作为回退使用（手动检查更新、点「下载」、加载 GitHub 上的脚本图标），
+ * 后台自动检测一律只直连，不会在用户不知情时向第三方镜像发请求。
  */
 object GitHubAccelerate {
 
-    /** 加速前缀（空 = 直连）。按常见公益站列出，探测时并行。 */
-    val MirrorPrefixes = listOf(
-        "", // 直连 GitHub / api.github.com
-        "https://ghfast.top/",
-        "https://gh-proxy.com/",
-        "https://github.moeyy.xyz/",
-        "https://ghproxy.net/",
-        "https://mirror.ghproxy.com/",
-    )
+    /** 用户填写的镜像前缀（已规范化，均以 `https://` 开头、以 `/` 结尾）。由 AppSettings 加载 / 修改时写入。 */
+    @Volatile
+    var userPrefixes: List<String> = emptyList()
 
-    private val MIRRORS get() = MirrorPrefixes
+    /** 全部线路：空串 = 直连，后面是用户的镜像前缀 */
+    private val MIRRORS: List<String> get() = listOf("") + userPrefixes
+
+    /**
+     * 把用户输入规范化成镜像前缀：去空白；缺协议补 `https://`；拒绝 http（镜像一律 https）和带空格 / 无主机名的输入；
+     * 末尾补 `/`。不合法返回 null。
+     */
+    fun normalizePrefix(raw: String): String? {
+        var s = raw.trim()
+        if (s.isEmpty() || s.any { it.isWhitespace() }) return null
+        if (s.startsWith("http://", ignoreCase = true)) return null
+        if (!s.startsWith("https://", ignoreCase = true)) {
+            if (s.contains("://")) return null
+            s = "https://$s"
+        }
+        val host = runCatching { java.net.URI(s).host }.getOrNull()
+        if (host.isNullOrEmpty() || !host.contains('.')) return null
+        // 形如 https://x.com/?url= 的带查询前缀不补斜杠
+        if (!s.endsWith("/") && !s.contains('?')) s += "/"
+        return "https://" + s.substring("https://".length)
+    }
+
+    /**
+     * 解析多行 / 逗号分隔的输入，返回 (规范化去重后的前缀, 不合法的原始行)。
+     */
+    fun parsePrefixes(text: String): Pair<List<String>, List<String>> {
+        val ok = LinkedHashSet<String>()
+        val bad = ArrayList<String>()
+        text.split('\n', ',', ';').map { it.trim() }.filter { it.isNotEmpty() }.forEach { line ->
+            val n = normalizePrefix(line)
+            if (n != null) ok.add(n) else bad.add(line)
+        }
+        return ok.toList() to bad
+    }
 
     /** 把绝对 URL 映射到某条线；prefix 为空则原样返回 */
     fun map(url: String, prefix: String): String =
@@ -93,7 +125,22 @@ object GitHubAccelerate {
         return raceFirst(timeoutMs, fetchers)
     }
 
-    /** 映射后的下载 URL：探测胜出者优先，全失败退回直连 */
-    fun pickDownloadUrl(rawUrl: String): String =
-        resolveReachable(rawUrl) ?: rawUrl
+    /** 映射后的下载 URL：直连可达就用直连；不通才并发探测镜像，全失败退回直连 */
+    fun pickDownloadUrl(rawUrl: String): String {
+        if (probe(rawUrl, 4000)) return rawUrl
+        val mirrors = MIRRORS.filter { it.isNotEmpty() }.map { map(rawUrl, it) }
+        val hit = raceFirst(6000, mirrors.map { m -> { if (probe(m)) m else null } })
+        return hit ?: rawUrl
+    }
+
+    /**
+     * 先直连，失败（返回 null）且 [allowMirrors] 为 true 时才并发尝试镜像。
+     * [fetch] 拿到的是已映射好的完整 URL。
+     */
+    fun <T> directThenMirrors(url: String, allowMirrors: Boolean, directTimeoutMs: Long, mirrorTimeoutMs: Long, fetch: (String) -> T?): T? {
+        val direct = raceFirst(directTimeoutMs, listOf { fetch(url) })
+        if (direct != null || !allowMirrors) return direct
+        val mirrors = MIRRORS.filter { it.isNotEmpty() }.map { prefix -> { fetch(map(url, prefix)) } }
+        return raceFirst(mirrorTimeoutMs, mirrors)
+    }
 }

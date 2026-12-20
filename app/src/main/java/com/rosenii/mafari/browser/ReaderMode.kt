@@ -27,7 +27,9 @@ object ReaderMode {
         .also { cached = it }
 
     /** 注入并检测：evaluateJavascript 的回调值为 "true" / "false" */
-    fun detectScript(js: String): String = "$js\n;window.__mafariReader && window.__mafariReader.detect();"
+    fun detectScript(js: String): String =
+        "$js\n;(function(){var r=window.__mafariReader;try{return r?r.detect():false;}finally{" +
+            "try{if(!(r&&r.active()))delete window.__mafariReader;}catch(e){}}})();"
 
     /** 注入并进入阅读模式：回调值 "true" 表示已进入，"false" 表示提取失败 */
     fun enterScript(js: String, dark: Boolean): String =
@@ -35,8 +37,10 @@ object ReaderMode {
 
     /** 听书：取当前页面正文纯文本（优先用阅读模式提取的正文）。evaluateJavascript 返回 JSON 字符串，需要再解一次。 */
     fun textScript(js: String): String =
-        "$js\n;(function(){try{if(window.__mafariReader&&window.__mafariReader.text)return window.__mafariReader.text();}catch(e){}try{return document.body?document.body.innerText:'';}catch(e){return '';}})();"
+        "$js\n;(function(){var r=window.__mafariReader;var t='';try{if(r&&r.text)t=r.text();else t=document.body?document.body.innerText:'';}catch(e){" +
+            "try{t=document.body?document.body.innerText:'';}catch(e2){t='';}}" +
+            "try{if(!(r&&r.active()))delete window.__mafariReader;}catch(e){}return '\\u0001'+t;})();"
 
     /** 退出阅读模式（页面里没有脚本就什么也不做） */
-    const val EXIT_SCRIPT = "(function(){try{if(window.__mafariReader){window.__mafariReader.exit();}return true;}catch(e){return false;}})();"
+    const val EXIT_SCRIPT = "(function(){try{if(window.__mafariReader){window.__mafariReader.exit();delete window.__mafariReader;}return true;}catch(e){return false;}})();"
 }

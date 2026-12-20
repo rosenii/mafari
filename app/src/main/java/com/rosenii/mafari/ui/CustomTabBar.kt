@@ -39,7 +39,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 
 /**
- * 自定义标签页（[com.rosenii.mafari.CustomTabActivity]）的整页：网页 + 浏览器同款悬浮三段式 [SafariSplitBar] + 状态栏 / 底部材质。
+ * 自定义标签页（[com.rosenii.mafari.CustomTabActivity]）的整页：网页 + 浏览器同款悬浮三段式 [SplitBar] + 状态栏 / 底部材质。
  * 与主界面浏览页保持同一套体验：
  * 1. WebView 放在整页采集层里，底栏 / 状态栏的玻璃（miuix 材质、液态玻璃、渐进模糊）能真正取样到网页；
  * 2. 沉浸式：网页始终铺满到屏幕底（手势条下面），底栏悬浮在网页之上、背后不再有模糊带；状态栏留白 [topPadPx] 随滚动收起 / 回落（由 Activity 的滚动监听驱动），
@@ -87,7 +87,7 @@ internal fun CustomTabScreen(
             LocalLiquidParams provides settings.liquidParams,
             LocalLiquidBackdrop provides if (settings.blurEnabled) liquidBackdrop else null,
         ) {
-            val metrics = BarStyles.SafariSplit.metrics
+            val metrics = BarStyles.Split.metrics
             val baseDensity = LocalDensity.current
             Box(Modifier.fillMaxSize()) {
                 // ---- 整页采集层：只有网页，底栏不能放进来 ----
@@ -133,12 +133,12 @@ internal fun CustomTabScreen(
                 ) {
                     CompositionLocalProvider(
                         LocalDensity provides Density(
-                            density = baseDensity.density * SafariSplitScale,
+                            density = baseDensity.density * SplitBarScale,
                             fontScale = baseDensity.fontScale,
                         ),
                     ) {
-                        SafariSplitBar(
-                            metrics = metrics.scaledBy(1f / SafariSplitScale),
+                        SplitBar(
+                            metrics = metrics.scaledBy(1f / SplitBarScale),
                             backdrop = browserBackdrop,
                             liquid = if (settings.liquidGlass) liquidBackdrop else null,
                             blurEnabled = settings.blurEnabled,

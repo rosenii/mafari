@@ -22,7 +22,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Android 16 实时更新（Live Updates）：下载进度显示在状态栏胶囊 / 锁屏 -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 仅小米 / HyperOS 桌面不响应固定快捷方式 API 时的旧版广播回退（ShortcutHelper.sendLegacyShortcut）会用到 -->
     <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT" />
 
     <!-- 包可见性：检测已安装的第三方下载器 -->
@@ -37,11 +37,7 @@
         <package android:name="idm.internet.download.manager" />
         <package android:name="org.freedownloadmanager.fdm" />
         <package android:name="com.gopeed" />
-        <!-- 自动填充下拉里显示原生 App 的名字（见 MafariAutofillService.appLabel）：只需要能看到有桌面图标的应用 -->
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.LAUNCHER" />
-        </intent>
+        <!-- 自动填充下拉里的原生 App 名字：不再枚举全部已安装应用，查不到时 MafariAutofillService.appLabel 退回包名 -->
         <package android:name="com.xunlei.downloadprovider" />
     </queries>
 
@@ -58,6 +54,7 @@
         android:roundIcon="@mipmap/ic_launcher_default"
         android:supportsRtl="true"
         android:theme="@style/Theme.MiuixBrowser"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:usesCleartextTraffic="true">
 
         <activity

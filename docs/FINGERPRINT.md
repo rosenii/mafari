@@ -81,28 +81,27 @@ prepare(url)  ──生成 origin 专属脚本（配置内联）──▶ addDoc
   它读不到别的站点的配置，但无法对抗恶意页面本身；脚本读取后会 `delete window.MafariFp`，这只是减少暴露，不是安全边界；
 - 脚本需要一个 `__mafariFp3` 标记保证幂等，页面可据此探测到保护已开启。
 
-## 5. WebMessageListener：低频可信通道
+## 5. 页面里不留任何 Mafari 对象
 
-`TrustedChannel.kt`，页面里的对象名 `MafariTrusted`。它**不承担指纹配置下发**，也不向页面返回任何数据；
-只承载低频、可异步、需要框架给出严格来源的操作。
+原来这里有一个页面可见的 WebMessageListener 对象 `MafariTrusted`（`TrustedChannel.kt`）。它**已移除**：
+一个只有 Mafari 才有的全局对象，名字本身就是稳定的识别特征，和「抗指纹」的目标直接矛盾。
 
-| op | 含义 | 约束 |
-|---|---|---|
-| `fp.stats` | 注入脚本在 `pagehide` / 页面隐藏时上报一次「被处理的读取次数」 | 只收主框架；单次上限 100000；只做展示（累计计数持久化，从「全关 → 开启」起重新计数；显示在指纹保护 sheet 顶部的隐私报告和首页隐私报告卡里） |
-| `fp.exempt.request` | 页面请求「关闭对我的指纹保护」 | 只收主框架；必须是当前显示页面的 origin；**用户确认**后才写入豁免列表；只豁免该 origin 自己的 host；每个 origin 每次运行最多弹 3 次、间隔 ≥ 30 秒；与「正在等待的重定向确认」互斥 |
+- **读取次数统计**（原 `fp.stats`）：注入脚本在 document-start 就取走 `console.log`，页面隐藏 / 卸载时只在主框架发一条
+  `<口令>:<次数>`；口令是每个进程一个的随机串，只存在于注入脚本源码里。原生在 `onConsoleMessage` 里按口令识别并吞掉
+  （`AdBlock.consumeFingerprintReport`），不进调试日志。页面改写 `console` 既看不到也拦不住；伪造口令的页面最多影响展示用的计数。
+  轻应用（`WebAppActivity`）同样接入，不再需要单独的确认弹窗。
+- **页面请求豁免**（原 `fp.exempt.request`）：删除。没有任何站点会去调用一个只存在于 Mafari 里的私有 API，它只给页面多了一个
+  「没有用户手势也能弹确认框」的入口。豁免只能由用户在指纹保护设置里主动添加。
 
-安全约束：
+同一思路适用于其余原生桥：
 
-- 来源只信框架给的 `sourceOrigin` / `isMainFrame`，**不读消息里自带的 host / origin**；
-- 只接受 http(s) 来源、字符串消息、≤ 256 字符、`op` 在固定白名单内，其余丢弃；
-- 注册规则用 `"*"` 只是让对象注入到所有 frame，真正的来源校验在分发时做；
-- 对象在页面上是可见的（页面能知道 Mafari 提供了这个通道）；页面能做的只有：给自己的计数加数、请求用户确认一次豁免；
-- 运行时检查 `WEB_MESSAGE_LISTENER`，不支持就不安装，指纹保护不受影响；
-- 脚本在 document-start 捕获通道的 `postMessage`，之后页面改写 `window.MafariTrusted` 不影响上报。
+| 对象 | 现状 |
+|---|---|
+| `MafariLogin`（密码填充 / 保存） | 优先装在 Mafari 私有的隔离世界 `mafari-core`（`JS_INJECTION_IN_FRAME_AND_WORLD`）：页面世界没有该对象，也没有脚本变量 / `__mafariLogin*` 全局；填充改为经聚焦时拿到的回复通道回推 `{op:'fill'}`。不支持隔离世界时退回页面世界，脚本在 document-start 取走对象并 `delete`。 |
+| `MafariAdblock`（元素隐藏） | 仍在页面世界（受限脚本需要改写页面的 `window` 属性，隔离世界做不到）：脚本在 document-start 取走并立刻 `delete window.MafariAdblock`，不再留 `__mafariAdblockInit` 标记；再次注入时对象已不在，天然幂等。 |
+| 其余（`MafariBlob` / `MafariTr` / `MafariSniff` / `MafariElement` / `MafariBars` / `__mafariSeen` …） | 仍是页面可见的名字，见「不在保护范围内」。 |
 
-**权限申请不走这里**：摄像头 / 麦克风 / 定位 / 通知本来就经 `WebChromeClient` 的标准回调，来源由框架给出，且已有确认弹窗，没有必要再造一条自定义通道。
-
-轻应用没有确认弹窗，所以**不安装**可信通道：轻应用里没有统计，也不接受页面发起的豁免请求，豁免只能在浏览器的设置里改。
+**权限申请不走自定义通道**：摄像头 / 麦克风 / 定位 / 通知本来就经 `WebChromeClient` 的标准回调，来源由框架给出，且已有确认弹窗。
 
 ## 6. 依赖
 
@@ -111,6 +110,12 @@ prepare(url)  ──生成 origin 专属脚本（配置内联）──▶ addDoc
 ## 7. 不在保护范围内
 
 Worker、WebGL2 PBO、所有 CSS 字体探测、OfflineAudioContext 的 `getChannelData` 路径。
+
+另外已知（本次审计）：
+- WebGL 只处理 `readPixels`，`getParameter(UNMASKED_RENDERER/VENDOR)`、扩展列表、精度格式等高熵项没有处理；
+- Fonts 只给 `measureText` 乘一个 ±0.03% 的系数，**不能阻止**用宽度差判断「某字体是否安装」，DOM 方式（offsetWidth）完全不拦；
+- Canvas 导出（`toDataURL` / `toBlob`）对超过 4,000,000 像素的画布不扰动；
+- 其余仍是页面可见的 Mafari 名字：`MafariBlob`（无条件的 `addJavascriptInterface`）、`MafariTr` / `MafariSniff` / `MafariElement` / `MafariBars`、`__mafariSeen`、GM 运行时的全局回调。
 
 轻应用（`WebAppActivity`）已接入同一套 origin 注册（`loadUrl` / 刷新 / 后退 / 主框架导航）。
 与浏览器的差别：从保存的状态恢复时，恢复出的历史页若与起始 origin 不同，那一次加载无保护（`onPageStarted` 只能补注册，对之后的加载生效）。
@@ -121,7 +126,7 @@ Worker、WebGL2 PBO、所有 CSS 字体探测、OfflineAudioContext 的 `getChan
 2. 重定向落地页与 `shouldOverrideUrlLoading` 注册之间的竞态；
 3. bfcache 恢复的页面（不会重新执行脚本，沿用首次加载时的配置）；
 4. 一个 WebView 注册 16 个 origin 时的内存与启动开销；
-5. `MafariTrusted` 对象注入先于 document-start 脚本执行（脚本依赖这一点来捕获通道；没有时只是不上报）；
+5. 注入脚本里 `console.log` 的统计消息是否对所有 WebView 版本都会送达 `onConsoleMessage`（没有时只是不统计）；`MafariAdblock` / `MafariLogin` 对象注入先于 document-start 脚本执行（脚本依赖这一点来取走并删除对象）；
 6. `https://*.example.com` 规则是否同时匹配裸域 `https://example.com`（原生统一把裸域另写一条，不依赖这一点；但需确认两条同时存在时不会重复注入、不会冲突）；
 7. 「同步注册后放行」（`shouldOverrideUrlLoading`）是否等价于 renderer 在 document-start 前已收到注册；
 8. 同一 WebView 内一个站点的规则集合 / 嵌入方变化时「先注册新脚本再撤销旧脚本」是否会出现短暂的重复执行（脚本无状态标记，重复执行只会叠加噪声，需确认是否可见）；
@@ -191,3 +196,25 @@ Worker、WebGL2 PBO、所有 CSS 字体探测、OfflineAudioContext 的 `getChan
 > 集合外的跨源框架不保护；未预注册的重定向落点按「兜底策略」止损，但那一次加载本身可能没有保护。
 
 不要写成「自动覆盖所有跨源 iframe」或「所有重定向都受保护」。
+
+
+## 10. 3.1 加固与页面痕迹收敛
+
+**指纹脚本（`mafari_fingerprint.js`，测试：`tools/fp-test/run.js`，用 vm 多领域桩环境，14 项）**
+
+| 漏洞 | 修复 |
+|---|---|
+| 页面改写 `Reflect.apply` / `WeakMap.prototype.get/set` / `Math.imul` / `Number` / `HTMLCanvasElement.prototype.width` / `ImageData.prototype.data` / `%TypedArray%.prototype.length` 等，扰动被绕过，或 hook 内抛错导致页面画布 API 直接失效（原版实测：篡改 `Reflect.apply` 后 `getContext` 抛错） | 原语与访问器在 document-start 固化，之后只用固化引用 |
+| `iframe.contentWindow` / `contentDocument` / `window.open()` 取得同源新领域，再读未 hook 的原型 | 这些入口返回前给同源未处理领域补 hook（以 `W.Function.prototype` 为领域键）；iframe `load`（捕获）再补一次。跨源 / sandbox 窗口读 origin 会抛错，直接放过 |
+| OfflineAudioContext + `getChannelData`（最常见音频指纹）无保护 | 离线渲染结果在 `complete` 事件 / `startRendering` Promise 上标记，首次 `getChannelData` 一次性扰动，`copyFromChannel` 与之一致；实时播放的 AudioBuffer 不动 |
+| `measureText` 返回 Proxy：`structuredClone` / `postMessage` 失败，本身可识别 | 返回原生 TextMetrics，系数放在 `TextMetrics.prototype` 访问器里 |
+| `instanceof Uint8Array` 在跨领域数组上失效 | 改用固化的 `@@toStringTag` getter |
+
+仍未覆盖（有意保留）：`window[0]` / `frames[0]` 索引取得的 iframe 窗口（无法 hook 索引属性，依赖 WebView 对子框架的注入）、Worker、WebGL `getParameter(UNMASKED_*)`、DOM 字体宽度探测、降级路径的 `__mafariFp3` 幂等标记。子框架若同时被 WebView 注入与父页补丁，同一 seed 的扰动会叠加两次（确定性，不影响一致性）。
+
+**页面痕迹**
+
+- 隔离世界 `mafari-core`（`CoreWorld`）：翻译 / 阅读 / 元素标记 / 顶底栏探测。原生→世界借「中枢」hello 拿到的回复通道 `executeJavaScript`；`onPageStarted` 作废旧通道。中枢未就绪时：阅读可退回页面世界（用完即删），翻译 / 元素标记不退回（它们的桥只在隔离世界里）。
+- 必须在页面世界的脚本（嗅探、去广告受限脚本、blob 缓存、桌面模式）：桥取走即删（所有框架）、状态入闭包、函数 toString 伪装；blob 的缓存与桥经随机口令事件取用。
+- 残留：不支持 `JS_INJECTION_IN_FRAME_AND_WORLD` / `DOCUMENT_START_SCRIPT` 的旧 WebView 走旧路径；页面若在 document-start 之后钩住 `dispatchEvent` 并恰好在 blob 提取瞬间监听，能读到 `MafariBlob`（方法都要原生会话 token，无 token 无效）。
+- **未实机验证、未编译**：本次只能做 JS 层测试与静态检查，Kotlin 改动（`CoreWorld`、各 `evaluateCore` 调用点、`TabBlob` 提取脚本）需在设备上走一遍：翻译开始 / 停止、阅读进入 / 退出 / 听书取文本、长按标记广告、blob 下载、顶/底栏探测。

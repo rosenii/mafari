@@ -390,6 +390,8 @@ object GeckoExtensionStore {
     suspend fun uninstall(context: Context, item: GeckoExtItem): Result<Unit> = runCatching {
         controller(context).uninstall(item.ext).await()
         icons.remove(item.id)
+        // 改包版 Floccus 是唯一需要放开签名校验的理由：卸载后立即恢复内核默认（只接受带签名的拓展）
+        if (item.id == BookmarksBridge.EXT_ID) FloccusPatcher.allowUnsigned(context, false)
         refresh(context)
     }.recoverCatching { throw IllegalStateException(tr("卸载失败")) }
 

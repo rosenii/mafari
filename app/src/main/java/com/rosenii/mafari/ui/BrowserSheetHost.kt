@@ -390,11 +390,11 @@ BrowserChunk {
                                 // 选择器不安全 / 站点名不合法时规则没有保存，不能让人以为下次会自动隐藏
                                 android.widget.Toast.makeText(context, tr("这个元素无法生成规则，本次仅移除"), android.widget.Toast.LENGTH_SHORT).show()
                             }
-                            tab.evaluateJs(removeElementJs(hit.selector))
+                            tab.evaluateCore(removeElementJs(hit.selector), pageFallback = true)
                         }
                         SheetRow(title = tr("仅移除该元素")) {
                             sheet = Sheet.None
-                            tab.evaluateJs(removeElementJs(hit.selector))
+                            tab.evaluateCore(removeElementJs(hit.selector), pageFallback = true)
                         }
                     }
                 }

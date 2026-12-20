@@ -285,6 +285,7 @@ internal fun buildSettingsIndex(
         "自动清理", actions.autoClean,
         "浏览记录", "下载记录", "已下载文件", "Cookies 数据", "网站缓存数据", "应用缓存", "启动时删除已下载文件",
     )
+    row("镜像加速")
 
     group = tr("关于")
     row("使用指南")

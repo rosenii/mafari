@@ -73,7 +73,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /**
- * 悬浮三段式导航栏（[BarStyles.SafariSplit]）：三块分开的玻璃件——左边圆形「后退」、中间地址栏胶囊、右边圆形「更多」。
+ * 悬浮三段式导航栏（[BarStyles.Split]）：三块分开的玻璃件——左边圆形「后退」、中间地址栏胶囊、右边圆形「更多」。
  *
  * - 后退按钮是否可点只看 canGoBack（与默认底栏一致）：空白首页置灰；点主页按钮回到首页后页面仍被盖在下面，可点后退还原；
  * - 地址栏：点击 = 输入网址，长按 = 打开起始页（跟随「定制主页 → 自定义起始页」，带弹性缩放动画），左右滑动 = 切换标签页，上滑 = 打开标签页列表；
@@ -82,7 +82,7 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
  * 只放内容，不画整条底板（底板由 [BarStyle.surface] 负责，这个样式的底板是透明的，三个玻璃件各自画自己的）。
  */
 @Composable
-internal fun SafariSplitBar(
+internal fun SplitBar(
     metrics: BarMetrics,
     backdrop: LayerBackdrop,
     liquid: com.kyant.backdrop.Backdrop?,
@@ -140,7 +140,7 @@ internal fun SafariSplitBar(
     val morphRaw = animateFloatAsState(
         targetValue = if (compact) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
-        label = "safariMorph",
+        label = "splitMorph",
     )
     // 弹簧会过冲（<0 或 >1）：槽宽 (1 - p) * w 一旦变负，layout() 会抛
     // "Size(-1 x ..) is out of range" 导致闪退，所以所有读取方统一拿钳制后的进度。
@@ -150,7 +150,7 @@ internal fun SafariSplitBar(
     // 地址栏当前的横向位移（像素）：地址栏写，两侧圆钮读（只在绘制阶段读取）
     val pillShift = remember { mutableFloatStateOf(0f) }
     // 地址栏宽度随内容变化（同默认悬浮底栏），最短 = 「搜索或输入网址」占位文字对应的宽度；
-    // 两侧圆钮紧贴地址栏（间距恒定 SafariGap），整组居中，地址栏变短时圆钮随之向内移动。
+    // 两侧圆钮紧贴地址栏（间距恒定 SplitGap），整组居中，地址栏变短时圆钮随之向内移动。
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val titleStyle = TextStyle(fontSize = 14.sp)
@@ -169,7 +169,7 @@ internal fun SafariSplitBar(
         val rowWidth = maxWidth - metrics.contentPadding * 2
         // 地址栏内部：左右各 12dp 内边距 + 左槽（翻译 / 下载 / 阅读 / 脚本图标）+ 右槽（刷新 / 加载点）+ 一点余量
         val pillChrome = 12.dp * 2 + 8.dp
-        val maxPill = if (editing) rowWidth else rowWidth - (metrics.buttonSize + SafariGap) * 2
+        val maxPill = if (editing) rowWidth else rowWidth - (metrics.buttonSize + SplitGap) * 2
         // 左槽按图标个数加宽，右槽同步加宽，保持标题居中
         val iconSlotWidth = addressIconsWidth(
             maxOf(
@@ -191,12 +191,12 @@ internal fun SafariSplitBar(
         val normalWidth = animateDpAsState(
             targetValue = normalTarget,
             animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
-            label = "safariPillWidth",
+            label = "splitPillWidth",
         )
         // 小胶囊：只放标题，宽度按标题文字算（有上下限）
         val compactDesired = with(density) { titlePx.toDp() } + pillChrome
-        val compactCap = if (SafariCompactWidth < rowWidth) SafariCompactWidth else rowWidth
-        val compactWidth = (if (compactDesired > SafariCompactMinWidth) compactDesired else SafariCompactMinWidth)
+        val compactCap = if (SplitCompactWidth < rowWidth) SplitCompactWidth else rowWidth
+        val compactWidth = (if (compactDesired > SplitCompactMinWidth) compactDesired else SplitCompactMinWidth)
             .let { if (it < compactCap) it else compactCap }
         Row(
             modifier = Modifier
@@ -207,8 +207,8 @@ internal fun SafariSplitBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (!editing) {
-                CollapseSlot(progress = morph, gap = SafariGap, gapAtStart = false) {
-                    SafariCircleButton(
+                CollapseSlot(progress = morph, gap = SplitGap, gapAtStart = false) {
+                    SplitCircleButton(
                         icon = MiuixIcons.Symbol.Back.toImageVector(),
                         description = tr("后退"),
                         // 与默认底栏一致：是否可点只看 canGoBack——空白首页为 false；首页盖住了某个页面时为 true（点后退还原该页面）；
@@ -225,7 +225,7 @@ internal fun SafariSplitBar(
                     )
                 }
             }
-            SafariAddressPill(
+            SplitAddressPill(
                 modifier = Modifier,
                 metrics = metrics,
                 morph = morph,
@@ -267,8 +267,8 @@ internal fun SafariSplitBar(
                 gesturesEnabled = gesturesEnabled,
             )
             if (!editing) {
-                CollapseSlot(progress = morph, gap = SafariGap, gapAtStart = true) {
-                    SafariCircleButton(
+                CollapseSlot(progress = morph, gap = SplitGap, gapAtStart = true) {
+                    SplitCircleButton(
                         icon = endIcon,
                         description = endDescription,
                         enabled = true,
@@ -287,19 +287,19 @@ internal fun SafariSplitBar(
     }
 }
 
-private val SafariGap = 7.dp
+private val SplitGap = 7.dp
 
 /** 小胶囊的宽度（屏幕更窄时取屏宽减去两侧留白） */
-private val SafariCompactWidth = 240.dp
+private val SplitCompactWidth = 240.dp
 
 /** 小胶囊的最小宽度（标题很短时也不再缩小） */
-private val SafariCompactMinWidth = 100.dp
+private val SplitCompactMinWidth = 100.dp
 
 /** 小胶囊的高度 */
-private val SafariCompactHeight = 26.dp
+private val SplitCompactHeight = 26.dp
 
 /** 小胶囊的圆角 */
-private val SafariCompactCorner = 13.dp
+private val SplitCompactCorner = 13.dp
 
 /**
  * 圆钮的占位槽：宽度（含与地址栏之间的间距）随 [progress] 从 100% 收到 0，同时淡出、缩小。
@@ -372,7 +372,7 @@ private fun MorphGlass(
  * [side]：-1 = 左边的按钮，+1 = 右边的按钮。[shift] 是地址栏当前的横向位移（像素，向右为正）。
  */
 @Composable
-private fun SafariCircleButton(
+private fun SplitCircleButton(
     icon: ImageVector,
     description: String,
     enabled: Boolean,
@@ -448,7 +448,7 @@ private fun GraphicsLayerScope.applyMagnet(shiftPx: Float, side: Int) {
 }
 
 @Composable
-private fun SafariAddressPill(
+private fun SplitAddressPill(
     modifier: Modifier,
     metrics: BarMetrics,
     /** 三段式 → 小胶囊的变形进度（0..1），只在布局 / 绘制阶段读取 */
@@ -519,12 +519,12 @@ private fun SafariAddressPill(
     val animX by animateFloatAsState(
         targetValue = dragX,
         animationSpec = if (dragging) snap() else spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
-        label = "safariPillX",
+        label = "splitPillX",
     )
     val animY by animateFloatAsState(
         targetValue = dragY,
         animationSpec = if (dragging) snap() else spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
-        label = "safariPillY",
+        label = "splitPillY",
     )
     LaunchedEffect(Unit) {
         snapshotFlow { animX * 0.35f }.collect { shiftOut.floatValue = it }
@@ -549,7 +549,7 @@ private fun SafariAddressPill(
             // 高度随变形进度从 addressHeight 连续收到小胶囊高度
             .layout { measurable, constraints ->
                 val from = metrics.addressHeight.roundToPx()
-                val to = SafariCompactHeight.roundToPx()
+                val to = SplitCompactHeight.roundToPx()
                 val h = (from + (to - from) * morph.value).roundToInt()
                 val wFrom = normalWidth.value.roundToPx()
                 val wTo = compactWidth.roundToPx()
@@ -626,7 +626,7 @@ private fun SafariAddressPill(
         MorphGlass(
             progress = morph,
             fromCorner = metrics.addressCorner,
-            toCorner = SafariCompactCorner,
+            toCorner = SplitCompactCorner,
             backdrop = backdrop,
             liquid = liquid,
             blurEnabled = blurEnabled,

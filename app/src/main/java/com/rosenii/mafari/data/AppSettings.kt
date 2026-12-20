@@ -10,6 +10,7 @@ import com.rosenii.mafari.util.advancedMaterialSupported
 import com.rosenii.mafari.books.data.BookSort
 
 import com.rosenii.mafari.i18n.tr
+import com.rosenii.mafari.net.GitHubAccelerate
 
 import com.rosenii.mafari.adblock.AdBlock
 import com.rosenii.mafari.download.Downloader
@@ -95,7 +96,7 @@ const val BAR_POS_MINIMIZED = 2
 const val BAR_POS_FIXED_BOTTOM = 3
 const val BAR_POS_FIXED_TOP = 4
 /** 悬浮三段式（底部）：左后退 / 中地址栏 / 右更多 三块分开的玻璃件，固定显示不随滚动隐藏 */
-const val BAR_POS_SAFARI_BOTTOM = 5
+const val BAR_POS_SPLIT_BOTTOM = 5
 
 private const val PREF_BAR_POSITION = "bar_position"
 private const val PREF_HOME_MODE = "home_mode"
@@ -461,11 +462,11 @@ class AppSettings(context: Context) {
         private set
 
     /** 导航栏样式：顶部 / 底部（默认）/ 始终最小化 / 固定在底部 / 固定在顶部 / 悬浮三段式。快速上扫 / 下扫底栏也会改这里 */
-    var barPosition by mutableStateOf(prefs.getInt(PREF_BAR_POSITION, BAR_POS_BOTTOM).coerceIn(BAR_POS_TOP, BAR_POS_SAFARI_BOTTOM))
+    var barPosition by mutableStateOf(prefs.getInt(PREF_BAR_POSITION, BAR_POS_BOTTOM).coerceIn(BAR_POS_TOP, BAR_POS_SPLIT_BOTTOM))
         private set
 
     fun updateBarPosition(pos: Int) {
-        barPosition = pos.coerceIn(BAR_POS_TOP, BAR_POS_SAFARI_BOTTOM)
+        barPosition = pos.coerceIn(BAR_POS_TOP, BAR_POS_SPLIT_BOTTOM)
         prefs.edit().putInt(PREF_BAR_POSITION, barPosition).apply()
     }
 
@@ -1458,6 +1459,22 @@ class AppSettings(context: Context) {
         prefs.edit().putInt(KEY_AC_EXIT_SITE, autoCleanExitSiteData).apply()
     }
 
+    /**
+     * GitHub 镜像加速前缀（设置 → 更多 → 数据 → 镜像加速，用户自填，默认空 = 只直连）。
+     * 存的是规范化后的前缀；同时写入 [GitHubAccelerate.userPrefixes] 供后台线程读取。
+     */
+    var githubMirrors: List<String> by mutableStateOf(
+        GitHubAccelerate.parsePrefixes(prefs.getString(KEY_GH_MIRRORS, "").orEmpty()).first
+            .also { GitHubAccelerate.userPrefixes = it },
+    )
+        private set
+
+    fun updateGithubMirrors(prefixes: List<String>) {
+        githubMirrors = prefixes
+        GitHubAccelerate.userPrefixes = prefixes
+        prefs.edit().putString(KEY_GH_MIRRORS, prefixes.joinToString("\n")).apply()
+    }
+
     /** 启动时清理应用缓存（默认开：沿用此前「冷启动自动清理」的行为） */
     var autoCleanLaunchAppCache by mutableStateOf(prefs.getBoolean(KEY_AC_LAUNCH_CACHE, true))
         private set
@@ -1688,6 +1705,7 @@ class AppSettings(context: Context) {
         const val KEY_AC_EXIT_SITE = "autoclean_exit_site"
         const val KEY_AC_EXIT_COOKIES = "autoclean_exit_cookies"
         const val KEY_AC_LAUNCH_CACHE = "autoclean_launch_cache"
+        const val KEY_GH_MIRRORS = "github_mirrors"
         const val KEY_AC_LAUNCH_DOWNLOADS = "autoclean_launch_downloads"
         const val KEY_AC_LAUNCH_SITE = "autoclean_launch_site"
         const val KEY_CAM = "perm_camera"

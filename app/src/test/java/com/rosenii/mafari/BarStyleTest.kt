@@ -10,7 +10,7 @@ import com.rosenii.mafari.data.BAR_POS_BOTTOM
 import com.rosenii.mafari.data.BAR_POS_FIXED_BOTTOM
 import com.rosenii.mafari.data.BAR_POS_FIXED_TOP
 import com.rosenii.mafari.data.BAR_POS_MINIMIZED
-import com.rosenii.mafari.data.BAR_POS_SAFARI_BOTTOM
+import com.rosenii.mafari.data.BAR_POS_SPLIT_BOTTOM
 import com.rosenii.mafari.data.BAR_POS_TOP
 import com.rosenii.mafari.ui.BarEdge
 import com.rosenii.mafari.ui.BarStyles
@@ -50,8 +50,8 @@ class BarStyleTest {
         assertFalse(bottom.reservesTop)
     }
 
-    @Test fun safariPositionIsDockedSplitPillsAtBottom() {
-        val l = BarStyles.resolve(BAR_POS_SAFARI_BOTTOM)
+    @Test fun splitPositionIsDockedSplitPillsAtBottom() {
+        val l = BarStyles.resolve(BAR_POS_SPLIT_BOTTOM)
         assertEquals(BarEdge.Bottom, l.edge)
         assertEquals("safari_split", l.style.id)
         assertTrue(l.style.splitPills)

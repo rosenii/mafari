@@ -1523,12 +1523,8 @@ Mafari 是一款本地优先的浏览器。应用不要求注册账号，不包�
 保存在你设备上的数据	Data stored on your device
 浏览历史、书签与收藏、下载记录、用户脚本、应用设置，以及网站产生的 Cookie 与站点数据，都只保存在你的设备上。	Browsing history, bookmarks and favorites, download records, userscripts, app settings, and cookies and site data produced by websites are all stored only on your device.
 历史、书签、下载记录、脚本等数据库使用 SQLCipher 加密保存，密钥由 Android 系统密钥库（Android Keystore）参与保护。	Databases such as history, bookmarks, download records and scripts are encrypted with SQLCipher, with the key protected in part by the Android Keystore.
-你导入的网站密码保存在同一个加密数据库里，密码字段另外再用应用的加密套件逐条加密；查看或复制密码前需要通过系统验证（生物识别或锁屏密码）。目前密码不会被上传、同步或写入备份。	Website passwords you import are stored in the same encrypted database, and password fields are additionally encrypted one by one with the app's cipher suite; system verification (biometrics or screen lock) is required before viewing or copying a password. Passwords are currently not uploaded, synced or written to backups.
-这些数据不会被开发者读取或上传；卸载应用会一并删除。	The developer doesn't read or upload this data; it is deleted along with the app when you uninstall it.
 网络请求与第三方	Network requests & third parties
 你访问的网站：网页内容、搜索关键词由你访问的网站或所选搜索引擎处理，适用其各自的隐私政策。默认搜索引擎为百度，可在设置中更换。	Websites you visit: page content and search keywords are handled by the websites you visit or the search engine you choose, under their own privacy policies. The default search engine is Baidu and can be changed in Settings.
-检查与下载更新：在你主动检查更新（或开启自动检查）时，应用会访问 GitHub 获取版本信息；下载安装包时可能经由 GitHub 加速镜像（如 ghfast.top、gh-proxy.com 等），这些镜像可看到你的 IP 地址与下载地址。	Update checks and downloads: when you check for updates (or turn on automatic checks), the app contacts GitHub for version information; downloading the installer may go through GitHub acceleration mirrors (such as ghfast.top and gh-proxy.com), which can see your IP address and the download address.
-站点图标：创建桌面快捷方式等场景可能向 Google 图标服务（google.com/s2/favicons）请求，会发送目标网站的域名。	Site icons: scenarios such as creating home-screen shortcuts may request Google's icon service (google.com/s2/favicons), which sends the target site's domain.
 网页翻译：使用翻译功能时，页面上的文字会发送到你在翻译面板中选择的翻译源（Google 翻译、微软翻译，或你自行填写的 LibreTranslate 兼容服务），适用该服务各自的隐私政策。	Page translation: when you use translation, the text on the page is sent to the translation source you picked in the translation panel (Google Translate, Microsoft Translator, or a LibreTranslate-compatible service you configured), subject to that service's own privacy policy.
 扩展与脚本：在扩展商店搜索或安装扩展时会访问 addons.mozilla.org；用户脚本的安装、更新及其依赖按脚本自身声明的地址（如 Greasy Fork）访问。	Extensions and scripts: searching or installing extensions in the store contacts addons.mozilla.org; installing and updating userscripts and their dependencies access the addresses the scripts declare (such as Greasy Fork).
 备份与同步：只有当你自行配置 WebDAV 或 Git 同步后，备份才会上传到你指定的服务器。备份文件在设备上先加密，开发者无法读取其内容。	Backup & sync: backups are uploaded to the server you specify only after you configure WebDAV or Git sync yourself. Backup files are encrypted on the device first, so the developer can't read their contents.
@@ -1542,7 +1538,6 @@ Mafari 是一款本地优先的浏览器。应用不要求注册账号，不包�
 隐私保护功能	Privacy protection features
 应用提供跟踪保护、去广告、指纹保护、Cookie 管理等功能，均在设备本地运行。屏蔽规则的拦截统计仅保存在本地。	The app provides tracking protection, ad blocking, fingerprint protection, cookie management and more, all running locally on the device. Block-rule statistics are stored only locally.
 你的选择	Your choices
-你可以随时清除历史、Cookie 与缓存，删除书签与脚本，关闭自动检查更新，或不配置任何同步。	You can clear history, cookies and cache, delete bookmarks and scripts, turn off automatic update checks, or configure no sync at all, any time.
 备份文件与同步服务器由你自行管理，请妥善保管备份口令。	Backup files and sync servers are managed by you; please keep your backup password safe.
 政策变更与联系	Policy changes & contact
 当应用的数据处理方式发生变化时，本政策会随版本更新。最后更新：{0}。	When the app's data handling changes, this policy is updated with the release. Last updated: {0}.
@@ -1964,10 +1959,11 @@ CSV 导入 · 加密存储 · 自动填充	CSV import · Encrypted storage · Au
 用于「{0}」	For "{0}"
 选定后，之后在此应用里会直接列出这个账号	Once chosen, this account will be listed directly in this app from now on
 找不到下载好的安装包	Can't find the downloaded installer
-更新已下载完成，点击安装	Update downloaded; tap to install
+更新已下载完成，点击后在「打开方式」中选择安装	Update downloaded; tap, then choose an app under “Open with” to install
 安装包已不存在，请重新下载	The installer no longer exists; please download it again
 请先允许 Mafari 安装应用，返回后再点「安装」	Allow Mafari to install apps first, then come back and tap "Install"
-无法唤起系统安装器，请在下载页打开安装包	Can't launch the system installer; open the package from the Downloads page
+没有可打开安装包的应用，请在下载页打开安装包	No app can open the package; open it from the Downloads page
+打开方式	Open with
 更新已就绪	Update ready
 已暂停（可在下载页继续）	Paused (resume from the Downloads page)
 正在连接…	Connecting…
@@ -2306,7 +2302,7 @@ Media3 会把一些新改动先在「灰度」里默认打开（例如更严格�
 画面卡住了（{0} 秒没有进展），可以点击重试；经常出现的话可以在设置里把「卡死检测」调成宽松	Playback is stuck (no progress for {0} s); tap to retry. If this happens often, set "Stall detection" to Relaxed in Settings
 SurfaceView：省电、延迟低、滑动更跟手（默认），但不能被毛玻璃采样，界面动画时偶有错位。TextureView：底栏 / 弹窗可像 WebView 一样采样网页做毛玻璃，动画更自然，但多一次拷贝，更耗电、延迟略高，切回前台可能短暂黑屏，且「请求高刷新率」不再起作用。只对新打开的标签页生效	SurfaceView: saves power, low latency, smoother scrolling (default), but cannot be sampled by glass blur and may misalign during UI animations. TextureView: bars and popups can blur the page like WebView does, and animations look more natural, but costs an extra copy (more power, slightly higher latency), may flash black briefly after returning to the app, and "Request high refresh rate" no longer applies. Only affects newly opened tabs
 已切换，新打开的标签页生效	Switched; applies to newly opened tabs
-无法打开这个文件    Can't open this file
+无法打开这个文件	Can't open this file
 更多下载记录	More downloads
 画面比例	Aspect ratio
 适应	Fit
@@ -2741,3 +2737,28 @@ Cookie 没有时间信息，选择任意非关闭项都会清除全部 Cookie，
 已移动 {0} 个书签	Moved {0} bookmarks
 加入到首页收藏栏	Add to home favorites
 关闭后书签仍保留在书签页，只是不在首页显示	If off, the bookmark stays in Bookmarks but isn't shown on the home page
+镜像加速	Mirror acceleration
+未设置 · 仅直连 GitHub	Not set · GitHub direct only
+已添加 {0} 条 · 直连不通时回退	{0} added · used when direct connection fails
+镜像前缀（一行一个）	Mirror prefixes (one per line)
+以下内容不合法（需为 https 地址）：	Invalid entries (https addresses only): 
+规则：前缀 + 完整 https 地址，例如 https://example.com/。直连 GitHub 不通时，检查更新、下载安装包、加载 GitHub 脚本图标才会并发尝试这些镜像；留空则只直连。	Rule: prefix + full https URL, e.g. https://example.com/. Mirrors are tried in parallel only when GitHub is unreachable directly, for update checks, APK downloads and GitHub script icons. Leave empty to use direct connection only.
+隐私承诺：我们不收集、不上传你的隐私信息	Privacy promise: we do not collect or upload your private information
+开发者不收集任何个人信息：没有账号体系，也没有接收你数据的服务器。	The developer collects no personal information: there are no accounts and no servers that receive your data.
+应用不含广告、统计分析和崩溃上报组件，不上传设备标识、使用习惯或崩溃日志。	The app contains no ads, analytics or crash-reporting components, and does not upload device identifiers, usage habits or crash logs.
+浏览历史、书签、密码、Cookie、下载记录、脚本和设置只保存在你的设备上，开发者无法读取。	Browsing history, bookmarks, passwords, cookies, download records, scripts and settings are stored only on your device. The developer cannot read them.
+不申请通讯录、短信、通话记录权限；相机、麦克风、位置只在网页请求并经你授权后使用。	The app does not request contacts, SMS or call-log permissions. Camera, microphone and location are used only when a web page asks and you allow it.
+只有你主动配置同步或备份（WebDAV、Git、Firefox 帐户）时，数据才会发到你自己选择的位置；备份文件先在本机用你的口令加密。	Data leaves your device only when you set up sync or backup yourself (WebDAV, Git, Firefox account), and only to the place you chose. Backup files are encrypted on the device with your passphrase first.
+加载网页、检查更新、翻译等功能需要联网，会向对应的第三方服务发出请求；下文「网络请求与第三方」逐项说明了这些请求会发送什么。	Features such as loading pages, checking for updates and translation need the network and send requests to the matching third-party services. "Network requests and third parties" below explains item by item what those requests contain.
+你保存的网站密码放在同一个加密数据库里，密码字段另外再逐条加密；查看或复制密码前需要通过系统验证（生物识别或锁屏密码）。密码默认只留在本机；只有你选择把「密码」纳入备份（备份文件先用你的口令加密），或登录 Firefox 帐户并同步密码时，才会离开设备。	Website passwords you save are kept in the same encrypted database, and each password field is encrypted again on top. Viewing or copying a password requires system verification (biometrics or screen-lock). Passwords stay on this device by default; they leave it only if you include "Passwords" in a backup (the backup file is encrypted with your passphrase first), or sign in to a Firefox account and sync passwords.
+这些数据不会被开发者读取或上传；除你自己配置的备份与同步位置外，没有其他地方会收到它们。卸载应用会一并删除。	The developer does not read or upload this data; apart from the backup and sync locations you configure yourself, nothing else receives it. Uninstalling the app deletes it all.
+地址栏补全：输入时的补全只来自本机的书签和历史，不会把你输入的内容发给搜索引擎；按下回车搜索后才由所选搜索引擎处理。	Address-bar completion: suggestions come only from bookmarks and history on this device, and what you type is not sent to a search engine. Only after you press Enter is the search handled by the engine you chose.
+检查与下载更新：在你主动检查更新（或开启自动检查）时，应用会访问 GitHub 获取版本信息，自动检查只直连 GitHub。应用不内置任何镜像；只有你在「设置 → 更多 → 数据 → 镜像加速」里自行填写了镜像，且你主动检查更新、下载安装包而直连不通时，才会经这些镜像，镜像可看到你的 IP 地址与下载地址。	Update checks and downloads: when you check for updates (or turn on automatic checks) the app contacts GitHub for version information, and automatic checks connect to GitHub directly only. The app has no built-in mirrors. Mirrors are used only if you added them yourself under Settings > More > Data > Mirror acceleration, you started the update check or download yourself, and the direct connection failed. A mirror can see your IP address and the download address.
+站点图标：标签页、历史、书签、创建桌面快捷方式等处显示的站点图标，会先向该网站自己请求；取不到时回退到 Google 图标服务（google.com/s2/favicons），并发送该网站的域名。「UA 标识管理」里的预设图标会从 DuckDuckGo 图标服务和 Wikimedia 加载，这些服务能看到你的 IP 地址。	Site icons: icons shown for tabs, history, bookmarks and home-screen shortcuts are requested from the website itself first; if that fails, the app falls back to Google's icon service (google.com/s2/favicons) and sends that website's domain. The preset icons in UA management are loaded from DuckDuckGo's icon service and Wikimedia, which can see your IP address.
+你自己添加的地址：去广告规则订阅（按设置的周期自动更新）、书架书源、自定义朗读引擎、自建翻译服务。应用只访问你填写的地址；朗读的文字会发往你填写的朗读服务，其中的密钥只保存在你的设备上。	Addresses you add yourself: ad-block subscriptions (updated automatically on the schedule you set), bookshelf sources, custom speech engines and self-hosted translation services. The app only contacts the addresses you enter; text to be read aloud is sent to the speech service you entered, and any keys you store stay on your device.
+安全 DNS：如果你在设置里开启，域名解析请求会发给你选择的服务商（Cloudflare、阿里 DNS、腾讯 DNSPod、Google、Quad9 或自定义）。	Secure DNS: if you turn it on in Settings, domain lookups are sent to the provider you choose (Cloudflare, AliDNS, Tencent DNSPod, Google, Quad9 or a custom one).
+Firefox 帐户同步：登录后，同步的数据（可包括书签、历史、密码、已打开的标签页）会发送到 Mozilla 的同步服务，适用 Mozilla 的隐私政策；开发者不经手这些数据。	Firefox account sync: after you sign in, synced data (which can include bookmarks, history, passwords and open tabs) is sent to Mozilla's sync service and is covered by Mozilla's privacy policy. The developer never handles this data.
+扫码与投屏：扫描二维码在本机完成，画面不会上传；DLNA 投屏只在局域网内搜索设备并连接电视，不经过互联网服务器。	QR scanning and casting: QR codes are recognized on the device and the camera image is not uploaded. DLNA casting only searches for devices and connects to the TV on your local network, not through an internet server.
+附近设备 / 局域网：仅用于投屏时搜索并连接电视。	Nearby devices / local network: only used to find and connect to a TV when casting.
+你可以随时清除历史、Cookie 与缓存，删除书签与脚本，关闭自动检查更新与订阅自动更新，或不配置任何同步与镜像。	You can clear history, cookies and cache at any time, delete bookmarks and scripts, turn off automatic update checks and automatic subscription updates, or set up no sync and no mirrors at all.
+本次更新：置顶隐私承诺；更正「密码可经你配置的备份或 Firefox 同步离开设备」；补充站点图标会回退到 Google 图标服务；GitHub 镜像改为由你自行填写。	This update: privacy promise moved to the top; corrected that passwords can leave the device through a backup or Firefox sync you configure; added that site icons fall back to Google's icon service; GitHub mirrors are now entered by you.

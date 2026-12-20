@@ -152,6 +152,16 @@
     enqueue(rec);
   }
 
+  var attrRecs = Object.create(null);   // 属性名 → WeakMap(元素 → 记录)
+  function attrRecOf(el, name) {
+    var m = attrRecs[name];
+    return m ? m.get(el) : undefined;
+  }
+  function setAttrRec(el, name, rec) {
+    var m = attrRecs[name] || (attrRecs[name] = new WeakMap());
+    m.set(el, rec);
+  }
+
   function addAttrs(el) {
     if (skipElement(el)) return;
     for (var i = 0; i < ATTRS.length; i++) {
@@ -160,11 +170,11 @@
       var raw = el.getAttribute(name);
       var s = split(raw);
       if (!translatable(s.core)) continue;
-      // 属性单元按「元素 + 属性名」去重
-      var key = '__mafariTr_' + name;
-      if (el[key]) continue;
+      // 属性单元按「元素 + 属性名」去重。记录放在脚本自己的 WeakMap 里，不再往页面元素上写 __mafariTr_* 之类的自有属性
+      // （它们能被 for...in / Object.keys 枚举到，既是识别特征，也会被页面脚本当成普通字段读到）
+      if (attrRecOf(el, name)) continue;
       var rec = { kind: 'attr', node: el, attr: name, orig: raw, shown: raw, lead: s.lead, core: s.core, trail: s.trail, tr: null, skip: false };
-      el[key] = rec;
+      setAttrRec(el, name, rec);
       recs.push(rec);
       enqueue(rec);
     }
@@ -320,7 +330,7 @@
       if (r.nodeType === 1 && r.hasAttribute) {
         // 属性变化：重新登记
         for (var k = 0; k < ATTRS.length; k++) {
-          var rec = r['__mafariTr_' + ATTRS[k]];
+          var rec = attrRecOf(r, ATTRS[k]);
           if (rec && r.getAttribute(ATTRS[k]) !== rec.shown && r.getAttribute(ATTRS[k]) !== rec.orig) {
             rec.orig = r.getAttribute(ATTRS[k]); rec.shown = rec.orig;
             var s = split(rec.orig); rec.lead = s.lead; rec.core = s.core; rec.trail = s.trail;
@@ -437,9 +447,12 @@
     return { phase: phase, total: recs.length, done: done, target: target, err: errInfo };
   }
 
-  function attachWebView() {
+  // bridge：原生传进来的消息桥（页面世界里的 MafariTr 在 document-start 就被取走并删除，见 mafari_vault.js；
+  // 之后只能由原生在翻译开始时把它交给本脚本）。不传时退回 window.MafariTr（旧 WebView / 没装保险库的路径）。
+  function attachWebView(bridge) {
+    var held = bridge || null;
     transport = function (msg) {
-      var b = window.MafariTr;
+      var b = held || window.MafariTr;
       if (!b) return;
       if (typeof b.postMessage === 'function') b.postMessage(JSON.stringify(msg));
       else if (typeof b.post === 'function') b.post(JSON.stringify(msg));

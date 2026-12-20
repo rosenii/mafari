@@ -56,7 +56,9 @@ object FloccusPatcher {
 
     /**
      * 改过的包没有 Mozilla 签名，内核默认只接受带签名的拓展（安装时拒绝，已装的在下次启动时也会被禁用）。
-     * 所以只要装过改包版 Floccus，就把 Gecko 的 xpinstall.signatures.required 关掉（全局生效，所有拓展不再校验签名）。
+     * 所以装着改包版 Floccus 期间，才把 Gecko 的 xpinstall.signatures.required 关掉（全局生效，所有拓展不再校验签名）。
+     * 这个放开是有期限的：Floccus 卸载（见 GeckoExtensions.uninstall）或改包安装失败时立即恢复默认（CLEAR）。
+     * 其它拓展的安装不会触发它。
      */
     fun allowUnsigned(context: Context, on: Boolean) {
         flags(context).edit().putBoolean("floccus_unsigned", on).apply()

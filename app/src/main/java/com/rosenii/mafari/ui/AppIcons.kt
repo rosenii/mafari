@@ -113,7 +113,7 @@ object AppIcons {
         )
     }
 
-    /** 阅读模式：四行文字（末行较短），类似 Safari 的阅读器图标。 */
+    /** 阅读模式：四行文字（末行较短），阅读器图标。 */
     val Reader: ImageVector by lazy {
         stroked(
             "Reader",

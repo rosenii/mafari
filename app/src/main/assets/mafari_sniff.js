@@ -15,8 +15,10 @@
 (function () {
   'use strict';
   try {
-    if (window.top !== window || !window.MafariSniff || typeof window.MafariSniff.postMessage !== 'function') return;
+    // 桥对象在所有框架里都先取走再删（子框架不工作，但原来它们会一直留着 window.MafariSniff）
     var bridge = window.MafariSniff;
+    try { delete window.MafariSniff; } catch (e) {}
+    if (window.top !== window || !bridge || typeof bridge.postMessage !== 'function') return;
     var seen = Object.create(null);
     var count = 0;
     var CT = /mpegurl|^video\//i;

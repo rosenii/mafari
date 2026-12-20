@@ -111,7 +111,7 @@ class TabTranslate(private val tab: BrowserTab) {
         if (tab.isGecko) {
             send(JSONObject().put("t", "start").put("target", cfg.target))
         } else {
-            tab.evaluateJs(TranslateMode.startScript(TranslateMode.source(tab.appContext), cfg.target))
+            tab.evaluateCore(TranslateMode.startScript(TranslateMode.source(tab.appContext), cfg.target), pageFallback = false)
         }
         return true
     }
@@ -121,24 +121,24 @@ class TabTranslate(private val tab: BrowserTab) {
         error = null
         phase = Phase.TRANSLATING
         if (tab.isGecko) send(JSONObject().put("t", "retry"))
-        else tab.evaluateJs(TranslateMode.retryScript(TranslateMode.source(tab.appContext)))
+        else tab.evaluateCore(TranslateMode.retryScript(TranslateMode.source(tab.appContext)), pageFallback = false)
     }
 
     fun showOriginal() {
         if (!active) return
-        if (tab.isGecko) send(JSONObject().put("t", "original")) else tab.evaluateJs(TranslateMode.ORIGINAL_SCRIPT)
+        if (tab.isGecko) send(JSONObject().put("t", "original")) else tab.evaluateCore(TranslateMode.ORIGINAL_SCRIPT, pageFallback = false)
     }
 
     fun showTranslation() {
         if (phase != Phase.ORIGINAL) return
-        if (tab.isGecko) send(JSONObject().put("t", "translation")) else tab.evaluateJs(TranslateMode.TRANSLATION_SCRIPT)
+        if (tab.isGecko) send(JSONObject().put("t", "translation")) else tab.evaluateCore(TranslateMode.TRANSLATION_SCRIPT, pageFallback = false)
     }
 
     /** 还原网页并结束翻译 */
     fun stop() {
         if (!active) return
         generation++
-        if (tab.isGecko) send(JSONObject().put("t", "stop")) else tab.evaluateJs(TranslateMode.STOP_SCRIPT)
+        if (tab.isGecko) send(JSONObject().put("t", "stop")) else tab.evaluateCore(TranslateMode.STOP_SCRIPT, pageFallback = false)
         reset()
     }
 
@@ -163,7 +163,7 @@ class TabTranslate(private val tab: BrowserTab) {
         @JavascriptInterface
         fun post(json: String?) {
             val msg = runCatching { JSONObject(json ?: return) }.getOrNull() ?: return
-            main.post { handle(msg) { reply -> tab.evaluateJs(TranslateMode.recvScript(reply.toString())) } }
+            main.post { handle(msg) { reply -> tab.evaluateCore(TranslateMode.recvScript(reply.toString()), pageFallback = false) } }
         }
     }
 
@@ -172,7 +172,7 @@ class TabTranslate(private val tab: BrowserTab) {
     /** WebView：WebMessageListener 通道收到的消息（主线程；来源 / 主框架 / 长度已在 [com.rosenii.mafari.engine.webview.OneWayBridge] 校验过）。 */
     fun onWebMessage(json: String) {
         val msg = runCatching { JSONObject(json) }.getOrNull() ?: return
-        handle(msg) { reply -> tab.evaluateJs(TranslateMode.recvScript(reply.toString())) }
+        handle(msg) { reply -> tab.evaluateCore(TranslateMode.recvScript(reply.toString()), pageFallback = false) }
     }
 
     /** Gecko：内容脚本发来的消息（主线程） */

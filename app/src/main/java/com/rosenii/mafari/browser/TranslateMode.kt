@@ -48,7 +48,8 @@ object TranslateMode {
 
     const val ORIGINAL_SCRIPT = "(function(){try{return window.__mafariTr?window.__mafariTr.showOriginal():false;}catch(e){return false;}})();"
     const val TRANSLATION_SCRIPT = "(function(){try{return window.__mafariTr?window.__mafariTr.showTranslation():false;}catch(e){return false;}})();"
-    const val STOP_SCRIPT = "(function(){try{return window.__mafariTr?window.__mafariTr.stop():false;}catch(e){return false;}})();"
+    // 停止后把全局也删掉：页面世界的旧路径上不留 __mafariTr（隔离世界里删除也无妨，下次开始会重新注入脚本）
+    const val STOP_SCRIPT = "(function(){try{var t=window.__mafariTr;var r=t?t.stop():false;delete window.__mafariTr;return r;}catch(e){return false;}})();"
 
     /** 原生 → 页面：把响应 JSON 交给页面脚本。JSON 里的 U+2028/2029 在旧 JS 里是换行，要转义。 */
     fun recvScript(json: String): String =

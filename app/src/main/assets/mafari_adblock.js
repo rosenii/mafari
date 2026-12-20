@@ -12,11 +12,41 @@
   'use strict';
   var win = window;
   try {
-    if (window.__mafariAdblockInit) return;
-    // 先确认桥已就绪再占位：桥没准备好时，后面的兜底注入还能再试
-    if (typeof MafariAdblock === 'undefined') return;
+    // 桥对象在页面世界里只存在到本脚本取走它为止：取走后立刻从 window 删掉，页面既探测不到 MafariAdblock，
+    // 也没有任何「已初始化」之类的全局标记。再次注入（兜底路径）时对象已不在，天然幂等。
+    // 桥没准备好时不取、不删，后面的兜底注入还能再试。
+    var bridge = window.MafariAdblock;
+    if (!bridge) return;
+    // 先删再判断 host：about:blank / srcdoc 子框架 hostname 为空，旧顺序下它们会一直留着这个对象
+    try { delete window.MafariAdblock; } catch (e) {}
     var host = location.hostname;
     if (!host) return;
+
+    // 受限脚本的状态全部放在闭包里（不再往 window / 原型 / XHR 实例上挂 __mafari* 字段），
+    // 被替换的函数登记到 toString 伪装表，Function.prototype.toString 读到的仍是原生文本。
+    var S = { fetch: null, xhr: null, json: null, aeld: null, timers: Object.create(null) };
+    var xhrUrls = new WeakMap();
+    var cloakMap = new WeakMap();
+    var cloakInstalled = false;
+    function cloak(fn, orig) {
+      try {
+        if (!cloakInstalled) {
+          cloakInstalled = true;
+          var ts = Function.prototype.toString;
+          var tsProxy = new Proxy(ts, {
+            apply: function (t, th, a) {
+              var v;
+              try { if (th && (typeof th === 'function' || typeof th === 'object')) v = cloakMap.get(th); } catch (e) {}
+              return v !== undefined ? v : Reflect.apply(t, th, a);
+            }
+          });
+          cloakMap.set(tsProxy, ts.call(ts));
+          Object.defineProperty(Function.prototype, 'toString', { value: tsProxy, configurable: true, writable: true });
+        }
+        cloakMap.set(fn, Function.prototype.toString.call(orig));
+      } catch (e) {}
+      return fn;
+    }
     var topHost = host;
     try {
       var ao = location.ancestorOrigins;
@@ -44,7 +74,6 @@
         if (!root) return false;
         if (!st) {
           st = document.createElement('style');
-          st.setAttribute('data-mafari-adblock', '1');
           st.textContent = css;
         }
         if (!st.isConnected) root.appendChild(st);
@@ -370,89 +399,93 @@
         var matcher = scriptletMatcher(args[0]);
         if (name === 'prevent-fetch') {
           if (typeof win.fetch !== 'function') return;
-          if (!win.__mafariPreventFetch) {
-            win.__mafariPreventFetch = { patterns: [], orig: win.fetch };
+          if (!S.fetch) {
+            S.fetch = { patterns: [], orig: win.fetch };
             var origFetch = win.fetch;
-            win.fetch = function (input) {
+            win.fetch = cloak(function fetch(input) {
               try {
                 var url = typeof input === 'string' ? input : (input && input.url) || String(input);
-                if (anyMatch(win.__mafariPreventFetch.patterns, url)) {
+                if (anyMatch(S.fetch.patterns, url)) {
                   if (typeof Response === 'function') return Promise.resolve(new Response(null, { status: 200, statusText: 'OK' }));
                   return Promise.resolve({ ok: true, status: 200, text: function () { return Promise.resolve(''); }, json: function () { return Promise.resolve(null); } });
                 }
               } catch (e) {}
-              return win.__mafariPreventFetch.orig.apply(this, arguments);
-            };
+              return S.fetch.orig.apply(this, arguments);
+            }, origFetch);
           }
-          win.__mafariPreventFetch.patterns.push(matcher);
+          S.fetch.patterns.push(matcher);
         } else {
           var XHR = win.XMLHttpRequest;
           if (!XHR || !XHR.prototype) return;
-          if (!XHR.prototype.__mafariXhrGuard) {
+          if (!S.xhr) {
             var guard = { patterns: [] };
-            XHR.prototype.__mafariXhrGuard = guard;
+            S.xhr = guard;
             var origOpen = XHR.prototype.open;
             var origSend = XHR.prototype.send;
-            XHR.prototype.open = function (method, url) {
-              this.__mafariUrl = String(url);
+            XHR.prototype.open = cloak(function open(method, url) {
+              try { xhrUrls.set(this, String(url)); } catch (e) {}
               return origOpen.apply(this, arguments);
-            };
-            XHR.prototype.send = function () {
-              if (this.__mafariUrl && anyMatch(guard.patterns, this.__mafariUrl)) {
+            }, origOpen);
+            XHR.prototype.send = cloak(function send() {
+              var xu = xhrUrls.get(this);
+              if (xu && anyMatch(guard.patterns, xu)) {
                 // 不真正发包；通知监听器一次空的 load / loadend，避免页面无限等待
                 try { this.dispatchEvent(new Event('load')); } catch (e) {}
                 try { this.dispatchEvent(new Event('loadend')); } catch (e) {}
                 return;
               }
               return origSend.apply(this, arguments);
-            };
+            }, origSend);
           }
-          XHR.prototype.__mafariXhrGuard.patterns.push(matcher);
+          S.xhr.patterns.push(matcher);
         }
       } else if (name === 'json-prune') {
         if (typeof JSON.parse !== 'function') return;
         var paths = String(args[0] || '').split(/\s+/).filter(function (p) { return p; });
         if (!paths.length) return;
-        if (!win.__mafariJsonPrune) {
-          win.__mafariJsonPrune = { paths: [], orig: JSON.parse };
-          JSON.parse = function (text) {
-            var obj = win.__mafariJsonPrune.orig.apply(JSON, arguments);
-            for (var pi = 0; pi < win.__mafariJsonPrune.paths.length; pi++) {
-              try { prunePath(obj, win.__mafariJsonPrune.paths[pi]); } catch (e) {}
+        if (!S.json) {
+          S.json = { paths: [], orig: JSON.parse };
+          var origParse = JSON.parse;
+          JSON.parse = cloak(function parse(text) {
+            var obj = S.json.orig.apply(JSON, arguments);
+            for (var pi = 0; pi < S.json.paths.length; pi++) {
+              try { prunePath(obj, S.json.paths[pi]); } catch (e) {}
             }
             return obj;
-          };
+          }, origParse);
         }
-        for (var pp = 0; pp < paths.length; pp++) win.__mafariJsonPrune.paths.push(paths[pp]);
+        for (var pp = 0; pp < paths.length; pp++) S.json.paths.push(paths[pp]);
       } else if (name === 'addeventlistener-defuser') {
         if (typeof win.EventTarget !== 'function' || !win.EventTarget.prototype) return;
         var rawType = args.length >= 2 ? String(args[0] || '') : '*';
         var pat = scriptletMatcher(args.length >= 2 ? args[1] : args[0]);
-        if (!win.__mafariAeld) {
-          win.__mafariAeld = { rules: [], orig: win.EventTarget.prototype.addEventListener };
-          win.EventTarget.prototype.addEventListener = function (type, listener) {
+        if (!S.aeld) {
+          S.aeld = { rules: [], orig: win.EventTarget.prototype.addEventListener };
+          var origAel = win.EventTarget.prototype.addEventListener;
+          win.EventTarget.prototype.addEventListener = cloak(function addEventListener(type, listener) {
             var src = typeof listener === 'string' ? listener
               : (typeof listener === 'function' ? Function.prototype.toString.call(listener) : '');
-            for (var ri = 0; ri < win.__mafariAeld.rules.length; ri++) {
-              var r = win.__mafariAeld.rules[ri];
+            for (var ri = 0; ri < S.aeld.rules.length; ri++) {
+              var r = S.aeld.rules[ri];
               if ((r.type === '*' || String(type).toLowerCase() === r.type) && r.match(src)) return;
             }
-            return win.__mafariAeld.orig.apply(this, arguments);
-          };
+            return S.aeld.orig.apply(this, arguments);
+          }, origAel);
         }
-        win.__mafariAeld.rules.push({ type: rawType.toLowerCase() || '*', match: pat });
+        S.aeld.rules.push({ type: rawType.toLowerCase() || '*', match: pat });
       } else if (name === 'no-settimeout-if' || name === 'no-setinterval-if') {
         var fn = name === 'no-settimeout-if' ? 'setTimeout' : 'setInterval';
         if (typeof win[fn] !== 'function') return;
-        var key = '__mafariGuard_' + fn;
-        if (!win[key]) {
-          win[key] = { patterns: [], orig: win[fn] };
-          win[fn] = function (callback) {
-            if (typeof callback === 'string' && anyMatch(win[key].patterns, callback)) return 0;
-            return win[key].orig.apply(win, arguments);
-          };
+        if (!S.timers[fn]) {
+          S.timers[fn] = { patterns: [], orig: win[fn] };
+          var origTimer = win[fn];
+          win[fn] = cloak(function (callback) {
+            if (typeof callback === 'string' && anyMatch(S.timers[fn].patterns, callback)) return 0;
+            return S.timers[fn].orig.apply(win, arguments);
+          }, origTimer);
+          try { Object.defineProperty(win[fn], 'name', { value: fn, configurable: true }); } catch (e) {}
         }
-        win[key].patterns.push(scriptletMatcher(args[0]));
+        S.timers[fn].patterns.push(scriptletMatcher(args[0]));
       } else if (name === 'remove-class') {
         var cls = args[0] || '';
         if (!cls) return;
@@ -491,18 +524,16 @@
       }
     }
 
-    if (typeof MafariAdblock.postMessage === 'function') {
+    if (typeof bridge.postMessage === 'function') {
       // 主路径：WebMessageListener。本框架的 host 由原生按来源判定，这里只带顶层站点；规则异步回来
-      MafariAdblock.onmessage = function (e) {
+      bridge.onmessage = function (e) {
         if (e && typeof e.data === 'string') applyPayload(e.data);
       };
-      window.__mafariAdblockInit = 1;
-      MafariAdblock.postMessage(topHost);
-    } else if (typeof MafariAdblock.css === 'function') {
+      bridge.postMessage(topHost);
+    } else if (typeof bridge.css === 'function') {
       // 降级路径：系统 WebView 不支持 WebMessageListener 时的同步桥
       var out = '';
-      try { out = MafariAdblock.css(host, topHost); } catch (e) { return; }
-      window.__mafariAdblockInit = 1;
+      try { out = bridge.css(host, topHost); } catch (e) { return; }
       applyPayload(out);
     }
   } catch (e) {}

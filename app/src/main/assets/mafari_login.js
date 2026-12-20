@@ -5,16 +5,18 @@
 
 /* Mafari：WebView 页面里的登录框检测（只在主框架运行）。
  * 只做两件事：① 聚焦登录框时通知原生「可以列出账号了」；② 表单提交时把账号密码交给原生去问「要不要保存」。
- * 填充由原生调 window.__mafariLoginFill(user, pass) 完成，页面脚本拿不到任何已保存的凭据。
+ * 填充由原生经同一条消息通道回推一条 fill 消息完成（不再有任何全局函数），页面脚本拿不到任何已保存的凭据。
+ * 运行位置：优先跑在 Mafari 私有的隔离世界里（页面世界里既没有 MafariLogin 对象，也没有本脚本的任何变量 / 全局）；
+ * 系统 WebView 不支持隔离世界时才退回页面世界，此时在 document-start 就把通道对象取走并从 window 上删掉。
  * 来源（站点）一律由原生按 WebMessageListener 给出的 sourceOrigin 判断，这里不上报任何 URL。 */
 (function () {
   'use strict';
   try {
-    if (window.top !== window || window.__mafariLogin) return;
+    if (window.top !== window) return;
   } catch (e) { return; }
   var ch = window.MafariLogin;
-  if (!ch || typeof ch.postMessage !== 'function') return;
-  window.__mafariLogin = true;
+  if (!ch || typeof ch.postMessage !== 'function') return; // 通道已被取走：天然幂等，不需要在 window 上留标记
+  try { delete window.MafariLogin; } catch (e) {}
 
   var TEXT_TYPES = ['', 'text', 'email', 'tel', 'search', 'url', 'number'];
   var last = null; // { u: 用户名输入框或 null, p: 密码输入框 }
@@ -67,12 +69,22 @@
     send({ op: 'focus' });
   }, true);
 
-  window.__mafariLoginFill = function (user, pass) {
+  function fill(user, pass) {
     var t = last;
     if (!t || !t.p || !t.p.isConnected) return;
     if (t.u && t.u.isConnected) setVal(t.u, user);
     setVal(t.p, pass);
-  };
+  }
+  // 原生 → 脚本：只认字符串、只认 op=fill；通道对象本身页面看不到
+  try {
+    ch.onmessage = function (e) {
+      try {
+        if (!e || typeof e.data !== 'string') return;
+        var m = JSON.parse(e.data);
+        if (m && m.op === 'fill' && typeof m.u === 'string' && typeof m.p === 'string') fill(m.u, m.p);
+      } catch (err) {}
+    };
+  } catch (e) {}
 
   var lastKey = '';
   function report(scope) {

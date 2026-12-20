@@ -92,7 +92,7 @@ return hasTopBar();})()"""
  */
 internal suspend fun BrowserTab.pollPageTopBar() {
     val raw = suspendCancellableCoroutine<String?> { c ->
-        evaluateJs(PageTopBar.DETECT_JS) { if (c.isActive) c.resume(it) }
+        evaluateCore(PageTopBar.DETECT_JS, pageFallback = true) { if (c.isActive) c.resume(it) }
     } ?: return
     if (raw == "true") {
         topBarMisses = 0

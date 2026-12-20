@@ -254,7 +254,7 @@ fun AboutScreen(
                             if (checkingUpdate) return@AppDialogButton
                             checkingUpdate = true
                             scope.launch {
-                                val result = withContext(Dispatchers.IO) { fetchLatestRelease(updateChannel) }
+                                val result = withContext(Dispatchers.IO) { fetchLatestRelease(updateChannel, allowMirrors = true) }
                                 checkingUpdate = false
                                 if (result == null) {
                                     Toast.makeText(context, tr("检查失败，请稍后再试"), Toast.LENGTH_SHORT).show()
@@ -562,17 +562,12 @@ private val PRE_TAG = Regex("(dev|alpha|beta|rc|snapshot|canary)", RegexOption.I
  * 拉取指定通道的最新 release（见 [UpdateChannel]）：版本号、页面地址、与通道变体 / 本机架构匹配的 APK 直链。
  * 按页（每页 100 条、最多 6 页）从新到旧找，只保留非草稿、且带匹配安装包的 release；
  * 正式通道按版本号取最高者，canary 通道按发布时间取最新者；找到匹配的 release 就不再往后翻。
- * 直连 + 公共 GitHub 加速镜像并发探测，连通者优先。
+ * 先直连；仅在用户主动检查（[allowMirrors] = true）且直连不通时才退到公共加速镜像。
  */
-internal fun fetchLatestRelease(channel: Int): AppRelease? {
-    val fetchers: List<() -> AppRelease?> = GitHubAccelerate.MirrorPrefixes.map { prefix ->
-        {
-            val api = GitHubAccelerate.map(RELEASES_API, prefix)
-            fetchReleaseFrom(api, channel)
-        }
+internal fun fetchLatestRelease(channel: Int, allowMirrors: Boolean = false): AppRelease? =
+    GitHubAccelerate.directThenMirrors(RELEASES_API, allowMirrors, directTimeoutMs = 10_000, mirrorTimeoutMs = 15_000) { api ->
+        fetchReleaseFrom(api, channel)
     }
-    return GitHubAccelerate.raceFirst(15000, fetchers)
-}
 
 private fun fetchReleaseFrom(apiUrl: String, channel: Int): AppRelease? {
     var best: AppRelease? = null

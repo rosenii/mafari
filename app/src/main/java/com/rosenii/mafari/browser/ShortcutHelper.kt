@@ -165,9 +165,8 @@ object ShortcutHelper {
         val launchUrl = pwa?.startUrl ?: url
         val title = pwa?.label?.takeIf { it.isNotBlank() } ?: tab.title.ifBlank { hostOf(url) }
         // Gecko 标签没有 WebView：取不到页面图标，优先用 manifest 声明的，否则退回按域名抓取
-        val webView = if (gecko) null else runCatching { tab.webView }.getOrNull()
-        scope.launch {
-            val iconHref = pwa?.bestIcon()?.src ?: queryPageIcon(webView)
+                scope.launch {
+            val iconHref = pwa?.bestIcon()?.src ?: queryPageIcon(if (gecko) null else tab)
             val raw = loadIcon(launchUrl, iconHref)
             val id = (if (gecko) "gecko_" else "webapp_") + Integer.toHexString(launchUrl.hashCode())
             val bitmap = withContext(Dispatchers.Default) { composeIcon(raw, hostOf(launchUrl)) }
@@ -281,8 +280,8 @@ object ShortcutHelper {
     }
 
     /** 读页面声明的最大图标（link rel=icon / apple-touch-icon），读不到返回空串 */
-    private suspend fun queryPageIcon(webView: android.webkit.WebView?): String {
-        if (webView == null) return ""
+    private suspend fun queryPageIcon(tab: BrowserTab?): String {
+        if (tab == null) return ""
         val js = """
             (function(){var best='',bs=-1;
             document.querySelectorAll('link[rel~="icon"],link[rel="shortcut icon"],link[rel^="apple-touch-icon"]').forEach(function(l){
@@ -291,17 +290,17 @@ object ShortcutHelper {
               if(/apple-touch/.test(l.rel))s=Math.max(s,180);
               if(/\.svg(\?|${'$'})/i.test(l.href)||/svg/.test(l.type||''))s=-1;
               if(s>=bs){bs=s;best=l.href}});
-            return best})()
+            return '\u0001'+best})()
         """.trimIndent()
         val result = withTimeoutOrNull(1500) {
             suspendCancellableCoroutine<String?> { cont ->
+                // 只读 DOM：优先在隔离世界里执行；字符串结果带标记前缀，经 decodeMarked 精确还原
                 runCatching {
-                    webView.evaluateJavascript(js) { value -> if (cont.isActive) cont.resume(value) }
+                    tab.evaluateCore(js, pageFallback = true) { value -> if (cont.isActive) cont.resume(value) }
                 }.onFailure { if (cont.isActive) cont.resume(null) }
             }
         }
-        // evaluateJavascript 返回 JSON 字符串："\"https://...\"" / "null"
-        return result?.takeIf { it != "null" }?.trim('"')?.replace("\\/", "/")?.replace("\\u0026", "&").orEmpty()
+        return com.rosenii.mafari.engine.webview.CoreWorld.decodeMarked(result).orEmpty()
     }
 
     private suspend fun loadIcon(pageUrl: String, pageIconHref: String): Bitmap? = withContext(Dispatchers.IO) {
