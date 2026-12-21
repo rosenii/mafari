@@ -187,6 +187,7 @@ internal fun buildSettingsIndex(
     row("定制主页")
     sub("定制主页", actions.home, "LOGO 标识", "快捷菜单", "个人收藏", "书签分组", "隐私报告", "最近浏览", "下载项")
     row("同站链接新标签页打开")
+    row("沉浸式浏览体验", !gecko)
     row("原生沉浸", gecko)
 
     tab = SETTINGS_TAB_BROWSING

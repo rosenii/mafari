@@ -549,8 +549,10 @@ fun BrowserScreen(
     // 悬浮三段式：栏不隐藏（barHidden 恒为 false），而是缩成小胶囊（barCompact，阈值与自动隐藏一致）；
     // 缩小时与默认导航栏样式的「沉浸浏览」一致：顶部状态栏留白随滑动收起，网页铺到屏幕顶，上滑展开后恢复
     val immersiveScrolled = barHidden || (barLayout.style.splitPills && ui.barCompact && tab.url.isNotEmpty())
+    // 「沉浸式浏览体验」只管 WebView 标签；关闭后网页始终从状态栏（及顶部停靠栏）下面开始
+    val immersive = tab.isGecko || settings.webImmersive
     // 网页态状态栏背景（渐进模糊带）生效的条件：仅 WebView、非顶部停靠栏样式（停靠栏自己的底板已铺到状态栏下）
-    val statusBandActive = webGlassAvailable && settings.blurEnabled && !barLayout.reservesTop
+    val statusBandActive = immersive && webGlassAvailable && settings.blurEnabled && !barLayout.reservesTop
     // 固定顶栏保护：与模糊开关无关（关掉模糊时网页同样不该顶进状态栏）
     val topBarGuard = tab.url.isNotEmpty() && !barLayout.reservesTop
     // 页面自己带固定顶栏时，上滑沉浸不让网页铺到状态栏下，状态栏区域保持加载完成时的填充；没有时才收起留白、让网页铺到屏幕顶
@@ -609,7 +611,7 @@ fun BrowserScreen(
     }
     // 页面加载完成后第一次离开顶部，就让网页铺到屏幕顶（不管栏是收起还是下滑后重新展开），状态栏的渐进模糊直接采样网页，
     // 范围包含整个状态栏；「留白 + 拉伸取样」只在页面（重新）加载完成后、未滑动时用一次，滑回顶部也不恢复（见 StatusInsetPolicy）
-    val topInsetCollapsed = StatusInsetPolicy.collapsed(
+    val topInsetCollapsed = immersive && StatusInsetPolicy.collapsed(
         immersiveScrolled = immersiveScrolled,
         keepStatusInset = keepStatusInset,
         statusBandActive = statusBandActive,
@@ -619,7 +621,7 @@ fun BrowserScreen(
     // 「拉伸取样」只在页面加载完成后的初始状态使用一次；离开顶部后（下滑唤出状态栏等）直接采样下层网页、不拉伸。
     // 页面自带固定顶栏时顶边静止，仍用拉伸
     // 顶栏停靠且页面已深入栏下：留白归零，网页铺到屏幕顶（栏的玻璃盖在网页上）
-    val topInsetTarget = if (topInsetCollapsed || (barLayout.reservesTop && ui.barOverlap)) 0.dp else topReserved
+    val topInsetTarget = if (topInsetCollapsed || (immersive && barLayout.reservesTop && ui.barOverlap)) 0.dp else topReserved
     val animatedTopPadding by animateDpAsState(
         targetValue = topInsetTarget,
         // 非「固定在顶部」的栏：收起（网页铺满到状态栏）必须立即完成。用弹簧的话，过渡期间状态栏位置会露出一截底色，
@@ -888,6 +890,10 @@ fun BrowserScreen(
                 StatusBarMaterialBand(
                     backdrop = browserBackdrop,
                     stretched = StatusInsetPolicy.stretched(stretchArmed, keepStatusInset, topInsetCollapsed),
+                    sampleSkipPx = {
+                        @Suppress("DEPRECATION")
+                        tab.webViewOrNull?.let { STATUS_SAMPLE_SKIP_CSS_PX * it.scale } ?: StatusSampleSkip.toPx()
+                    },
                 )
             }
         }

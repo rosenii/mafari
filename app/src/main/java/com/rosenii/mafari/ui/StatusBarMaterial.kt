@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -56,11 +57,20 @@ internal fun StatusBarMaterialBand(
     backdrop: Backdrop,
     stretched: Boolean,
     modifier: Modifier = Modifier,
+    /** 拉伸取样时从网页顶边向下跳过的像素数，避开网页自己画在最顶部的加载进度条 */
+    sampleSkipPx: Density.() -> Float = { StatusSampleSkip.toPx() },
 ) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !isRuntimeShaderSupported()) return
     val density = LocalDensity.current
     val statusInsets = WindowInsets.statusBars
-    val mirrored = remember(backdrop) { MirroredBackdrop(backdrop) { statusInsets.getTop(density).toFloat() } }
+    val latestSkip by rememberUpdatedState(sampleSkipPx)
+    val mirrored = remember(backdrop) {
+        MirroredBackdrop(
+            backdrop,
+            splitPx = { statusInsets.getTop(density).toFloat() },
+            skipPx = { latestSkip(density) },
+        )
+    }
     Box(modifier = modifier.fillMaxSize()) {
         if (stretched) {
             TopProgressiveBlurBand(
@@ -194,7 +204,7 @@ internal object StatusInsetPolicy {
 internal const val STATUS_COLOR_JS = """(function(){try{
 function op(e){var bg=getComputedStyle(e).backgroundColor||'';var m=bg.match(/rgba?\(([^)]+)\)/);if(!m)return '';var p=m[1].split(',');
 if(p.length>=4&&parseFloat(p[3])<0.9)return '';return Math.round(parseFloat(p[0]))+','+Math.round(parseFloat(p[1]))+','+Math.round(parseFloat(p[2]));}
-var st=document.elementsFromPoint(window.innerWidth*0.5,3);
+var st=document.elementsFromPoint(window.innerWidth*0.5,8);
 for(var i=0;i<st.length&&i<8;i++){var e=st[i];while(e&&e.nodeType===1){var c=op(e);if(c)return c;e=e.parentElement;}}
 return op(document.body)||op(document.documentElement)||'';
 }catch(x){return '';}})()"""
@@ -223,6 +233,13 @@ internal fun FrozenStatusStrip(argb: Int, modifier: Modifier = Modifier) {
     )
 }
 
+/**
+ * 状态栏取样跳过的网页顶部高度（CSS px ≈ dp）。站内跳转的进度条（Turbo / NProgress 等）是贴顶的 2~4px 细条，
+ * 在最顶边取样会被拉伸成整块状态栏色。
+ */
+internal const val STATUS_SAMPLE_SKIP_CSS_PX = 6
+internal val StatusSampleSkip = STATUS_SAMPLE_SKIP_CSS_PX.dp
+
 /** 状态栏渐进模糊在状态栏下沿以下继续向下渐隐的高度，用来盖住状态栏与网页之间的分割白块 */
 internal val StatusBarRampExtra = 16.5.dp
 
@@ -247,6 +264,7 @@ private const val EdgeSampleInset = 3f
 internal class MirroredBackdrop(
     private val base: Backdrop,
     private val splitPx: (() -> Float)? = null,
+    private val skipPx: () -> Float = { 0f },
 ) : Backdrop {
     override val isCoordinatesDependent: Boolean get() = base.isCoordinatesDependent
     override val offsetResidualX: Float get() = base.offsetResidualX
@@ -274,7 +292,8 @@ internal class MirroredBackdrop(
             // 取样起点比轴再往网页里挪 EdgeSampleInset：轴正下方那一行与上面留白（透明）相邻，双线性采样会把它们混在一起，
             // 拉伸出来的近轴一段（约 EdgeStretch / 2 px 高）就变得半透明，透出底色形成一条发灰的雾带。
             // 取样点落在 y = p + inset 处，仍让它映射到轴（y = p）：pivot = p + inset * k / (k + 1)
-            val pivotY = p + EdgeSampleInset * EdgeStretch / (EdgeStretch + 1f)
+            val inset = EdgeSampleInset + skipPx() / downscaleFactor.coerceAtLeast(1f)
+            val pivotY = p + inset * EdgeStretch / (EdgeStretch + 1f)
             withTransform({ scale(1f, -EdgeStretch, pivot = Offset(0f, pivotY)) }) {
                 with(base) { drawBackdrop(density, coordinates, layerBlock, downscaleFactor) }
             }

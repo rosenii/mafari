@@ -110,7 +110,7 @@ object AppIconManager {
         return if (idx >= 0) idx else DEFAULT
     }
 
-    // alias 在清单里以 ".Xxx" 声明，相对 namespace（com.rosenii.mafari，与 applicationId 不同）
+    // alias 在清单里以 ".Xxx" 声明，相对 namespace（与 applicationId 相同）
     private fun component(context: Context, alias: String) =
         ComponentName(context.packageName, "com.rosenii.mafari.$alias")
 

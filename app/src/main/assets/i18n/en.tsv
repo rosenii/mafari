@@ -2764,3 +2764,4 @@ Firefox 帐户同步：登录后，同步的数据（可包括书签、历史、
 本次更新：置顶隐私承诺；更正「密码可经你配置的备份或 Firefox 同步离开设备」；补充站点图标会回退到 Google 图标服务；GitHub 镜像改为由你自行填写。	This update: privacy promise moved to the top; corrected that passwords can leave the device through a backup or Firefox sync you configure; added that site icons fall back to Google's icon service; GitHub mirrors are now entered by you.
 Media3 高级选项	Media3 advanced options
 需先开启去广告	Turn on ad blocking first
+沉浸式浏览体验	Immersive browsing

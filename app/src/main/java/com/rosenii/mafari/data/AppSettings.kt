@@ -1009,6 +1009,15 @@ class AppSettings(context: Context) {
         prefs.edit().putBoolean(KEY_SAME_SITE_TAB, enabled).apply()
     }
 
+    /** 沉浸式浏览体验（仅 WebView）：滑动时网页铺到状态栏下并做渐进模糊；关闭则状态栏始终留白。默认开 */
+    var webImmersive by mutableStateOf(prefs.getBoolean(KEY_WEB_IMMERSIVE, true))
+        private set
+
+    fun updateWebImmersive(enabled: Boolean) {
+        webImmersive = enabled
+        prefs.edit().putBoolean(KEY_WEB_IMMERSIVE, enabled).apply()
+    }
+
     /** 网页增强：油猴脚本、去广告规则、长按标记广告 */
     var pageEnhancements by mutableStateOf(prefs.getBoolean(KEY_ENHANCE, true))
         private set
@@ -1641,6 +1650,7 @@ class AppSettings(context: Context) {
         const val KEY_BOOKSHELF_SORT = "bookshelf_sort"
         const val KEY_BOOKSHELF_SORT_DESC = "bookshelf_sort_desc"
         const val KEY_SAME_SITE_TAB = "same_site_new_tab"
+        const val KEY_WEB_IMMERSIVE = "web_immersive"
         const val KEY_RESTORE_TABS = "restore_tabs_on_launch"
         const val KEY_RESTORE_MODE = "restore_tabs_mode"
         const val KEY_APP_ICON = "app_icon"

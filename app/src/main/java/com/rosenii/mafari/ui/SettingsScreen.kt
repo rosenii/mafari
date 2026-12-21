@@ -475,6 +475,17 @@ fun SettingsScreen(
                                     onCheckedChange = { settings.updateSameSiteNewTab(it) },
                                 )
                             }
+                            // WebView 专属（Gecko 对应的是下面的「原生沉浸」）
+                            EngineRow(visible = !settings.geckoMode) {
+                                SettingsAnchor("沉浸式浏览体验") {
+                                    AppSwitchPreference(
+                                        title = tr("沉浸式浏览体验"),
+                                        startAction = settingsIcon(MiuixIcons.Symbol.FullScreen.toImageVector(), IconGray),
+                                        checked = settings.webImmersive,
+                                        onCheckedChange = { settings.updateWebImmersive(it) },
+                                    )
+                                }
+                            }
                             // 与「Gecko 调试」里的原生沉浸是同一个开关（Gecko 专属）
                             EngineRow(visible = settings.geckoMode) {
                                 SettingsAnchor("原生沉浸") {
