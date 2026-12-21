@@ -5,6 +5,8 @@
 
 package com.rosenii.mafari.ui
 
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.draw.drawWithContent
 import com.rosenii.mafari.i18n.tr
 import com.rosenii.mafari.download.DownloadState
 import com.rosenii.mafari.download.Downloader
@@ -1580,6 +1582,29 @@ internal fun ProgressLine(progress: () -> Float, modifier: Modifier = Modifier) 
                 drawRect(primary, size = Size(size.width * progress().coerceIn(0.02f, 1f), size.height))
             },
     )
+}
+
+/**
+ * 把加载进度条画在导航栏某块底板的上 / 下边缘（盖在内容之上，跟着栏一起移动 / 变形）。
+ * [inset] 是两端让出的像素（胶囊样式取圆角半径，只画在直边上）；[progress] 为 null 时不画。
+ */
+@Composable
+internal fun Modifier.barProgress(
+    progress: (() -> Float)?,
+    atTop: Boolean,
+    inset: Density.() -> Float = { 0f },
+): Modifier {
+    if (progress == null) return this
+    val primary = MiuixTheme.colorScheme.primary
+    return drawWithContent {
+        drawContent()
+        val x = inset()
+        val width = (size.width - x * 2).coerceAtLeast(0f)
+        val height = 2.5.dp.toPx()
+        val top = Offset(x, if (atTop) 0f else size.height - height)
+        drawRect(primary.copy(alpha = 0.15f), topLeft = top, size = Size(width, height))
+        drawRect(primary, topLeft = top, size = Size(width * progress().coerceIn(0.02f, 1f), height))
+    }
 }
 
 /* ------------------------------ 弹层行 ------------------------------ */

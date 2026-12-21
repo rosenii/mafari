@@ -15,7 +15,14 @@ import com.rosenii.mafari.data.DOWNLOAD_THREAD_OPTIONS
 import com.rosenii.mafari.data.downloadThresholdLabel
 import android.content.Context
 import android.content.Intent
-import top.yukonga.miuix.kmp.preference.ArrowPreference
+import com.rosenii.mafari.ui.AppIconCascadingMenu
+import com.rosenii.mafari.ui.menuIcon
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
+import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Processor
 import com.rosenii.mafari.util.SharedStorage
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -290,6 +297,11 @@ fun DownloadsScreen(
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val scrollBehavior = MiuixScrollBehavior()
     val topScrolled = rememberTopBarScrolled(scrollBehavior)
+    // 下载器选项（右上角「更多」菜单的二级菜单）；只有「内置下载器」才会用到多线程
+    val extApps = remember { ExternalDownloader.installed(context) }
+    val extValues = listOf("", ExternalDownloader.SYSTEM, ExternalDownloader.CHOOSER) + extApps.map { it.pkg }
+    val extLabels = listOf(tr("内置下载器"), tr("系统下载器"), tr("每次询问")) + extApps.map { it.label }
+    val extIndex = extValues.indexOf(externalDownloader).coerceAtLeast(0)
 
     CompositionLocalProvider(LocalLiquidBackdrop provides if (glass) liquidBackdrop else null) {
     Scaffold(
@@ -304,6 +316,51 @@ fun DownloadsScreen(
                 onBack = onBack,
                 backButton = {
                     LiquidGlassBackButton(backdrop = liquid, surfaceVisible = topScrolled, onClick = onBack)
+                },
+                actions = {
+                    AppIconCascadingMenu(
+                        entries = listOf(
+                            DropdownEntry(
+                                listOfNotNull(
+                                    DropdownItem(
+                                        text = tr("下载器"),
+                                        icon = menuIcon(MiuixIcons.Symbol.Download.toImageVector()),
+                                        summary = extLabels[extIndex],
+                                        children = extLabels.mapIndexed { index, label ->
+                                            DropdownItem(
+                                                text = label,
+                                                selected = index == extIndex,
+                                                onClick = { onExternalDownloaderChange(extValues[index]) },
+                                            )
+                                        },
+                                    ),
+                                    DropdownItem(
+                                        text = tr("文件下载位置"),
+                                        icon = menuIcon(MiuixIcons.Symbol.Folder.toImageVector()),
+                                        summary = SharedStorage.downloadLocation,
+                                        onClick = { showDirDialog = true },
+                                    ),
+                                    DropdownItem(
+                                        text = tr("多线程下载"),
+                                        icon = menuIcon(MiuixIcons.Symbol.Processor.toImageVector()),
+                                        selected = multiThread,
+                                        onClick = { onMultiThreadChange(!multiThread) },
+                                    ).takeIf { extIndex == 0 },
+                                ),
+                            ),
+                        ),
+                        liquid = liquid,
+                        backdrop = if (glass) backdrop else null,
+                        surfaceVisible = topScrolled,
+                        modifier = Modifier.padding(end = 8.dp),
+                    ) {
+                        Icon(
+                            imageVector = MiuixIcons.Symbol.More.toImageVector(),
+                            contentDescription = tr("更多"),
+                            modifier = Modifier.size(22.dp),
+                            tint = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
                 },
             )
         },
@@ -336,54 +393,28 @@ fun DownloadsScreen(
                                 .padding(bottom = 8.dp),
                             insideMargin = PaddingValues(0.dp),
                         ) {
-                            // 下载器放第一行；只有「内置下载器」才会用到多线程，选系统 / 每次询问 / 第三方时整组隐藏
-                            val extApps = remember { ExternalDownloader.installed(context) }
-                            val extValues = listOf("", ExternalDownloader.SYSTEM, ExternalDownloader.CHOOSER) + extApps.map { it.pkg }
-                            val extLabels = listOf(tr("内置下载器"), tr("系统下载器"), tr("每次询问")) + extApps.map { it.label }
-                            val extIndex = extValues.indexOf(externalDownloader).coerceAtLeast(0)
-                            AppDropdownPreference(
-                                backdrop = if (glass) backdrop else null,
-                                title = tr("下载器"),
-                                summary = tr("选择系统或第三方下载器后，网页下载确认后直接交给它（应用自更新仍用内置）"),
-                                items = extLabels,
-                                selectedIndex = extIndex,
-                                onSelectedIndexChange = { onExternalDownloaderChange(extValues[it]) },
-                            )
-                            ArrowPreference(
-                                title = tr("文件下载位置"),
-                                summary = SharedStorage.downloadLocation,
-                                onClick = { showDirDialog = true },
-                            )
                             AppSwitchPreference(
                                 title = tr("网页文件先确认再读取"),
                                 summary = tr("blob 文件先弹出保存确认，确认后在后台读取并自动保存；关闭则要先读完整个文件才弹确认。读取期间不要关闭或离开该网页"),
                                 checked = blobConfirmFirst,
                                 onCheckedChange = onBlobConfirmFirstChange,
                             )
-                            if (extIndex == 0) {
-                                AppSwitchPreference(
-                                    title = tr("多线程下载"),
-                                    summary = tr("大文件分段并行下载"),
-                                    checked = multiThread,
-                                    onCheckedChange = onMultiThreadChange,
+                            if (extIndex == 0 && multiThread) {
+                                AppDropdownPreference(
+                                    backdrop = if (glass) backdrop else null,
+                                    title = tr("线程数"),
+                                    items = threadOptions.map { it.toString() },
+                                    selectedIndex = threadOptions.indexOf(threads).coerceAtLeast(0),
+                                    onSelectedIndexChange = { onThreadsChange(threadOptions[it]) },
                                 )
-                                if (multiThread) {
-                                    AppDropdownPreference(
-                                        backdrop = if (glass) backdrop else null,
-                                        title = tr("线程数"),
-                                        items = threadOptions.map { it.toString() },
-                                        selectedIndex = threadOptions.indexOf(threads).coerceAtLeast(0),
-                                        onSelectedIndexChange = { onThreadsChange(threadOptions[it]) },
-                                    )
-                                    AppDropdownPreference(
-                                        backdrop = if (glass) backdrop else null,
-                                        title = tr("多线程阈值"),
-                                        summary = tr("超过该阈值才使用多线程下载"),
-                                        items = minMbOptions.map { downloadThresholdLabel(it) },
-                                        selectedIndex = minMbOptions.indexOf(multiThreadMinMb).coerceAtLeast(0),
-                                        onSelectedIndexChange = { onMultiThreadMinMbChange(minMbOptions[it]) },
-                                    )
-                                }
+                                AppDropdownPreference(
+                                    backdrop = if (glass) backdrop else null,
+                                    title = tr("多线程阈值"),
+                                    summary = tr("超过该阈值才使用多线程下载"),
+                                    items = minMbOptions.map { downloadThresholdLabel(it) },
+                                    selectedIndex = minMbOptions.indexOf(multiThreadMinMb).coerceAtLeast(0),
+                                    onSelectedIndexChange = { onMultiThreadMinMbChange(minMbOptions[it]) },
+                                )
                             }
                         }
                     }

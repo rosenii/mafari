@@ -67,13 +67,16 @@ internal fun StatusStripCaptureEffect(tab: BrowserTab) {
     }
 }
 
-/** 只画可视区最顶部 [heightPx] 高的一条（View.draw 必须在主线程；位图很小，开销可忽略）。画不出不透明内容返回 null */
+/** 画可视区顶部（跳过网页进度条所在的几像素后）[heightPx] 高的一条（View.draw 必须在主线程；位图很小，开销可忽略）。画不出不透明内容返回 null */
 private fun captureTopStrip(view: WebView, heightPx: Int): ImageBitmap? = runCatching {
-    if (view.width <= 0 || view.height <= heightPx) return null
+    // view.scale：当前每个 CSS px 占多少屏幕像素（含缩放），进度条会跟着页面缩放变粗
+    @Suppress("DEPRECATION")
+    val skipPx = STATUS_SAMPLE_SKIP_CSS_PX * view.scale
+    if (view.width <= 0 || view.height <= heightPx + skipPx) return null
     val bitmap = Bitmap.createBitmap((view.width / StripDownscale).coerceAtLeast(1), heightPx, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     canvas.scale(bitmap.width.toFloat() / view.width, 1f)
-    canvas.translate(-view.scrollX.toFloat(), -view.scrollY.toFloat())
+    canvas.translate(-view.scrollX.toFloat(), -(view.scrollY + skipPx))
     view.draw(canvas)
     if (android.graphics.Color.alpha(bitmap.getPixel(bitmap.width / 2, 0)) < 250) null else bitmap.asImageBitmap()
 }.onFailure { Diag.log("status strip capture failed: ${it.message}") }.getOrNull()

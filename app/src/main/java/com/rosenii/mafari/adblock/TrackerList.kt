@@ -20,6 +20,22 @@ object TrackerList {
         "mmstat.com", "tanx.com", "cm.g.doubleclick.net", "bat.bing.com", "ads.twitter.com",
         "analytics.twitter.com", "ads.linkedin.com", "px.ads.linkedin.com", "snap.licdn.com",
         "analytics.tiktok.com", "ads-api.tiktok.com", "log.byteoversea.com", "mon.zijieapi.com",
+        // 国内广告 / 统计联盟（纯广告或纯统计域名，不含内容站点）
+        "gdt.qq.com", "e.qq.com", "pos.baidu.com", "cpro.baidu.com", "eclick.baidu.com", "dup.baidustatic.com",
+        "alimama.com", "atanx.alicdn.com", "ad.alimama.com", "ads.csdn.net", "pangolin-sdk-toolkit.com",
+        "pangle.io", "snssdk-ad.com", "ad.toutiao.com", "adsmind.gdtimg.com", "mi.gdt.qq.com",
+        "ad.oppomobile.com", "adx.ads.oppomobile.com", "api.ad.xiaomi.com", "ad.xiaomi.com",
+        "stat.umeng.com", "cnzz.mmstat.com", "tongji.baidu.com", "ads.pinduoduo.com",
+        "js.users.51.la", "sdk.51.la", "ptlogin-stat.qq.com", "tajs.qq.com", "pingjs.qq.com",
+        // 国际常见广告 / 追踪
+        "adsrvr.org", "casalemedia.com", "advertising.com", "adform.net", "bidswitch.net", "smartadserver.com",
+        "33across.com", "sharethrough.com", "indexww.com", "contextweb.com", "yieldmo.com", "media.net",
+        "amazon-adsystem.com", "mathtag.com", "demdex.net", "omtrdc.net", "everesttech.net", "krxd.net",
+        "bluekai.com", "agkn.com", "rlcdn.com", "tapad.com", "id5-sync.com", "liadm.com", "crwdcntrl.net",
+        "chartbeat.com", "chartbeat.net", "parsely.com", "optimizely.com", "heap.io", "heapanalytics.com",
+        "mouseflow.com", "crazyegg.com", "luckyorange.com", "inspectlet.com", "logrocket.com", "smartlook.com",
+        "ads.yahoo.com", "analytics.yahoo.com", "ad.yieldlab.net", "zedo.com", "revcontent.com", "mgid.com",
+        "popads.net", "propellerads.com", "exoclick.com", "juicyads.com", "adsterra.com",
     ).toSet()
 
     /**

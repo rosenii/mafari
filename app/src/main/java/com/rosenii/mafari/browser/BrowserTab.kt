@@ -1477,6 +1477,7 @@ class BrowserTab(
     internal var pageHost = ""
 
     internal var lastDntUrl = ""
+    internal var lastStripUrl = ""
 
     /** 全局「网站媒体发声」：0 询问 / 1 允许 / 2 拒绝（按站点的例外见 [effMediaMode]） */
     @Volatile

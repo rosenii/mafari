@@ -29,9 +29,13 @@
 | `$domain=` / `$from=`（含 `~` 排除） | 支持 | 按页面 host 判断 |
 | `$script,image,stylesheet,xhr,subdocument,font,media,other,...` | 支持 | 类型由 URL 后缀 / Accept 推断；`~` 取反 |
 | `$important` | 支持 | 例外规则压不过 |
-| hosts 格式（`0.0.0.0 host` / `127.0.0.1 host`） | 支持 | 转成 `||host^` |
+| hosts 格式（`0.0.0.0 host` / `127.0.0.1 host`） | 支持 | 转成 `||host^`；允许行尾 `# 备注`、一行多个域名；localhost / broadcasthost 等条目跳过 |
 | 正则规则 `/.../` | 支持（安全子集） | 拒绝反向引用 / 环视 / 嵌套量词；默认大小写不敏感，可用 `$match-case` 打开 |
-| `$redirect` / `$redirect-rule` | 部分支持 | 返回内置空资源（按 `.js` / `.css` / 图片 / 音视频扩展名给 MIME），不支持 uBO 资源库里的自定义重定向 |
+| `$redirect` | 部分支持 | 返回内置资源（按扩展名给 MIME；`google-analytics` / `googletagmanager` / `googletagservices(gpt)` / `adsbygoogle` / `scorecardresearch` 返回最小占位脚本，避免页面等全局对象时报错），不支持 uBO 资源库里的其它自定义重定向 |
+| `$redirect-rule` | 支持 | 自己不拦截，只在请求已被别的规则拦下时提供替换资源（此前会被当成直接拦截） |
+| `$popup` | 支持 | 只对新窗口（`window.open` / `target=_blank`）的目标地址生效，在 `onCreateWindow` 里判定；站点 `$document` 例外同样生效。和别的类型一起写时只取别的类型 |
+| `$denyallow` / `$to` | 支持 | 按请求目标域名限定；`*$script,third-party,denyallow=a.com` 这类「纯通配 + 收窄选项」的写法可用，没有收窄选项的纯通配仍丢弃 |
+| AdGuard `#%#//scriptlet('名', '参数'…)` | 支持 | 翻译为同名白名单脚本（含 `ubo-` / `abp-` 前缀、`prevent-setTimeout` 等 AdGuard 名）；其它 `#%#` 任意 JS 仍不执行 |
 | `$removeparam` / `$replace` / `$csp` | 不支持 | WebView 拦截回调不能改写请求 URL / 响应头 |
 | `$badfilter` | 支持 | 禁用 canonical 完全相同的规则；canonical = 去 `$` 选项后排序并统一小写，选项顺序 / 大小写无关，跨订阅生效 |
 | `$genericblock` | 支持（例外规则） | 放行通用网络规则，保留带 `$domain` 的定向规则 |
@@ -113,3 +117,14 @@
 - **元素隐藏 payload**：按 `(引擎 generation, host)` 缓存序列化结果；规则重建时自动作废。
 - **扩展选择器**：一次扫描里相同 base 只 `querySelectorAll` 一次；优先用 `requestIdleCallback`，没有则按扫描耗时指数退避（150ms → 最多 800ms）；页面隐藏时暂停。
 - **代价**：扩展选择器仍是整页扫描，超大 DOM + 上千条扩展规则时仍可能有开销；需要真机采样再决定是否需要增量匹配。
+
+
+## 加固与时机（最近一次审计）
+
+- 选择器：以 `@` 开头、末尾孤零零的 `\` 一律拒绝（否则会把同一块里相邻的选择器一起废掉）。
+- 扩展选择器与脚本参数里的正则（`:has-text(/…/)`、`:matches-path`、`:matches-css`、`:matches-attr`、`no-setTimeout-if` 等）必须通过 `SafeRegex`，防止订阅里的恶意规则让页面 ReDoS 卡死；页面侧构造 RegExp 时去掉 `g` / `y`，避免 `test()` 带状态隔次漏判。
+- `$important` 规则不会再被「先命中的普通规则 + 例外」压掉。
+- 第三方判断识别 `github.io` / `cloudfront.net` / `pages.dev` 等托管平台的私有后缀。
+- 冷启动：内置基础规则在 `init` 时同步编译，完整规则编译完成前的网络请求也有最基本的拦截；元素隐藏仍等完整规则（页面自动重试）。
+- 页面脚本：`:upward(选择器)` 取最近匹配的祖先；`:matches-css` 按整值 / `*` 通配比较；支持 ABP 的 `:-abp-contains` / `:-abp-has` / `:-abp-properties` 与 `:if` / `:if-not`；`no-setTimeout-if` / `no-setInterval-if` 能匹配函数回调并支持延时参数；`json-prune` 支持第二参数条件并覆盖 `Response.json()`；新增 `abort-current-script` / `abort-current-inline-script`（`acs` / `acis`）与 `window-open-defuser`（`nowoif`）；页面刚开始加载的几秒内扩展选择器在下一帧绘制前扫描。
+- 仍然做不到：WebSocket / `$csp` / `$removeparam` / `$replace`、脚本在页面首个内联脚本之前的绝对先手（规则经异步桥取回，外链脚本之前基本能生效）。

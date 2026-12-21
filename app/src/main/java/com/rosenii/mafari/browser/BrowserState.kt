@@ -472,6 +472,21 @@ class BrowserState(private val context: Context, initialUserAgent: String = "") 
     }
 
     /**
+     * 在「主页」状态下输入网址 / 点主页快捷方式打开页面。
+     * 「自定义起始页」选了「新建标签页」时，主页若盖在一个旧页面上（从网站返回 / 点主页回来，旧页面还在本标签的 WebView 里），
+     * 直接 [BrowserTab.load] 会把新页面加载进旧页面的历史里；这里改为新开标签，旧标签原样保留。
+     * 其余情况（默认主页 / 指定页面 / 本来就是空白标签）仍就地加载。
+     */
+    fun loadFromHome(tab: BrowserTab, input: String) {
+        if (tab.url.isEmpty() && tab.parked && !tab.incognito && readHomeMode(context) == HOME_MODE_NEW_TAB) {
+            val before = tabs.size
+            newTab(input, incognito = false, opener = tab)
+            if (tabs.size != before) return
+        }
+        tab.load(input)
+    }
+
+    /**
      * 新建标签页。[opener] 是打开它的标签（默认当前标签）：关闭新标签时会优先回到 opener。
      * 当前已经是同模式的空白标签时，「新建空白标签」直接沿用它，不再叠出一张空卡片。
      */
@@ -596,7 +611,7 @@ class BrowserState(private val context: Context, initialUserAgent: String = "") 
         }
         val cur = activeTab
         if (cur.incognito == incognito && cur.url.isEmpty() && (fromStartPage || cur.isBlank)) {
-            cur.load(target)
+            loadFromHome(cur, target)
         } else {
             newTab(target, incognito)
         }

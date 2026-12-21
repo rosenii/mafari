@@ -187,6 +187,7 @@ internal fun buildSettingsIndex(
     row("定制主页")
     sub("定制主页", actions.home, "LOGO 标识", "快捷菜单", "个人收藏", "书签分组", "隐私报告", "最近浏览", "下载项")
     row("同站链接新标签页打开")
+    row("沉浸式浏览体验", !gecko)
     row("原生沉浸", gecko)
 
     tab = SETTINGS_TAB_BROWSING
@@ -219,7 +220,7 @@ internal fun buildSettingsIndex(
     row("隐私增强保护", !gecko)
     sub(
         "隐私增强保护", actions.privacyEnhance,
-        "发送禁止跟踪请求", "禁用 WebRTC", "指纹保护", "Canvas 指纹", "WebGL 指纹", "Audio 指纹", "Fonts 指纹",
+        "发送禁止跟踪请求", "禁用 WebRTC", "拦截跟踪与统计", "指纹保护", "Canvas 指纹", "WebGL 指纹", "Audio 指纹", "Fonts 指纹",
         "未预注册页面的兜底", "保护豁免站点",
         visible = !gecko,
     )
@@ -240,7 +241,7 @@ internal fun buildSettingsIndex(
     row("去广告", !gecko)
     sub(
         "去广告", actions.adBlock,
-        "启用去广告", "隐藏页面广告元素", "拦截跟踪与统计", "手动标记广告", "自动更新订阅", "在无痕浏览中启用",
+        "启用去广告", "隐藏页面广告元素", "手动标记广告", "自动更新订阅", "在无痕浏览中启用",
         "在轻应用 / 桌面快捷方式中启用", "订阅源", "自定义规则", "站点白名单",
         visible = !gecko,
     )

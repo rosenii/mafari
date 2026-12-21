@@ -396,7 +396,18 @@ internal fun BoxScope.BrowserFloatingBar(
             ) {
         // 底板由样式画（悬浮：圆角胶囊玻璃；停靠：铺满整宽、一直铺到状态栏 / 导航栏下面的玻璃条），
         // 与按钮内容分层，避免 backdrop 采集层递归包含自身。停靠样式下系统栏的高度只加在内容层上。
-        Box(modifier = Modifier.fillMaxWidth()) {
+        // 加载进度条画在栏上：「顶部 / 固定在顶部」在下边缘，「底部 / 固定在底部」在上边缘。
+        // 三段式画在中间地址栏胶囊上（见 SplitBar）；「始终最小化」仍用页面顶部的进度条
+        val barLoad: (() -> Float)? = if (tab.loading && !alwaysMin && !barHidden) ({ tab.progress }) else null
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .barProgress(
+                    progress = barLoad.takeUnless { style.splitPills },
+                    atTop = !barOnTop,
+                    inset = { if (style.docked) 0f else metrics.corner.toPx() },
+                ),
+        ) {
         Box(
             modifier = Modifier
                 .matchParentSize()
@@ -443,6 +454,7 @@ internal fun BoxScope.BrowserFloatingBar(
                 textureBlurEnabled = glassAvailable,
                 address = displayAddress,
                 loading = tab.loading,
+                loadProgress = barLoad,
                 // 首页（url 为空）后退不可点；阅读模式中「后退」= 退出阅读模式，所以即使没有历史也可点
                 atHome = tab.url.isEmpty(),
                 canGoBack = tab.canGoBack || tab.readerActive,
@@ -469,7 +481,7 @@ internal fun BoxScope.BrowserFloatingBar(
                     if (address.isNotBlank()) {
                         editing = false
                         focus.clearFocus()
-                        tab.load(address)
+                        state.loadFromHome(tab, address)
                     }
                 },
                 onFocusLost = { if (editing) editing = false },
@@ -541,7 +553,7 @@ internal fun BoxScope.BrowserFloatingBar(
                 if (address.isNotBlank()) {
                     editing = false
                     focus.clearFocus()
-                    tab.load(address)
+                    state.loadFromHome(tab, address)
                 }
             },
             onBack = { tab.goBack() },

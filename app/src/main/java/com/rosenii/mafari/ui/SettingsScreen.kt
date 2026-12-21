@@ -402,7 +402,6 @@ fun SettingsScreen(
                                         backdrop = if (glass) backdrop else null,
                                         title = tr("高级材质"),
                                         startAction = settingsIcon(MiuixIcons.Symbol.Background.toImageVector(), IconPurple),
-                                        summary = tr("柔光玻璃 / 磨砂 / 液态玻璃 / 纯色"),
                                         items = listOf(tr("柔光玻璃"), tr("磨砂"), tr("液态玻璃"), tr("纯色")),
                                         selectedIndex = blurModes.indexOf(settings.blurMode).coerceAtLeast(0),
                                         onSelectedIndexChange = { settings.updateBlurMode(blurModes[it]) },
@@ -472,10 +471,20 @@ fun SettingsScreen(
                                 AppSwitchPreference(
                                     title = tr("同站链接新标签页打开"),
                                     startAction = settingsIcon(MiuixIcons.Symbol.IcMultiSplitScreen.toImageVector(), IconGray),
-                                    summary = tr("同站新窗口链接在新标签页打开"),
                                     checked = settings.sameSiteNewTab,
                                     onCheckedChange = { settings.updateSameSiteNewTab(it) },
                                 )
+                            }
+                            // WebView 专属（Gecko 对应的是下面的「原生沉浸」）
+                            EngineRow(visible = !settings.geckoMode) {
+                                SettingsAnchor("沉浸式浏览体验") {
+                                    AppSwitchPreference(
+                                        title = tr("沉浸式浏览体验"),
+                                        startAction = settingsIcon(MiuixIcons.Symbol.FullScreen.toImageVector(), IconGray),
+                                        checked = settings.webImmersive,
+                                        onCheckedChange = { settings.updateWebImmersive(it) },
+                                    )
+                                }
                             }
                             // 与「Gecko 调试」里的原生沉浸是同一个开关（Gecko 专属）
                             EngineRow(visible = settings.geckoMode) {
@@ -527,12 +536,7 @@ fun SettingsScreen(
                                     backdrop = if (glass) backdrop else null,
                                     title = tr("重启恢复标签页"),
                                     startAction = settingsIcon(MiuixIcons.Symbol.IcReference.toImageVector(), IconGreen),
-                                    summary = when (settings.restoreTabsMode) {
-                                        RestoreMode.KEEP_NEW -> tr("恢复标签页，但停在新标签页")
-                                        RestoreMode.NONE -> tr("不恢复，直接打开新标签页")
-                                        else -> tr("恢复到退出前浏览的页面")
-                                    },
-                                    items = listOf(tr("恢复为退出前的标签列表状态"), tr("恢复标签并打开新标签页"), tr("不恢复，直接打开新标签页")),
+                                    items = listOf(tr("恢复为退出前的标签列表状态"), tr("恢复标签并打开新标签页"), tr("直接打开新标签页")),
                                     selectedIndex = settings.restoreTabsMode.coerceIn(0, 2),
                                     onSelectedIndexChange = { settings.updateRestoreTabsMode(it) },
                                 )
@@ -560,7 +564,6 @@ fun SettingsScreen(
                                 SettingsRow(
                                     title = tr("书签与历史"),
                                     startAction = settingsIcon(AppIcons.Bookmark, IconOrange),
-                                    summary = tr("书签分组、浏览记录"),
                                     onClick = onOpenBookmarks,
                                 )
                             }
@@ -568,7 +571,6 @@ fun SettingsScreen(
                                 SettingsRow(
                                     title = tr("下载"),
                                     startAction = settingsIcon(MiuixIcons.Symbol.Download.toImageVector(), IconGray),
-                                    summary = tr("查看已下载的文件"),
                                     onClick = onOpenDownloads,
                                 )
                             }
@@ -576,7 +578,6 @@ fun SettingsScreen(
                                 SettingsRow(
                                     title = tr("书架"),
                                     startAction = settingsIcon(AppIcons.Bookshelf, IconBrown),
-                                    summary = tr("本地导入小说 · 封面与书名管理"),
                                     onClick = onOpenBookshelf,
                                 )
                             }
@@ -627,11 +628,6 @@ fun SettingsScreen(
                                 SettingsRow(
                                     title = tr("网站权限管理"),
                                     startAction = settingsIcon(MiuixIcons.Symbol.PrivacyProtectionWatermark.toImageVector(), IconGreen),
-                                    summary = if (settings.geckoMode) {
-                                        tr("摄像头 · 位置 · 通知 · 例外网站")
-                                    } else {
-                                        tr("摄像头 · 麦克风 · 定位 · 通知 · 重定向")
-                                    },
                                     onClick = { showPermSheet = true },
                                 )
                             }
@@ -1594,7 +1590,7 @@ private fun privacyEnhanceSummary(settings: AppSettings): String {
 @Composable
 private fun SettingsRow(
     title: String,
-    summary: String,
+    summary: String? = null,
     onClick: () -> Unit,
     startAction: @Composable (() -> Unit)? = null,
 ) {

@@ -5,7 +5,6 @@
 
 package com.rosenii.mafari.adblock
 
-import com.rosenii.mafari.script.UserScript
 import com.rosenii.mafari.util.SafeRegex
 
 /**
@@ -59,6 +58,12 @@ class NetRule(
     @JvmField val regex: java.util.regex.Pattern? = null,
     /** `$redirect=name`：命中后返回内置空资源，而不是 204；null = 普通拦截 */
     @JvmField val redirect: String? = null,
+    /** `$denyallow=a.com|b.com`：请求主机落在这些域名（含子域名）里时规则不适用 */
+    @JvmField val denyallow: Array<String>? = null,
+    /** `$to=`：请求主机必须在这些域名（含子域名）里 */
+    @JvmField val toInclude: Array<String>? = null,
+    /** `$to=~x.com`：请求主机在这些域名里时规则不适用 */
+    @JvmField val toExclude: Array<String>? = null,
 )
 
 /** 解析后的网络规则 + 建索引用的键。 */
@@ -74,6 +79,10 @@ class ParsedNet(
     @JvmField val canonical: String? = null,
     /** 这条规则只是 `$badfilter` 声明，用来禁用同一 canonical 的规则 */
     @JvmField val badFilter: Boolean = false,
+    /** 只带 `$popup` 的规则：只对新窗口地址生效，不参与子资源匹配 */
+    @JvmField val popup: Boolean = false,
+    /** `$redirect-rule=`：自己不拦截，只在请求被别的规则拦下时提供替换资源 */
+    @JvmField val redirectRule: Boolean = false,
 )
 
 /** 元素隐藏规则。include == null 表示通用规则（所有站点）。 */
@@ -138,10 +147,16 @@ class ParsedList(
     @JvmField val controls: ArrayList<ControlRule> = ArrayList(),
     /** `$badfilter` 声明（canonical 文本），合并时禁用对应规则 */
     @JvmField val badFilters: ArrayList<String> = ArrayList(),
+    /** `$popup` 拦截规则（只对 window.open / target=_blank 的目标地址生效） */
+    @JvmField val popupBlock: ArrayList<ParsedNet> = ArrayList(),
+    /** `@@...$popup` 例外 */
+    @JvmField val popupAllow: ArrayList<ParsedNet> = ArrayList(),
+    /** `$redirect-rule=`：只在别的规则拦截时提供替换资源 */
+    @JvmField val redirectRules: ArrayList<ParsedNet> = ArrayList(),
 ) {
     val ruleCount: Int
         get() = block.size + allow.size + hide.size + unhide.size + extHide.size + extUnhide.size + scriptlets.size +
-            controls.size + badFilters.size
+            controls.size + badFilters.size + popupBlock.size + popupAllow.size + redirectRules.size
 }
 
 /* ------------------------------------------------------------------ */
@@ -193,6 +208,9 @@ object AdParser {
         "no-setinterval-if",
         "json-prune",
         "addeventlistener-defuser",
+        "abort-current-script",
+        "abort-current-inline-script",
+        "window-open-defuser",
     )
 
     fun parse(text: String): ParsedList {
@@ -206,6 +224,9 @@ object AdParser {
         val scriptlets = ArrayList<ScriptletRule>()
         val controls = ArrayList<ControlRule>()
         val badFilters = ArrayList<String>()
+        val popupBlock = ArrayList<ParsedNet>()
+        val popupAllow = ArrayList<ParsedNet>()
+        val redirectRules = ArrayList<ParsedNet>()
         var skipped = 0
 
         for (raw in text.lineSequence()) {
@@ -218,6 +239,16 @@ object AdParser {
             }
             if (c0 == '[') continue
             if (c0 == '#' && (line.length == 1 || line[1] == ' ')) continue // hosts 文件里的注释
+
+            // hosts 行必须先于元素隐藏判断：`0.0.0.0 ads.example.com # 备注` 里的 `#` 会被误当成元素隐藏分隔符而整行丢弃
+            if (c0.isDigit() || c0 == ':') {
+                val hosts = hostsLineDomains(line)
+                if (hosts != null) {
+                    for (h in hosts) block.add(hostBlockRule(h))
+                    if (hosts.isEmpty()) skipped++
+                    continue
+                }
+            }
 
             val cos = cosmeticSplit(line)
             if (cos != null) {
@@ -243,14 +274,6 @@ object AdParser {
                 continue
             }
 
-            if (c0.isDigit()) {
-                val host = hostsLineDomain(line)
-                if (host != null) {
-                    block.add(hostBlockRule(host))
-                    continue
-                }
-            }
-
             val net = parseNet(line)
             if (net == null) { skipped++; continue }
             if (net.first.badFilter) {
@@ -270,9 +293,18 @@ object AdParser {
                 for (h in hosts) controls.add(ControlRule(h, net.first.control))
                 continue
             }
-            if (net.second) allow.add(net.first) else block.add(net.first)
+            when {
+                net.first.popup -> if (net.second) popupAllow.add(net.first) else popupBlock.add(net.first)
+                // `$redirect-rule`：自己不拦截，只在别的规则拦下请求时提供替换资源（例外规则上没有意义，按普通例外处理）
+                net.first.redirectRule && !net.second -> redirectRules.add(net.first)
+                net.second -> allow.add(net.first)
+                else -> block.add(net.first)
+            }
         }
-        return ParsedList(title, block, allow, hide, unhide, skipped, extHide, extUnhide, scriptlets, controls, badFilters)
+        return ParsedList(
+            title, block, allow, hide, unhide, skipped, extHide, extUnhide, scriptlets, controls, badFilters,
+            popupBlock, popupAllow, redirectRules,
+        )
     }
 
     /* ---------------- 元素隐藏 ---------------- */
@@ -316,7 +348,10 @@ object AdParser {
             line.startsWith("#?#", idx) -> CosPart(3, domains, line.substring(idx + 3).trim())
             line.startsWith("#@$#", idx) -> styleToExtended(domains, line.substring(idx + 4).trim(), exception = true)
             line.startsWith("#$#", idx) -> styleToExtended(domains, line.substring(idx + 3).trim(), exception = false)
-            // #%# / #@%# 是任意 JS，绝不执行；#$?# 等变体同样不支持
+            // AdGuard 的 `#%#//scriptlet('name', 'arg'…)`：只翻译成白名单里的同名脚本，不执行任何代码
+            line.startsWith("#%#//scriptlet(", idx) && line.endsWith(")") ->
+                CosPart(5, domains, line.substring(idx + "#%#//scriptlet(".length, line.length - 1).trim())
+            // 其它 #%# / #@%# 是任意 JS，绝不执行；#$?# 等变体同样不支持
             else -> CosPart(0, "", "")
         }
     }
@@ -347,6 +382,8 @@ object AdParser {
      */
     fun isSafeSelector(selector: String): Boolean {
         if (selector.isEmpty() || selector.length > MAX_SELECTOR) return false
+        // 选择器以 @ 开头会被 CSS 解析成 at 规则（@media / @font-face …），连同整块一起失效
+        if (selector[0] == '@') return false
         var paren = 0
         var bracket = 0
         var quote = NUL
@@ -361,7 +398,8 @@ object AdParser {
             }
             when (ch) {
                 '"', '\'' -> quote = ch
-                '\\' -> { i += 2; continue }
+                // 末尾孤零零的反斜杠会转义掉后面拼上去的 `,` / `{`，把相邻的选择器块一起废掉
+                '\\' -> { if (i + 1 >= selector.length) return false; i += 2; continue }
                 '{', '}', ';', '<' -> return false
                 '(' -> paren++
                 ')' -> { paren--; if (paren < 0) return false }
@@ -378,8 +416,63 @@ object AdParser {
      * 扩展选择器不会拼进 CSS（由页面运行时逐元素执行），但仍要限制长度与危险字符，
      * 防止规则里夹带花括号 / 注释 / 模板字符串。`:style()` 的声明里允许 `;`。
      */
-    fun isSafeExtendedSelector(selector: String): Boolean {
+    fun isSafeExtendedSelector(selector: String): Boolean = extShapeOk(selector) && extRegexesSafe(selector)
+
+    /** 扩展选择器里带正则字面量的操作：正则在页面里由 JS 逐元素执行，必须先过 [SafeRegex]，否则一条恶意规则就能卡死页面（ReDoS）。 */
+    private val REGEX_OPS = arrayOf(
+        ":has-text(", ":contains(", ":-abp-contains(", ":matches-path(", ":matches-css(", ":matches-css-before(",
+        ":matches-css-after(", ":-abp-properties(", ":matches-attr(", ":matches-property(", ":watch-attr(",
+    )
+
+    private val REGEX_LITERAL = Regex("^/(.+)/([a-z]*)$", RegexOption.DOT_MATCHES_ALL)
+
+    /** 参数是不是「合法」：不是正则字面量一律放行（当普通文本）；是正则字面量就必须在安全子集内。 */
+    internal fun regexArgSafe(arg: String): Boolean {
+        val a = arg.trim()
+        // 候选：整个参数（has-text / matches-path / 脚本参数）、`prop: /re/`（matches-css）、`name=/re/`（matches-attr）
+        for (cand in arrayOf(a, a.substringAfter(':', "").trim(), a.substringAfter('=', "").trim())) {
+            val m = REGEX_LITERAL.find(cand) ?: continue
+            val flags = m.groupValues[2]
+            // 只认常规标志位；g / y 会让 RegExp.test 带状态，页面侧构造时会去掉
+            if (flags.any { it !in "gimsuy" }) return false
+            if (!SafeRegex.isSafe(m.groupValues[1])) return false
+        }
+        return true
+    }
+
+    private fun extRegexesSafe(selector: String): Boolean {
+        for (op in REGEX_OPS) {
+            var from = 0
+            while (true) {
+                val i = selector.indexOf(op, from)
+                if (i < 0) break
+                val start = i + op.length
+                var depth = 1
+                var quote = NUL
+                var k = start
+                while (k < selector.length && depth > 0) {
+                    val ch = selector[k]
+                    if (quote != NUL) {
+                        if (ch == '\\') k++ else if (ch == quote) quote = NUL
+                    } else when (ch) {
+                        '"', '\'' -> quote = ch
+                        '\\' -> k++
+                        '(' -> depth++
+                        ')' -> depth--
+                    }
+                    k++
+                }
+                if (depth != 0) return false
+                if (!regexArgSafe(selector.substring(start, k - 1))) return false
+                from = k
+            }
+        }
+        return true
+    }
+
+    private fun extShapeOk(selector: String): Boolean {
         if (selector.isEmpty() || selector.length > MAX_EXT_SELECTOR) return false
+        if (selector[0] == '@') return false
         var paren = 0
         var bracket = 0
         var quote = NUL
@@ -394,7 +487,7 @@ object AdParser {
             }
             when (ch) {
                 '"', '\'' -> quote = ch
-                '\\' -> { i += 2; continue }
+                '\\' -> { if (i + 1 >= selector.length) return false; i += 2; continue }
                 '{', '}', '<', '>' -> return false
                 '`' -> return false
                 '(' -> paren++
@@ -441,12 +534,46 @@ object AdParser {
 
     private fun buildScriptlet(domainPart: String, body: String): ScriptletRule? {
         val parts = splitScriptletArgs(body)
-        val name = parts.firstOrNull()?.trim()?.lowercase().orEmpty()
+        val name = canonScriptletName(parts.firstOrNull().orEmpty())
         if (name !in SAFE_SCRIPTLETS) return null
         val args = parts.drop(1).map { it.trim() }
         if (args.size > 4 || args.any { it.length > 200 }) return null
+        // 参数里的正则会在页面里执行：不在安全子集内的整条丢弃（防 ReDoS）
+        if (args.any { !regexArgSafe(it) }) return null
         val d = domainsOf(domainPart) ?: return null
         return ScriptletRule(name, args, d.first, d.second)
+    }
+
+    /** uBO 的短别名（aopr / set / nostif …）与 `ubo-` / `abp-` 前缀、`.js` 后缀统一成白名单里的全名。 */
+    private val SCRIPTLET_ALIASES = mapOf(
+        "aopr" to "abort-on-property-read",
+        "aopw" to "abort-on-property-write",
+        "set" to "set-constant",
+        "nostif" to "no-settimeout-if",
+        "no-setTimeout-if".lowercase() to "no-settimeout-if",
+        "nosiif" to "no-setinterval-if",
+        "aeld" to "addeventlistener-defuser",
+        "ra" to "remove-attr",
+        "rc" to "remove-class",
+        "no-fetch-if" to "prevent-fetch",
+        "no-xhr-if" to "prevent-xhr",
+        "acs" to "abort-current-script",
+        "abort-current-inline-script" to "abort-current-inline-script",
+        "acis" to "abort-current-inline-script",
+        "nowoif" to "window-open-defuser",
+        "no-window-open-if" to "window-open-defuser",
+        "window.open-defuser" to "window-open-defuser",
+        // AdGuard 的名字
+        "prevent-settimeout" to "no-settimeout-if",
+        "prevent-setinterval" to "no-setinterval-if",
+        "prevent-addeventlistener" to "addeventlistener-defuser",
+    )
+
+    internal fun canonScriptletName(raw: String): String {
+        var n = raw.trim().lowercase()
+        if (n.endsWith(".js")) n = n.substring(0, n.length - 3)
+        for (prefix in arrayOf("ubo-", "abp-", "ubo_")) if (n.startsWith(prefix)) { n = n.substring(prefix.length); break }
+        return SCRIPTLET_ALIASES[n] ?: n
     }
 
     /** 按逗号切参数，尊重引号与反斜杠转义（uBO 的 `+js(name, 'a,b')`）。 */
@@ -483,14 +610,33 @@ object AdParser {
 
     /* ---------------- hosts ---------------- */
 
-    private fun hostsLineDomain(line: String): String? {
-        val parts = line.split(' ', '\t').filter { it.isNotEmpty() }
+    private val HOSTS_IPS = setOf("0.0.0.0", "127.0.0.1", "::1", "::", "0")
+    private const val MAX_HOSTS_PER_LINE = 32
+
+    /**
+     * hosts 格式的一行：`0.0.0.0 a.com b.com # 备注`。不是 hosts 行返回 null（交给后面的解析）；
+     * 是 hosts 行但没有可用域名（localhost / 回环别名）返回空列表。
+     */
+    private fun hostsLineDomains(line: String): List<String>? {
+        val body = line.substringBefore('#').trim()
+        val parts = body.split(' ', '\t').filter { it.isNotEmpty() }
         if (parts.size < 2) return null
-        if (parts[0] != "0.0.0.0" && parts[0] != "127.0.0.1" && parts[0] != "::1") return null
-        val host = parts[1].lowercase()
-        if (!host.contains('.') || host == "localhost" || host.endsWith(".localdomain")) return null
-        if (host.any { !(it in 'a'..'z' || it in '0'..'9' || it == '.' || it == '-' || it == '_') }) return null
-        return host
+        if (parts[0] !in HOSTS_IPS) {
+            // 其它 IP（255.255.255.255 broadcasthost、fe80::1%lo0 localhost …）：是 hosts 行但不是「屏蔽」条目，直接跳过
+            val ipLike = (parts[0].contains('.') || parts[0].contains(':')) &&
+                parts[0].all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' || it == '.' || it == ':' || it == '%' }
+            return if (ipLike) emptyList() else null
+        }
+        val out = ArrayList<String>(parts.size - 1)
+        for (i in 1 until parts.size) {
+            if (out.size >= MAX_HOSTS_PER_LINE) break
+            val host = parts[i].lowercase().trimEnd('.')
+            if (!host.contains('.') || host.endsWith(".localdomain")) continue
+            if (host.all { it.isDigit() || it == '.' }) continue // 又一个 IP（如 `0.0.0.0 0.0.0.0`）
+            if (host.any { !(it in 'a'..'z' || it in '0'..'9' || it == '.' || it == '-' || it == '_') }) continue
+            out.add(host)
+        }
+        return out
     }
 
     private fun hostBlockRule(host: String): ParsedNet = ParsedNet(
@@ -560,8 +706,17 @@ object AdParser {
                 important = opts.important,
                 regex = regex,
                 redirect = opts.redirect,
+                denyallow = opts.denyallow?.toTypedArray(),
+                toInclude = opts.toInclude?.toTypedArray(),
+                toExclude = opts.toExclude?.toTypedArray(),
             )
-            return Pair(ParsedNet(rule, hostKey = null, token = null, control = opts.control), exception)
+            return Pair(
+                ParsedNet(
+                    rule, hostKey = null, token = null, control = opts.control,
+                    popup = opts.popupOnly(), redirectRule = opts.redirectRule,
+                ),
+                exception,
+            )
         }
 
         var hostAnchor = false
@@ -584,6 +739,7 @@ object AdParser {
         if (hostAnchor && body.startsWith("*")) return null
 
         // 压缩连续的 *，去掉首尾的 *
+        val wildcardOnly = !hostAnchor && !startAnchor && !endAnchor && body.all { it == '*' }
         val sb = StringBuilder(body.length)
         var prevStar = false
         for (ch in body) {
@@ -604,15 +760,22 @@ object AdParser {
             body = body.substring(0, body.length - 1)
             endAnchor = false
         }
-        if (body.isEmpty()) return null
+        // `*$script,third-party,denyallow=cdn.com`：纯通配只有在带「第三方 / $domain + denyallow」这类收窄选项时才有意义
+        var matchAll = false
+        if (body.isEmpty()) {
+            if (wildcardOnly && opts.denyallow != null && (opts.include != null || opts.party == 1)) matchAll = true
+            else return null
+        }
 
-        val segs = body.split('*').filter { it.isNotEmpty() }
+        val segs = if (matchAll) listOf("") else body.split('*').filter { it.isNotEmpty() }
         if (segs.isEmpty()) return null
 
         // 太短、没有锚点的规则会误伤大量请求
-        val literal = body.count { it != '*' && it != '^' }
-        if (!hostAnchor && !startAnchor && literal < 4) return null
-        if (hostAnchor && literal < 4) return null
+        if (!matchAll) {
+            val literal = body.count { it != '*' && it != '^' }
+            if (!hostAnchor && !startAnchor && literal < 4) return null
+            if (hostAnchor && literal < 4) return null
+        }
 
         val types = opts.finalTypes() ?: return null
         val rule = NetRule(
@@ -626,10 +789,16 @@ object AdParser {
             exclude = opts.exclude?.toTypedArray(),
             important = opts.important,
             redirect = opts.redirect,
+            denyallow = opts.denyallow?.toTypedArray(),
+            toInclude = opts.toInclude?.toTypedArray(),
+            toExclude = opts.toExclude?.toTypedArray(),
         )
         val hostKey = if (hostAnchor) hostKeyOf(segs[0], segs.size == 1, endAnchor) else null
         val token = if (hostKey == null) bestToken(segs, hostAnchor || startAnchor, endAnchor) else null
-        return Pair(ParsedNet(rule, hostKey, token, opts.control, canonical, opts.badFilter), exception)
+        return Pair(
+            ParsedNet(rule, hostKey, token, opts.control, canonical, opts.badFilter, opts.popupOnly(), opts.redirectRule),
+            exception,
+        )
     }
 
     /** `||example.com^` / `||example.com/path` 的域名键；域名后必须有终止符，避免 `||example.com` 命中 example.community */
@@ -690,6 +859,15 @@ object AdParser {
         var badFilter = false
         var matchCase = false
         var redirect: String? = null
+        var redirectRule = false
+        var onlyUnobservable = false
+        var popup = false
+        var denyallow: ArrayList<String>? = null
+        var toInclude: ArrayList<String>? = null
+        var toExclude: ArrayList<String>? = null
+
+        /** 只带 `$popup`、没有别的类型：这是一条纯 popup 规则 */
+        fun popupOnly(): Boolean = popup && types == 0 && negTypes == 0
 
         /** 返回 null 表示这条规则永远不会匹配（类型被排除光了） */
         fun finalTypes(): Int? {
@@ -708,7 +886,7 @@ object AdParser {
         "subdocument", "frame" -> AdType.SUBDOC
         "font" -> AdType.FONT
         "media" -> AdType.MEDIA
-        "object", "object-subrequest", "other", "ping", "beacon", "websocket", "webrtc" -> AdType.OTHER
+        "object", "object-subrequest", "other" -> AdType.OTHER
         "all" -> AdType.ALL
         else -> -1
     }
@@ -738,8 +916,35 @@ object AdParser {
                     if (name.isEmpty() || name.length > 128) return null
                     if (name.any { !(it.isLetterOrDigit() || it == '.' || it == '-' || it == '_' || it == '/') }) return null
                     o.redirect = name
+                    o.redirectRule = opt.startsWith("redirect-rule")
+                }
+                // WebView 没有「新窗口」请求类型：纯 $popup 规则只给 window.open / target=_blank 的目标地址用（见 AdEngine.shouldBlockPopup）
+                "popup" -> if (!neg) o.popup = true
+                "denyallow" -> {
+                    if (value.isEmpty() || neg) return null
+                    for (d in value.split('|')) {
+                        val dn = d.trim()
+                        if (dn.isEmpty()) continue
+                        if (dn.startsWith("~") || dn.contains('*') || dn.startsWith("/")) return null
+                        (o.denyallow ?: ArrayList<String>().also { o.denyallow = it }).add(dn)
+                    }
+                }
+                "to" -> {
+                    if (value.isEmpty() || neg) return null
+                    for (d in value.split('|')) {
+                        val dn = d.trim()
+                        if (dn.isEmpty()) continue
+                        val dneg = dn.startsWith("~")
+                        val dname = if (dneg) dn.substring(1) else dn
+                        if (dname.isEmpty() || dname.contains('*') || dname.startsWith("/")) return null
+                        if (dneg) (o.toExclude ?: ArrayList<String>().also { o.toExclude = it }).add(dname)
+                        else (o.toInclude ?: ArrayList<String>().also { o.toInclude = it }).add(dname)
+                    }
                 }
                 "match-case" -> o.matchCase = true
+                // WebView 看不出请求是不是 ping / beacon / websocket：当成 OTHER 会让这类规则误拦同域名下的脚本和接口。
+                // 只带这些类型的规则整条丢弃；和其它类型一起写时忽略它们（取其它类型）
+                "ping", "beacon", "websocket", "webrtc" -> if (!neg) o.onlyUnobservable = true
                 "empty", "mp4" -> Unit
                 "elemhide", "ehide" -> o.control = o.control or AdControl.ELEMHIDE
                 "generichide", "ghide" -> o.control = o.control or AdControl.GENERICHIDE
@@ -768,6 +973,7 @@ object AdParser {
                 }
             }
         }
+        if (o.onlyUnobservable && o.types == 0) return null
         return o
     }
 }
@@ -802,6 +1008,14 @@ object AdMatch {
 
     private val SLD = setOf("com", "net", "org", "gov", "edu", "co", "ac", "or", "ne", "go")
 
+    /** 常见托管 / 对象存储平台的私有后缀（公共后缀表里 PRIVATE 段的一小部分），只影响第三方判断。 */
+    private val PRIVATE_SUFFIXES = setOf(
+        "github.io", "gitlab.io", "pages.dev", "workers.dev", "vercel.app", "netlify.app", "herokuapp.com",
+        "blogspot.com", "appspot.com", "web.app", "firebaseapp.com", "cloudfront.net", "amazonaws.com",
+        "azurewebsites.net", "azureedge.net", "fly.dev", "onrender.com", "surge.sh", "glitch.me", "repl.co",
+        "myshopify.com", "wixsite.com", "weebly.com", "bitbucket.io", "oraclecloud.com", "r2.dev",
+    )
+
     fun domainMatches(host: String, domain: String): Boolean =
         host == domain || (host.length > domain.length && host.endsWith(domain) && host[host.length - domain.length - 1] == '.')
 
@@ -819,7 +1033,13 @@ object AdMatch {
             val d3 = host.lastIndexOf('.', d2 - 1)
             return if (d3 < 0) host else host.substring(d3 + 1)
         }
-        return host.substring(d2 + 1)
+        val two = host.substring(d2 + 1)
+        // 托管平台的「私有后缀」：a.github.io 与 b.github.io 是两个互不相干的站点，不能算同一可注册域名
+        if (two in PRIVATE_SUFFIXES) {
+            val d3 = host.lastIndexOf('.', d2 - 1)
+            return if (d3 < 0) host else host.substring(d3 + 1)
+        }
+        return two
     }
 
     /**
@@ -971,6 +1191,21 @@ object AdMatch {
         val exc = rule.exclude
         if (exc != null) {
             for (d in exc) if (domainMatches(ctx.pageHost, d)) return false
+        }
+        // 请求目标域名限定：$denyallow（命中即不适用）/ $to（必须命中）/ $to=~（命中即不适用）
+        val deny = rule.denyallow
+        if (deny != null) {
+            for (d in deny) if (domainMatches(ctx.host, d)) return false
+        }
+        val toInc = rule.toInclude
+        if (toInc != null) {
+            var hit = false
+            for (d in toInc) if (domainMatches(ctx.host, d)) { hit = true; break }
+            if (!hit) return false
+        }
+        val toExc = rule.toExclude
+        if (toExc != null) {
+            for (d in toExc) if (domainMatches(ctx.host, d)) return false
         }
         return true
     }
@@ -1171,6 +1406,14 @@ class AdEngine(lists: List<ParsedList>) {
     private val block = NetIndex()
     private val allow = NetIndex()
 
+    /** `$important` 拦截规则的副本：普通规则先命中时，例外规则仍压不过同一请求上的 important 规则 */
+    private val importantBlock = NetIndex()
+    /** `$redirect-rule`：只在请求被别的规则拦下时提供替换资源，自己不拦截 */
+    private val redirectIdx = NetIndex()
+    /** `$popup` 规则：只对 window.open / target=_blank 的目标地址生效 */
+    private val popupBlock = NetIndex()
+    private val popupAllow = NetIndex()
+
     private val genericHide = LinkedHashSet<String>()
     private val genericHideExcluded = ArrayList<CosRule>()
     private val specificHide = HashMap<String, ArrayList<CosRule>>()
@@ -1214,8 +1457,14 @@ class AdEngine(lists: List<ParsedList>) {
         val disabled = HashSet<String>()
         for (l in lists) disabled.addAll(l.badFilters)
         for (l in lists) {
-            for (p in l.block) if (p.canonical == null || p.canonical !in disabled) block.add(p)
+            for (p in l.block) if (p.canonical == null || p.canonical !in disabled) {
+                block.add(p)
+                if (p.rule.important) importantBlock.add(p)
+            }
             for (p in l.allow) if (p.canonical == null || p.canonical !in disabled) allow.add(p)
+            for (p in l.redirectRules) if (p.canonical == null || p.canonical !in disabled) redirectIdx.add(p)
+            for (p in l.popupBlock) if (p.canonical == null || p.canonical !in disabled) popupBlock.add(p)
+            for (p in l.popupAllow) if (p.canonical == null || p.canonical !in disabled) popupAllow.add(p)
             for (r in l.unhide) {
                 val inc = r.include
                 if (inc == null) unhideGeneric.add(r.selector)
@@ -1252,8 +1501,9 @@ class AdEngine(lists: List<ParsedList>) {
             }
             for (c in l.controls) controls[c.host] = (controls[c.host] ?: 0) or c.flags
         }
-        networkRuleCount = block.size + allow.size
-        fallbackRuleCount = block.fallback.size + allow.fallback.size
+        networkRuleCount = block.size + allow.size + redirectIdx.size + popupBlock.size + popupAllow.size
+        fallbackRuleCount = block.fallback.size + allow.fallback.size + redirectIdx.fallback.size +
+            popupBlock.fallback.size + popupAllow.fallback.size
         maxTokenBucket = maxOf(block.maxTokenBucket, allow.maxTokenBucket)
         cosmeticRuleCount = genericHide.size + genericHideExcluded.size + specificHide.values.sumOf { it.size } +
             extGeneric.size + extGenericExcluded.size + extSpecific.values.sumOf { it.size } +
@@ -1318,9 +1568,41 @@ class AdEngine(lists: List<ParsedList>) {
         val hit = block.find(ctx) ?: return null
         // $genericblock：只保留带 $domain 的定向规则
         if (pol and AdControl.GENERICBLOCK != 0 && isGeneric(hit)) return null
-        if (hit.important) return BlockDecision(hit.redirect, ctx.type)
-        if (allow.find(ctx) != null) return null
-        return BlockDecision(hit.redirect, ctx.type)
+        if (hit.important) return BlockDecision(redirectFor(hit, ctx), ctx.type)
+        if (allow.find(ctx) != null) {
+            // 例外压得过普通规则，压不过 $important：第一个命中的是普通规则时，再找一遍有没有 important 规则同样命中
+            val imp = if (importantBlock.size > 0) importantBlock.find(ctx) else null
+            if (imp == null || (pol and AdControl.GENERICBLOCK != 0 && isGeneric(imp))) return null
+            return BlockDecision(redirectFor(imp, ctx), ctx.type)
+        }
+        return BlockDecision(redirectFor(hit, ctx), ctx.type)
+    }
+
+    /** 命中规则自带 `$redirect=` 就用它；否则看有没有同样命中的 `$redirect-rule=`。 */
+    private fun redirectFor(hit: NetRule, ctx: ReqCtx): String? {
+        hit.redirect?.let { return it }
+        if (redirectIdx.size == 0) return null
+        return redirectIdx.find(ctx)?.redirect
+    }
+
+    /**
+     * 新窗口（window.open / target=_blank）的目标地址是否应拦截：只看 `$popup` 规则，
+     * 站点级 `$document` 例外同样生效。[url] 必须是小写；[pageHost] 是打开它的页面主机名。
+     */
+    fun shouldBlockPopup(url: String, pageHost: String): Boolean {
+        if (popupBlock.size == 0) return false
+        if (controlFor(pageHost) and AdControl.DOCUMENT != 0) return false
+        val range = AdMatch.hostRange(url) ?: return false
+        val ctx = ReqCtx(
+            url = url,
+            host = url.substring(range[0], range[1]),
+            hostStart = range[0],
+            pageHost = pageHost,
+            type = AdType.OTHER,
+        )
+        val hit = popupBlock.find(ctx) ?: return false
+        if (hit.important) return true
+        return popupAllow.find(ctx) == null
     }
 
     /** 某个站点要注入的元素隐藏 CSS，没有规则时返回空串。 */
@@ -1437,7 +1719,7 @@ class AdEngine(lists: List<ParsedList>) {
     }
 
     private companion object {
-        const val MAX_GENERIC = 8000
+        const val MAX_GENERIC = 20000
         const val MAX_EXT_SELECTORS = 4000
         const val MAX_SCRIPTLETS = 300
         const val CHUNK = 40
