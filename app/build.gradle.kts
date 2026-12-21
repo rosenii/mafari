@@ -126,7 +126,7 @@ android {
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
-        applicationId = "com.rosenii.mafari"
+        applicationId = "dev.dsh.miuixbrowser"
         minSdk = 26
         targetSdk = 37
         versionCode = 20123
@@ -155,6 +155,8 @@ android {
         create("arm64") { dimension = "abi"; ndk { abiFilters += "arm64-v8a" } }
         create("arm32") { dimension = "abi"; ndk { abiFilters += "armeabi-v7a" } }
         create("x64") { dimension = "abi"; ndk { abiFilters += "x86_64" } }
+        // 三架构单包（CI 只构建 liteSyncUniversal）
+        create("universal") { dimension = "abi"; ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") } }
         create("gecko") {
             dimension = "engine"
             // 可选：-PgeckoAppIdSuffix=.gecko 让两个版本能同时安装（默认不加后缀，保持与历史安装包同一个应用 ID，可直接覆盖升级）
