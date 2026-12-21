@@ -298,7 +298,7 @@ internal fun BrowserUiState.BrowserContentLayer(
 }
 
 /**
- * 加载进度条：单独成层，由 BrowserScreen 放在整页采集层、状态栏 / 顶部渐进模糊带之外的最上层，
+ * 页面顶部的加载进度条，只在导航栏上画不了时使用（[inBar] 为 false：始终最小化、滑成圆钮、栏被收起）。单独成层，由 BrowserScreen 放在整页采集层、状态栏 / 顶部渐进模糊带之外的最上层，
  * 否则它会被渐进模糊采样进去（被模糊 / 糊掉）。加载进度条贴着停靠顶栏的下沿；页面深入栏下时 contentTopPx 归零，
  * 进度条不能跟着钻到栏后面去。只画不接触摸。
  */
@@ -307,8 +307,9 @@ internal fun BrowserUiState.BrowserProgressOverlay(
     tab: BrowserTab,
     barLayout: BarLayout,
     contentTopPx: Density.() -> Int,
+    inBar: Boolean,
 ) {
-    if (!tab.loading) return
+    if (!tab.loading || inBar) return
     val statusBars = WindowInsets.statusBars
     val progressTopPx: Density.() -> Int = if (barLayout.reservesTop) {
         { if (barHidden) contentTopPx() else statusBars.getTop(this) + barLayout.style.metrics.height.roundToPx() }

@@ -937,7 +937,12 @@ fun BrowserScreen(
             )
         }
         // ---- 加载进度条：与下拉刷新指示器同一层（采集层与所有渐进模糊带之外、在它们之上），不会被模糊采样 ----
-        ui.BrowserProgressOverlay(tab = tab, barLayout = barLayout, contentTopPx = contentTopPx)
+        ui.BrowserProgressOverlay(
+            tab = tab,
+            barLayout = barLayout,
+            contentTopPx = contentTopPx,
+            inBar = !alwaysMin && !ui.barHidden && (barLayout.docked || !barMinimized),
+        )
 
         // ---- 网页朗读：阅读模式或正在朗读时出现，右下角、底栏 / 导航栏上方，停止后隐藏 ----
         val speechFloating = webSpeech.state == SpeechState.SPEAKING ||

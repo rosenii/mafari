@@ -90,6 +90,8 @@ internal fun SplitBar(
     textureBlurEnabled: Boolean,
     address: String,
     loading: Boolean,
+    /** 加载进度，画在地址栏胶囊上边缘；null = 不画 */
+    loadProgress: (() -> Float)? = null,
     /** 当前是首页（新标签页 / 主页）：后退不可点 */
     atHome: Boolean,
     canGoBack: Boolean,
@@ -240,6 +242,7 @@ internal fun SplitBar(
                 textureBlurEnabled = textureBlurEnabled,
                 address = address,
                 loading = loading,
+                loadProgress = loadProgress,
                 editing = editing,
                 onChange = onChange,
                 onGo = onGo,
@@ -468,6 +471,7 @@ private fun SplitAddressPill(
     textureBlurEnabled: Boolean,
     address: String,
     loading: Boolean,
+    loadProgress: (() -> Float)?,
     editing: Boolean,
     onChange: (String) -> Unit,
     onGo: () -> Unit,
@@ -565,6 +569,11 @@ private fun SplitAddressPill(
                 scaleX = pop.value
                 scaleY = pop.value
             }
+            .barProgress(
+                progress = loadProgress,
+                atTop = true,
+                inset = { lerp(metrics.addressCorner, SplitCompactCorner, morph.value).toPx() },
+            )
             // 输入网址时不挂手势：横向拖动要留给输入框（移动光标 / 选词）
             .pointerInput(editing, compact, gesturesEnabled) {
                 if (editing || compact || !gesturesEnabled) return@pointerInput

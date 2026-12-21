@@ -1596,7 +1596,7 @@ Mafari 是一款本地优先的浏览器。应用不要求注册账号，不包�
 浏览	Browsing
 重启恢复标签页	Restore tabs on restart
 恢复标签页，但停在新标签页	Restore tabs but stay on a new tab
-不恢复，直接打开新标签页	Don't restore; just open a new tab
+直接打开新标签页	Open a new tab
 恢复到退出前浏览的页面	Restore the pages you left open
 恢复为退出前的标签列表状态	Restore the tab list as it was before exit
 恢复标签并打开新标签页	Restore tabs and open a new tab
@@ -2762,3 +2762,5 @@ Firefox 帐户同步：登录后，同步的数据（可包括书签、历史、
 附近设备 / 局域网：仅用于投屏时搜索并连接电视。	Nearby devices / local network: only used to find and connect to a TV when casting.
 你可以随时清除历史、Cookie 与缓存，删除书签与脚本，关闭自动检查更新与订阅自动更新，或不配置任何同步与镜像。	You can clear history, cookies and cache at any time, delete bookmarks and scripts, turn off automatic update checks and automatic subscription updates, or set up no sync and no mirrors at all.
 本次更新：置顶隐私承诺；更正「密码可经你配置的备份或 Firefox 同步离开设备」；补充站点图标会回退到 Google 图标服务；GitHub 镜像改为由你自行填写。	This update: privacy promise moved to the top; corrected that passwords can leave the device through a backup or Firefox sync you configure; added that site icons fall back to Google's icon service; GitHub mirrors are now entered by you.
+Media3 高级选项	Media3 advanced options
+需先开启去广告	Turn on ad blocking first

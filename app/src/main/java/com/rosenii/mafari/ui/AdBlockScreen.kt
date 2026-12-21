@@ -322,13 +322,6 @@ fun AdBlockScreen(settings: AppSettings, onBack: () -> Unit, blurEnabled: Boolea
                                 onCheckedChange = { AdBlock.updateCosmetic(it) },
                                 enabled = AdBlock.enabled,
                             )
-                            AppSwitchPreference(
-                                title = tr("拦截跟踪与统计"),
-                                summary = tr("拦截第三方统计 / 追踪域名的请求"),
-                                checked = settings.blockTrackingScripts,
-                                onCheckedChange = { settings.updateBlockTrackingScripts(it) },
-                                enabled = AdBlock.enabled,
-                            )
                             // 标记广告依赖 WebView 的页面内 JS：Gecko 内核下不提供
                             if (!settings.geckoMode) {
                                 AppSwitchPreference(

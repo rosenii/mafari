@@ -180,6 +180,14 @@ fun PrivacyEnhanceScreen(settings: AppSettings, onBack: () -> Unit, blurEnabled:
                         checked = settings.webrtcDisabled,
                         onCheckedChange = { settings.updateWebrtcDisabled(it) },
                     )
+                    // 实际拦截走去广告引擎：去广告关闭时不生效，所以跟随它禁用
+                    AppSwitchPreference(
+                        title = tr("拦截跟踪与统计"),
+                        summary = if (AdBlock.enabled) tr("拦截第三方统计 / 追踪域名的请求") else tr("需先开启去广告"),
+                        checked = settings.blockTrackingScripts,
+                        onCheckedChange = { settings.updateBlockTrackingScripts(it) },
+                        enabled = AdBlock.enabled,
+                    )
                 }
 
                 SmallTitle(text = tr("指纹保护"))
