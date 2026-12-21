@@ -1579,7 +1579,7 @@ private fun privacyEnhanceSummary(settings: AppSettings): String {
 @Composable
 private fun SettingsRow(
     title: String,
-    summary: String,
+    summary: String? = null,
     onClick: () -> Unit,
     startAction: @Composable (() -> Unit)? = null,
 ) {
