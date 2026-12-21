@@ -169,6 +169,12 @@ fun PrivacyEnhanceScreen(settings: AppSettings, onBack: () -> Unit, blurEnabled:
                         onCheckedChange = { settings.updateSendDnt(it) },
                     )
                     AppSwitchPreference(
+                        title = tr("清理链接跟踪参数"),
+                        summary = tr("点击链接时去掉 utm_*、fbclid、gclid 等点击跟踪参数（WebView 标签）"),
+                        checked = com.rosenii.mafari.adblock.AdBlock.stripTracking,
+                        onCheckedChange = { com.rosenii.mafari.adblock.AdBlock.updateStripTracking(it) },
+                    )
+                    AppSwitchPreference(
                         title = tr("禁用 WebRTC"),
                         summary = tr("移除 RTCPeerConnection 等接口，防止泄露真实 IP（刷新页面后生效）"),
                         checked = settings.webrtcDisabled,

@@ -222,6 +222,11 @@ internal fun BrowserTab.handleCreateWindow(view: WebView, isUserGesture: Boolean
             if (isExternalAppScheme(scheme)) mainHandler.post { openExternalFromWindow(uri, isUserGesture) }
             return
         }
+        // 弹窗广告不会经过 shouldInterceptRequest：在这里按 $popup 规则 / 手动屏蔽域名拦掉（无痕且未开去广告时不拦）
+        if ((!incognito || adblockInIncognito) && AdBlock.shouldBlockPopup(target, pageHost)) {
+            pageAdBlocked.incrementAndGet()
+            return
+        }
         handlePopupTarget(target, uri.host.orEmpty(), linkClick)
     }
     temp.webViewClient = object : WebViewClient() {

@@ -18,6 +18,9 @@ import android.os.Looper
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import androidx.webkit.ServiceWorkerClientCompat
+import androidx.webkit.ServiceWorkerControllerCompat
+import androidx.webkit.WebViewFeature
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -126,6 +129,10 @@ object AdBlock {
     var cosmetic by mutableStateOf(true)
         private set
 
+    /** 清理链接里的 utm_* / fbclid / gclid 等点击跟踪参数（WebView 标签；默认关闭以保持原有行为）。 */
+    var stripTracking by mutableStateOf(false)
+        private set
+
     /** 自动更新：0 手动 1 每天 2 每 3 天 3 每周 */
     /** 「请求」面板的统计开关：默认关闭（每个子资源请求都要多一次记账，页面多时有开销）；手动屏蔽不受它影响 */
     var requestLogEnabled by mutableStateOf(false)
@@ -158,6 +165,13 @@ object AdBlock {
     /* ---------- 后台线程读取的快照 ---------- */
 
     @Volatile private var engine: AdEngine? = null
+
+    /**
+     * [engine] 是否已是「完整引擎」（订阅 + 自定义规则都合并过，或编译失败已定局）。
+     * 冷启动时先装一个只含内置基础规则的引擎（见 [init]）：第一个页面的网络请求也能挡掉最常见的广告联盟，
+     * 不必等完整规则编译完；元素隐藏仍等完整引擎（见 [cosmeticPending]），否则页面只拿到基础规则就不再来取了。
+     */
+    @Volatile private var engineSettled = false
     /** 引擎重建时递增；cosmetic payload 缓存按它作废 */
     private val payloadGen = AtomicInteger(0)
     /** 每个 frame 都会来取一次 payload：按 (generation, host) 缓存序列化结果，避免重复拼 JSON */
@@ -213,6 +227,7 @@ object AdBlock {
 
         enabled = prefs.getBoolean("enabled", true)
         cosmetic = prefs.getBoolean("cosmetic", true)
+        stripTracking = prefs.getBoolean("strip_tracking", false)
         autoUpdate = prefs.getInt("auto_update", 2).coerceIn(0, 3)
         baseTotal = prefs.getLong("blocked_total", 0L)
         requestLogEnabled = prefs.getBoolean("request_log", false)
@@ -241,7 +256,9 @@ object AdBlock {
 
         migrateUserAdRules()
         customLines = countCustomLines()
-        // 规则编译不在 init 里触发：冷启动期间让出 CPU，由 [startCompile] 在界面出来后再开始
+        // 内置基础规则只有二十来行，现在就编译（毫秒级）：完整规则要等界面出来后才开始编译，这段空窗里的请求不至于零拦截
+        if (engine == null) runCatching { engine = AdEngine(listOf(baseList)) }
+        // 完整规则的编译不在 init 里触发：冷启动期间让出 CPU，由 [startCompile] 在界面出来后再开始
     }
 
     /** 是否已允许编译规则（界面出来后由 [startCompile] 打开；在此之前的 [requestRebuild] 都只记账不执行） */
@@ -252,6 +269,7 @@ object AdBlock {
     fun releaseEngine() {
         generation.incrementAndGet() // 作废排队中的重建
         engine = null
+        engineSettled = false
         parsedCache.clear()
         main.post { loadedRules = 0 }
     }
@@ -278,6 +296,11 @@ object AdBlock {
         enabled = value
         fastEnabled = value
         prefs.edit().putBoolean("enabled", value).apply()
+    }
+
+    fun updateStripTracking(value: Boolean) {
+        stripTracking = value
+        prefs.edit().putBoolean("strip_tracking", value).apply()
     }
 
     fun updateCosmetic(value: Boolean) {
@@ -678,12 +701,65 @@ object AdBlock {
         if (reason == 0) { log?.record(host, 0); return null }
         log?.record(host, reason)
 
-        val n = blockedSession.incrementAndGet()
-        publishBlocked(baseTotal + n)
-        if (n % 40L == 0L) prefs.edit().putLong("blocked_total", baseTotal + n).apply()
+        noteBlocked()
         val type = if (matchedType != 0) matchedType else AdMatch.inferType(urlLower, accept)
         if (redirectName != null && redirectName!!.isNotBlank()) return redirectResponse(redirectName!!)
         return blockedResponse(type)
+    }
+
+    /** 累计拦截数 +1（持久化每 40 次落一次盘）。 */
+    private fun noteBlocked() {
+        val n = blockedSession.incrementAndGet()
+        publishBlocked(baseTotal + n)
+        if (n % 40L == 0L) prefs.edit().putLong("blocked_total", baseTotal + n).apply()
+    }
+
+    /**
+     * window.open / target=_blank 打开的新窗口地址是否应拦截（只按 `$popup` 规则与「手动屏蔽」的域名判断）。
+     * 新窗口不会经过 shouldInterceptRequest，不在这里拦的话弹窗广告会整个绕过去广告。
+     * [openerHost] 是发起弹窗的页面主机名；站点白名单 / 手动放行 / 总开关与网络拦截同口径。命中时计入拦截数。
+     */
+    fun shouldBlockPopup(url: String, openerHost: String): Boolean {
+        if (!fastEnabled) return false
+        val uri = runCatching { android.net.Uri.parse(url) }.getOrNull() ?: return false
+        val scheme = uri.scheme?.lowercase()
+        if (scheme != "http" && scheme != "https") return false
+        val host = uri.host?.lowercase() ?: return false
+        val page = openerHost.lowercase()
+        val blocked = when {
+            hostIn(fastUserBlock, host) -> true
+            hostIn(fastUserAllow, host) || hostAllowed(page) -> false
+            else -> engine?.shouldBlockPopup(url.lowercase(), page) == true
+        }
+        if (blocked) noteBlocked()
+        return blocked
+    }
+
+    /** 去广告与元素隐藏都开着、但引擎还没编译好（冷启动 / 重建中）：页面侧收到「稍后再试」会重新来取规则。 */
+    fun cosmeticPending(): Boolean = fastEnabled && fastCosmetic && (engine == null || !engineSettled)
+
+    @Volatile private var swHooked = false
+
+    /**
+     * Service Worker 发出的请求不会经过各标签的 shouldInterceptRequest（走的是另一条客户端通道），
+     * 不挂这里的话，由 SW 代取的广告资源会整个绕过去广告。只需装一次；页面来源取请求头里的 Origin / Referer，
+     * 取不到就当「无页面」（第三方 / `$domain` 规则保守地不命中，通用规则照常生效）。
+     */
+    fun installServiceWorkerHook() {
+        if (swHooked) return
+        swHooked = true
+        runCatching {
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE)) return
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)) return
+            ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(object : ServiceWorkerClientCompat() {
+                override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
+                    val h = request.requestHeaders
+                    val ref = h?.get("Origin") ?: h?.get("Referer")
+                    val pageHost = runCatching { android.net.Uri.parse(ref).host }.getOrNull().orEmpty()
+                    return intercept(request, pageHost, false, null)
+                }
+            })
+        }
     }
 
     /** 元素隐藏 CSS（兼容旧调用方，只返回原生 CSS）。 */
@@ -964,25 +1040,51 @@ object AdBlock {
     )
 
     /** `$redirect=name` 的内置空资源：不取网络，按扩展名返回最小可用内容。 */
+    /** 常见统计 / 广告脚本的最小占位：页面等着这些全局对象时不会因为脚本被拦而报错中断（只提供空实现，不发请求）。 */
+    private const val STUB_GA = "(function(){var n=function(){};var a=window.ga=window.ga||function(){(a.q=a.q||[]).push(arguments)};" +
+        "a.l=+new Date;var t={get:n,set:n,send:n};a.create=a.create||function(){return t};a.getByName=function(){return t};" +
+        "a.getAll=function(){return[]};a.remove=n;window._gaq=window._gaq||{push:n};window.dataLayer=window.dataLayer||[];})();"
+    private const val STUB_GTM = "window.dataLayer=window.dataLayer||[];window.google_tag_manager=window.google_tag_manager||{};"
+    private const val STUB_GPT = "(function(){var w=window,g=w.googletag=w.googletag||{};var q=g.cmd||[];var n=function(){};var s={};" +
+        "['addService','setTargeting','defineSizeMapping','set','setCollapseEmptyDiv','addEventListener','setPrivacySettings'].forEach(function(k){s[k]=function(){return s}});" +
+        "s.get=function(){return null};s.getSlotElementId=function(){return ''};" +
+        "g.apiReady=true;g.pubadsReady=true;g.defineSlot=g.defineOutOfPageSlot=function(){return s};g.pubads=g.companionAds=function(){return s};" +
+        "g.sizeMapping=function(){return s};g.enableServices=g.display=g.destroySlots=n;" +
+        "var run=function(f){try{if(typeof f==='function')f()}catch(e){}return 0};g.cmd={push:run};for(var i=0;i<q.length;i++)run(q[i]);})();"
+    private const val STUB_ADSENSE = "(function(){var a=window.adsbygoogle;var o={loaded:true,push:function(){return 0}};" +
+        "if(a&&a.length){for(var i=0;i<a.length;i++){}}window.adsbygoogle=o;})();"
+    private const val STUB_COMSCORE = "window.COMSCORE=window.COMSCORE||{beacon:function(){}};"
+
     private fun redirectResponse(name: String): WebResourceResponse {
         val lower = name.lowercase().substringAfterLast('/')
         var mime = "text/plain"
         var body: ByteArray = EMPTY
         var textual = true
         when {
+            lower.contains("google-analytics") -> { mime = "application/javascript"; body = STUB_GA.toByteArray() }
+            lower.contains("googletagmanager") -> { mime = "application/javascript"; body = STUB_GTM.toByteArray() }
+            lower.contains("googletagservices") || lower.contains("gpt") && lower.endsWith(".js") -> {
+                mime = "application/javascript"; body = STUB_GPT.toByteArray()
+            }
+            lower.contains("adsbygoogle") -> { mime = "application/javascript"; body = STUB_ADSENSE.toByteArray() }
+            lower.contains("scorecardresearch") -> { mime = "application/javascript"; body = STUB_COMSCORE.toByteArray() }
             lower.endsWith(".js") || lower.contains("noopjs") -> mime = "application/javascript"
             lower.endsWith(".css") -> mime = "text/css"
             lower.endsWith(".json") -> mime = "application/json"
+            lower.endsWith(".html") || lower.contains("noopframe") -> mime = "text/html"
+            lower.endsWith(".xml") -> mime = "text/xml"
             lower.endsWith(".gif") || lower.endsWith(".png") || lower.endsWith(".jpg") ||
                 lower.endsWith(".jpeg") || lower.endsWith(".webp") -> {
                 mime = "image/gif"
                 body = PIXEL_GIF
                 textual = false
             }
-            lower.endsWith(".mp3") -> { mime = "audio/mpeg"; textual = false }
-            lower.endsWith(".mp4") -> { mime = "video/mp4"; textual = false }
+            lower.endsWith(".mp3") || lower.contains("noopmp3") -> { mime = "audio/mpeg"; textual = false }
+            lower.endsWith(".mp4") || lower.contains("noopmp4") -> { mime = "video/mp4"; textual = false }
         }
-        return WebResourceResponse(mime, if (textual) "utf-8" else null, 200, "OK", mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(body))
+        // 允许跨域读取：被替换的 XHR / fetch 拿到空结果而不是 CORS 报错
+        val headers = mapOf("Cache-Control" to "no-store", "Access-Control-Allow-Origin" to "*")
+        return WebResourceResponse(mime, if (textual) "utf-8" else null, 200, "OK", headers, ByteArrayInputStream(body))
     }
 
     private fun blockedResponse(type: Int): WebResourceResponse = when {
@@ -1101,6 +1203,7 @@ object AdBlock {
             payloadGen.incrementAndGet()
             synchronized(payloadCache) { payloadCache.clear() }
             engine = built
+            engineSettled = true
             val total = built.networkRuleCount + built.cosmeticRuleCount
             // 编译耗时与规模：先有数据，再决定要不要动匹配热路径
             Diag.log(
@@ -1118,6 +1221,8 @@ object AdBlock {
             }
         } catch (t: Throwable) {
             Diag.log("adblock: compile failed ${t.message}")
+            // 定局：继续用现有引擎（至少有内置基础规则），页面侧不必无限重试
+            engineSettled = true
             main.post { compiling = false }
         }
     }

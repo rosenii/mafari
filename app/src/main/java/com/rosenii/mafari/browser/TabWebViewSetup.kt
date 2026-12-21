@@ -152,6 +152,7 @@ internal fun BrowserTab.setupWebView() {
             // 指纹保护不在这里注册：它按 origin 注册（fpInjector?.prepare），配置内联在各 origin 自己的脚本里
             adblockDocStart = true
         }
+        AdBlock.installServiceWorkerHook()
     }.onFailure { Diag.log("adblock: document-start install failed ${it.message}") }
     runCatching {
         // 原生能力实现（xhr / 下载 / 通知 / 文件流 / Cookie）：隔离世界通道 GmChannel 与旧桥共用这一个实例，先建出来交给 tab.gmBridge。
@@ -180,6 +181,12 @@ internal fun BrowserTab.setupWebView() {
             )
         this.gmBridge = gmBridge
         if (!com.rosenii.mafari.script.GmChannel.isSupported()) scripts.ensureLegacyBridge()
+    }
+    // 不再向网站发送 X-Requested-With（其值是本应用包名，会暴露「在 App 内置浏览器里」）
+    runCatching {
+        if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+            androidx.webkit.WebSettingsCompat.setRequestedWithHeaderOriginAllowList(webView.settings, emptySet())
+        }
     }
     webView.settings.apply {
         javaScriptEnabled = true
@@ -529,6 +536,18 @@ internal fun BrowserTab.setupWebView() {
             }
             // 主框架导航放行前，先为目标 origin 注册指纹保护脚本（注入只作用于注册之后才开始加载的文档）
             if (request.isForMainFrame && (scheme == "http" || scheme == "https")) fpInjector?.prepare(target)
+            // 清理跟踪参数：仅主框架 GET、非重定向；lastStripUrl 防止清理后的网址再次触发
+            if (AdBlock.stripTracking && request.isForMainFrame && request.method == "GET" && !request.isRedirect &&
+                (scheme == "http" || scheme == "https")
+            ) {
+                val cleaned = com.rosenii.mafari.adblock.TrackingParams.strip(target)
+                if (cleaned != null && cleaned != lastStripUrl) {
+                    lastStripUrl = cleaned
+                    if (dntEnabled) lastDntUrl = cleaned
+                    view.loadUrl(cleaned, if (dntEnabled) extraRequestHeaders() else emptyMap())
+                    return true
+                }
+            }
             // DNT / Sec-GPC：点击链接产生的主框架 GET 导航也带上请求头
             if (dntEnabled && (scheme == "http" || scheme == "https") && request.isForMainFrame &&
                 request.method == "GET" && !request.isRedirect &&

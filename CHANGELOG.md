@@ -1,25 +1,22 @@
 # Changelog
-## [2.2.9]
-- 更新：隐私政策（2026-12-20）
+## [未发布]
+
+- 隐私：WebView 不再发送 `X-Requested-With`（其值为应用包名），需 WebView 支持 `REQUESTED_WITH_HEADER_ALLOW_LIST`，不支持时静默跳过
+- 隐私：新增「清理链接跟踪参数」开关（默认关）：主框架 GET 导航去掉 utm_*、fbclid、gclid 等点击 ID，不动 `#` 片段
+- 去广告：内置第三方追踪域名表扩充国内广告联盟与国际常见广告 / 统计域名
+- 修复/优化：去广告全面审计——① hosts 行带行尾 `# 备注` 此前被整行丢弃，现支持备注与一行多域名；② `$redirect-rule` 此前会直接拦截，现仅在别的规则拦截时提供替换资源；③ 例外规则压掉了同一请求上的 `$important` 规则；④ 选择器以 `@` 开头 / 末尾反斜杠会废掉相邻选择器块，现拒绝；⑤ 扩展选择器与脚本参数里的正则加 ReDoS 校验；⑥ 页面脚本 `:upward(选择器)` 误把自身隐藏、`:matches-css` 子串匹配过宽、正则带 `g` 隔次漏判、`no-setTimeout-if` 对函数回调无效；`json-prune` 禁止 `__proto__` 路径
+- 新增（覆盖率）：`$popup`（弹窗广告在 `onCreateWindow` 拦截）、`$denyallow`、`$to`、AdGuard `#%#//scriptlet()`、`abort-current-script` / `window-open-defuser` 脚本、ABP `:-abp-contains` 等选择器写法、`Response.json()` 剪枝、常见统计 / 广告脚本的占位重定向、托管平台私有后缀的第三方判断
+- 新增（时机）：内置基础规则冷启动时同步编译，首个页面的网络请求不再零拦截；页面加载前几秒扩展选择器在下一帧绘制前扫描
+- 修复：去广告审计——Service Worker 发出的请求也走拦截；冷启动规则未编译完时页面会自动重试取元素隐藏规则；脚本注入支持 uBO 短别名（aopr / set / nostif / aeld …）与 `ubo-` / `abp-` 前缀、`.js` 后缀；`set-constant` / `abort-on-property-*` 在父对象尚未创建时等页面建出再生效；`$ping` / `$beacon` / `$websocket` / `$webrtc` 规则不再被当成「其他」类型而误拦同域名下的脚本和接口；通用元素隐藏上限 8000 → 20000
+- 更新：隐私政策（2026-12-20）——顶部新增醒目的「隐私承诺」卡片（不收集、不上传隐私信息；无广告 / 统计 / 崩溃上报组件）；更正过时表述：密码默认只留本机，但选择纳入备份或同步 Firefox 帐户密码后会离开设备；披露站点图标取不到时回退到 Google 图标服务并发送域名；镜像改为用户自填；补充自动补全仅用本机数据、去广告订阅 / 书源 / 朗读引擎只访问用户填写的地址、安全 DNS、Firefox 同步、扫码与投屏、局域网权限等说明
+- 优化：更多只读 DOM 的脚本迁入 Mafari 私有隔离世界（不支持时自动退回页面世界）：页面顶 / 底栏轮询探测、状态栏取色、「仅移除该元素」、添加到桌面时读页面图标、切标签暂停媒体；原生播放器 / 主页遮挡时的媒体拦截（`__mfPark`）和全屏切换后恢复播放（`__mfFs*`）也迁入，这些 `window.__mf*` 全局不再出现在页面世界里（有状态的几项不会退回页面世界，保证 park / unpark / 恢复始终在同一个世界）
 - 新增：网络安全配置（`network_security_config.xml`）：只信任系统证书；GitHub 域名仅允许 https；调试构建额外信任用户证书
-- 调整：GitHub 镜像不再内置，改为「设置 → 更多 → 数据 → 镜像加速」由用户自填
-- 优化：能迁移的脚本迁入 Mafari 私有隔离世界（新增 `CoreWorld` 中枢）：翻译、阅读模式、元素标记、页面顶/底栏探测。低版本不支持隔离世界时退回页面世界，且用完即删（阅读检测后、翻译停止后、退出阅读后删除全局）
-- 优化：必须留在页面世界的脚本改为「页内用完即删」：`MafariSniff` 在所有框架里取走即删
-- 优化：页面里不再暴露 Mafari 专有对象——移除 `MafariTrusted`（统计改走 document-start 取走的 console.log 单向上报；删除页面发起的豁免请求）
-- 修复：（指纹保护 3.1）：将页面改写等全局原语在 document-start 固化； 同源拿到未 hook 的新 JS 领域的经典绕过——入口处给同源新领域补同一套 hook（iframe load 时再补一次）；部分音频指纹路径此前完全没保护——离线渲染结果现在首次读出时一次性扰动；`measureText` 不再返回 Proxy，改 hook `TextMetrics.prototype` 访问器
+- 调整：GitHub 镜像不再内置，改为「设置 → 更多 → 数据 → 镜像加速」由用户自填（一行一个前缀，仅 https）；留空只直连。直连不通时才会并发尝试，且仍只在检查更新 / 下载安装包 / 加载脚本图标等用户主动操作中使用
+- 修复（指纹保护 3.1）：① 页面改写 `Reflect.apply` / `WeakMap.prototype.get` / `HTMLCanvasElement.prototype.width` / `Uint8ClampedArray.prototype.length` 等全局原语即可绕过扰动或让保护脚本抛错——现在这些原语在 document-start 固化；② 同源 `iframe.contentWindow` / `contentDocument` / `window.open()` 拿到未 hook 的新 JS 领域的经典绕过——入口处给同源新领域补同一套 hook（iframe load 时再补一次）；③ OfflineAudioContext → `getChannelData` 这条最常见的音频指纹路径此前完全没保护——离线渲染结果现在首次读出时一次性扰动，`copyFromChannel` 与之一致；④ `measureText` 不再返回 Proxy（过不了 structuredClone，本身是识别特征），改 hook `TextMetrics.prototype` 访问器
+- 优化：能迁移的脚本迁入 Mafari 私有隔离世界（新增 `CoreWorld` 中枢）：翻译、阅读模式、元素标记、页面顶/底栏探测；它们的 `MafariTr` / `MafariElement` / `MafariBars` 桥、`__mafariTr` / `__mafariReader` 全局都只存在于隔离世界，页面世界看不到。不支持隔离世界时退回页面世界，且用完即删（阅读检测后、翻译停止后、退出阅读后删除全局）
+- 优化：必须留在页面世界的脚本改为「页内用完即删」：`MafariSniff` 在所有框架里取走即删（原来子框架一直留着）；`MafariAdblock` 先删再判断 host（about:blank 子框架不再残留）；`MafariBlob` 取走即删，blob 缓存 / 文件名表 / 安装标记移入闭包，原生经「每进程随机口令」事件取用；去广告受限脚本的状态不再挂在 `window.__mafari*` / `XMLHttpRequest.prototype` / XHR 实例上，被替换的函数 toString 伪装成原生；桌面模式去掉 `__mafariDesktop` 标记；翻译不再往页面元素上写 `__mafariTr_*` 字段
 - 修复：指纹保护「字体」项开启时，`measureText()` 返回的对象一读 `width` 就抛 Illegal invocation（代理把自己当 receiver 传给了原生 getter）
-## [2.2.8]
-- 新增：设置页一级目录标题新增彩色icon
-- 新增：书签页支持批量操作：移动、删除、排序
-- 新增：从文件导入的书签支持读取和应用层级结构
-- 调整：首页收藏书签移除时仅从首页移除，不再直接删除书签
-- 调整：液态玻璃下，按钮大小对齐miuix的44dp
-- 调整：微微抬高 悬浮三段式距离屏幕底部距离
-- 调整：微微抬高 固定在底部的底栏高度
-- 调整：选择壁纸弹窗改用 相册picker，不再使用文件picker，支持新安全访问API
-- 修复：无法连通的网站频繁下拉刷新变为空白页的bug
-- 修复：未开启custom tab，部分应用却依旧使用用custom tab打开外部链接的bug
-- 修复：液态玻璃下滑动页面时，玻璃按钮闪现灰色四角阴影的bug
+- 优化：页面里不再暴露 Mafari 专有对象——移除 `MafariTrusted`（统计改走 document-start 取走的 console.log 单向上报；删除页面发起的豁免请求）；`MafariLogin` 迁入隔离世界，填充改经回复通道回推，去掉 `__mafariLogin*` 全局；`MafariAdblock` 取走即删，去掉 `__mafariAdblockInit` 标记与 `data-mafari-adblock` 属性
 ## [2.2.7]
 - 调整：大改设置页布局
 - 新增：设置页支持搜索

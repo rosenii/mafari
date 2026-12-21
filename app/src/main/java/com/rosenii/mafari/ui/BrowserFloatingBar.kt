@@ -469,7 +469,7 @@ internal fun BoxScope.BrowserFloatingBar(
                     if (address.isNotBlank()) {
                         editing = false
                         focus.clearFocus()
-                        tab.load(address)
+                        state.loadFromHome(tab, address)
                     }
                 },
                 onFocusLost = { if (editing) editing = false },
@@ -541,7 +541,7 @@ internal fun BoxScope.BrowserFloatingBar(
                 if (address.isNotBlank()) {
                     editing = false
                     focus.clearFocus()
-                    tab.load(address)
+                    state.loadFromHome(tab, address)
                 }
             },
             onBack = { tab.goBack() },

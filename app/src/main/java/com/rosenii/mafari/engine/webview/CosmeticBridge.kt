@@ -27,6 +27,9 @@ object CosmeticBridge {
 
     const val NAME = "MafariAdblock"
 
+    /** 引擎未就绪时的应答；脚本 mafari_adblock.js 认这个值并重试 */
+    const val RETRY_LATER = "!wait"
+
     /** 域名最长 253 字符；IPv6 带方括号再留余量 */
     internal const val MAX_TOP_HOST_CHARS = 260
 
@@ -51,6 +54,8 @@ object CosmeticBridge {
         // 来源必须是 http(s)；host 取系统给出的来源，不取页面自报的
         val originHost = WebOrigin.parse(sourceOrigin)?.host ?: return null
         val (host, top) = parseRequest(isString, data, originHost) ?: return null
+        // 规则还在编译（冷启动首个页面）：回一条「稍后再试」，页面侧会隔一会儿再来取，而不是永远拿不到
+        if (AdBlock.cosmeticPending()) return RETRY_LATER
         return AdBlock.cosmeticPayload(host, top)
     }
 
