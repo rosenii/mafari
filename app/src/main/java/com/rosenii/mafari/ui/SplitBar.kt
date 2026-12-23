@@ -474,18 +474,19 @@ private fun SplitBackForwardButton(
             .then(if (enabled) highlight.gestureModifier else Modifier),
     ) {
         // 单圆钮与双图标胶囊共用一颗可伸缩的玻璃胶囊；内容裁在胶囊内部，展开时从右往左露出前进图标
+        // 玻璃底不能套 clip：投影画在胶囊外面，裁掉后纯色背景上按钮就像没有材质
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .glassBar(
+                    backdrop = backdrop,
+                    corner = size / 2,
+                    blurEnabled = blurEnabled,
+                    textureBlurEnabled = textureBlurEnabled,
+                    liquid = liquid,
+                ),
+        )
         Box(modifier = Modifier.matchParentSize().clip(RoundedCornerShape(size / 2))) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .glassBar(
-                        backdrop = backdrop,
-                        corner = size / 2,
-                        blurEnabled = blurEnabled,
-                        textureBlurEnabled = textureBlurEnabled,
-                        liquid = liquid,
-                    ),
-            )
             if (enabled) {
                 Box(modifier = Modifier.matchParentSize().then(highlight.modifier))
             }

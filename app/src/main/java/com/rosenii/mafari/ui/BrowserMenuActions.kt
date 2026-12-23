@@ -120,9 +120,12 @@ internal fun BrowserUiState.performMenuAction(
             while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
             (c as? android.app.Activity)?.finishAffinity()
             // killProcess 不等 apply() 落盘：先同步提交一次，避免刚写入的帐户状态丢失
-            if (EngineSupport.SYNC_BUNDLED) listOf("fxaAppState", "mafari_fxa_sync").forEach { name ->
+            // secureStateAtRest=true 时帐户状态在 fxaStateAC_kp_post_m / fxaStatePrefAC；fxaAppState 是旧版明文位置
+            if (EngineSupport.SYNC_BUNDLED) listOf("fxaStateAC_kp_post_m", "fxaStatePrefAC", "fxaAppState", "mafari_fxa_sync").forEach { name ->
                 runCatching { context.getSharedPreferences(name, android.content.Context.MODE_PRIVATE).edit().commit() }
             }
+            // 杀进程不会走 onStop：WebView Cookie 必须在这里落盘
+            com.rosenii.mafari.browser.CookieControl.flush(context.applicationContext)
             android.os.Process.killProcess(android.os.Process.myPid())
         }
         MenuAction.CleanCache -> scope.launch {

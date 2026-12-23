@@ -724,7 +724,8 @@ open class MiuixGlassMaterialBase(private val sampling: Boolean) : AppMaterial {
                     text = text,
                     style = MiuixTheme.textStyles.button,
                     color = if (enabled) colors.contentColor else colors.disabledContentColor,
-                    modifier = Modifier.padding(horizontal = 20.dp),
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 6.dp),
                 )
             }
             return
@@ -739,7 +740,7 @@ open class MiuixGlassMaterialBase(private val sampling: Boolean) : AppMaterial {
                 LiquidRole.Normal -> GlassDialogButtonRole.Normal
             },
         ) {
-            Text(text = text, style = MiuixTheme.textStyles.button)
+            Text(text = text, style = MiuixTheme.textStyles.button, maxLines = 1, softWrap = false)
         }
     }
 

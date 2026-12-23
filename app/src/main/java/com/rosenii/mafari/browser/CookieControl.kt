@@ -164,6 +164,18 @@ object CookieControl {
         }
     }
 
+    private val flushExecutor by lazy { java.util.concurrent.Executors.newSingleThreadScheduledExecutor() }
+    private val flushQueued = java.util.concurrent.atomic.AtomicBoolean()
+
+    /** 页面加载完后稍候在后台落盘（合并多次请求）：覆盖前台闪退 / 被直接杀掉、走不到 onStop 的情况 */
+    fun flushSoon() {
+        if (!flushQueued.compareAndSet(false, true)) return
+        flushExecutor.schedule({
+            flushQueued.set(false)
+            runCatching { CookieManager.getInstance().flush() }
+        }, 2, java.util.concurrent.TimeUnit.SECONDS)
+    }
+
     // ------------------------------------------------------------------ 手动清除（主线程协程调用）
 
     /** 网址里的站点（仅 http / https） */

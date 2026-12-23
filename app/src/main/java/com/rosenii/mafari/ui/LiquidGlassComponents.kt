@@ -596,7 +596,7 @@ object LiquidGlassMaterial : AppMaterial {
             enabled = enabled,
             deformable = false,
         ) {
-            Text(text = text, color = textColor, style = MiuixTheme.textStyles.button)
+            Text(text = text, color = textColor, style = MiuixTheme.textStyles.button, maxLines = 1, softWrap = false)
         }
     }
 
