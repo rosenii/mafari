@@ -19,6 +19,8 @@ import mozilla.appservices.viaduct.Response as ViaductResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
 import okhttp3.Request as OkRequest
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -98,13 +100,12 @@ internal object FxaApi {
     private lateinit var history: PlacesHistoryStorage
     private lateinit var tabs: RemoteTabsStorage
     private lateinit var logins: SyncableLoginsStorage
-    private var started = false
+    @Volatile private var started = false
+    private val startMutex = Mutex()
 
     private lateinit var listener: Listener
     /** 启动恢复期间先不向上报告 onReady / 认证异常：结果确定后由 [init] 统一补发 */
     @Volatile private var settling = false
-    /** 服务器明确拒绝了令牌（401）：这种才是真的需要重新登录 */
-    @Volatile private var authRejected = false
 
     /** Places 的方法在新版里返回 Result<T>，旧版直接返回 T：统一拆开。 */
     @Suppress("UNCHECKED_CAST")
@@ -164,7 +165,6 @@ internal object FxaApi {
                 }
 
                 client.newCall(builder.build()).execute().use { r ->
-                    if (r.code == 401) authRejected = true
                     val headers = linkedMapOf<String, String>()
                     r.headers.forEach { (k, v) ->
                         val key = k.lowercase()
@@ -197,32 +197,37 @@ internal object FxaApi {
     }
 
     /**
-     * 由 [FxaSync.init] 在后台协程里调用。真正耗时的 Rust 组件 / NSS 加载与 HTTP 后端注册在后台做，不占主线程；
-     * 各 Storage、账号管理器的构造与 Lifecycle 观察者注册必须在主线程（Looper / LifecycleRegistry 的要求，
-     * 实测放后台会构造失败），它们本身是惰性的、很轻。
-     * 只会被调用一次（[FxaSync.init] 已保证），所以不用 @Synchronized（不能跨挂起点持锁）。
+     * 由 [FxaSync.init] 在后台协程里调用。Rust 组件 / NSS 加载与 HTTP 后端注册在后台做；
+     * 各 Storage、账号管理器的构造与 Lifecycle 观察者注册在主线程。
+     * 使用 Mutex 防止 warmUp 与账号页同时触发时重复创建管理器。
      */
-    suspend fun start(context: Context, l: Listener) {
-        if (started) return
-        started = true
+    suspend fun start(context: Context, l: Listener) = startMutex.withLock {
+        if (started) return@withLock
         ctx = context.applicationContext
         initRustComponentsEarly()
         installHttpClient()
-        withContext(Dispatchers.Main) {
-            bookmarks = PlacesBookmarksStorage(ctx)
-            history = PlacesHistoryStorage(ctx)
-            tabs = RemoteTabsStorage(ctx, noCrashReporter)
-            // 登录库（Rust）的加密密钥放在 Keystore 保护的偏好里；这里只是 Firefox 同步的中转镜像，
-            // 本机真正的密码仍在 PasswordDb（SQLCipher + 逐条加密），见 FxaPasswordBridge
-            logins = SyncableLoginsStorage(ctx, lazy { SecureAbove22Preferences(ctx, "mafari_fxa_logins", false) })
+        try {
+            withContext(Dispatchers.Main) {
+                bookmarks = PlacesBookmarksStorage(ctx)
+                history = PlacesHistoryStorage(ctx)
+                tabs = RemoteTabsStorage(ctx, noCrashReporter)
+                // 登录库（Rust）的加密密钥放在 Keystore 保护的偏好里；这里只是 Firefox 同步的中转镜像，
+                // 本机真正的密码仍在 PasswordDb（SQLCipher + 逐条加密），见 FxaPasswordBridge
+                logins = SyncableLoginsStorage(ctx, lazy { SecureAbove22Preferences(ctx, "mafari_fxa_logins", false) })
 
-            GlobalSyncableStoreProvider.configureStore(SyncEngine.Bookmarks to lazy { bookmarks })
-            GlobalSyncableStoreProvider.configureStore(SyncEngine.History to lazy { history })
-            GlobalSyncableStoreProvider.configureStore(SyncEngine.Tabs to lazy { tabs })
-            GlobalSyncableStoreProvider.configureStore(SyncEngine.Passwords to lazy { logins })
+                GlobalSyncableStoreProvider.configureStore(SyncEngine.Bookmarks to lazy { bookmarks })
+                GlobalSyncableStoreProvider.configureStore(SyncEngine.History to lazy { history })
+                GlobalSyncableStoreProvider.configureStore(SyncEngine.Tabs to lazy { tabs })
+                GlobalSyncableStoreProvider.configureStore(SyncEngine.Passwords to lazy { logins })
 
-            listener = l
-            createManager(l)
+                listener = l
+                createManager(l)
+            }
+            // 只有 Storage 与 FxaAccountManager 都创建成功后才标记启动完成。
+            started = true
+        } catch (t: Throwable) {
+            started = false
+            throw t
         }
     }
 
@@ -235,6 +240,9 @@ internal object FxaApi {
                 name = "Mafari (${android.os.Build.MODEL})",
                 type = DeviceType.MOBILE,
                 capabilities = setOf(DeviceCapability.SEND_TAB),
+                // FxA 的 refresh/session token 由 Mozilla 自己的 AccountStorage 持久化，
+                // 在 Android 23+ 使用 Keystore 加密；SDK 会把旧明文状态自动迁移到加密存储。
+                secureStateAtRest = true,
             ),
             syncConfig = SyncConfig(setOf(SyncEngine.Bookmarks, SyncEngine.History, SyncEngine.Tabs, SyncEngine.Passwords), periodicSyncConfig = null),
             applicationScopes = emptySet(),
@@ -271,40 +279,52 @@ internal object FxaApi {
     /**
      * 启动账号管理器并恢复登录。
      *
-     * application-services 在恢复已登录帐户时可能要联网登记设备能力，这一步任何失败（包括单纯没网、超时）
-     * 都会进入 AuthIssues，并把磁盘上的 refresh token 删掉，表现为「退出 app 就掉登录」。
-     * 所以启动前先留一份帐户状态；只要服务器没有明确返回 401，就写回去、换一个新的管理器重试。
+     * FxA 的真实凭证由 FxaAccountManager / AccountStorage 管理，不应复制或解析其内部 JSON。
+     * 如果此前明确登录过，但这次冷启动暂时没有恢复出账号，则重新创建管理器并重试；
+     * 不解析 SDK 私有状态 JSON，也不以任意 HTTP 401 作为注销依据。
      */
-    suspend fun init() {
-        var wait = 5_000L
-        while (true) {
-            val saved = restorableState()
-            authRejected = false
-            settling = true
-            manager.start()
-            val lost = saved != null && (manager.authenticatedAccount() == null || manager.accountNeedsReauth())
-            if (!lost || authRejected) break
-            // 先关掉旧管理器，避免它再把「已掉登录」的状态写回磁盘
-            withContext(Dispatchers.Main) { manager.close() }
-            statePrefs().edit().putString(FXA_STATE_KEY, saved).commit()
-            listener.onRestoreRetry()
-            delay(wait)
-            wait = (wait * 3).coerceAtMost(5 * 60_000L)
-            withContext(Dispatchers.Main) { createManager(listener) }
+    suspend fun init(previouslySignedIn: Boolean = false) {
+        settling = true
+        try {
+            val retryDelays = longArrayOf(1_500L, 4_000L, 10_000L)
+            var attempt = 0
+            while (true) {
+                try {
+                    manager.start()
+                } catch (t: Throwable) {
+                    // start() 异常可能令 SDK 状态机停留在进行中状态；重建管理器再交给上层重试。
+                    runCatching {
+                        withContext(Dispatchers.Main) {
+                            manager.close()
+                            createManager(listener)
+                        }
+                    }
+                    throw t
+                }
+
+                val account = manager.authenticatedAccount()
+                val needsReauth = manager.accountNeedsReauth()
+
+                if (account != null || !previouslySignedIn || needsReauth || attempt >= retryDelays.size) {
+                    if (needsReauth) listener.onProblem()
+                    listener.onReady(account != null)
+                    return
+                }
+
+                // manager.start() 在恢复设备/同步状态时可能进入 NotAuthenticated，
+                // 但这不等于用户点击了退出。关闭当前实例不会清除 AccountStorage。
+                withContext(Dispatchers.Main) {
+                    manager.close()
+                    createManager(listener)
+                }
+                listener.onRestoreRetry()
+                delay(retryDelays[attempt])
+                attempt++
+            }
+        } finally {
+            settling = false
         }
-        settling = false
-        if (manager.accountNeedsReauth()) listener.onProblem()
-        listener.onReady(manager.authenticatedAccount() != null)
     }
-
-    private fun statePrefs() = ctx.getSharedPreferences(FXA_STATE_PREFS_KEY, Context.MODE_PRIVATE)
-
-    /** 磁盘上的帐户状态；只有带完整令牌（本应能恢复登录）时才返回。 */
-    private fun restorableState(): String? = runCatching {
-        val s = statePrefs().getString(FXA_STATE_KEY, null) ?: return null
-        val o = org.json.JSONObject(s)
-        s.takeIf { o.optJSONObject("refresh_token") != null && !o.isNull("session_token") }
-    }.getOrNull()
 
     // ---------------------------------------------------------------- 账号
     /** 不再吞异常：失败原因由 [FxaSync.beginLogin] 显示出来。 */

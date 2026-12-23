@@ -226,9 +226,21 @@ internal object FxaSync {
                 lastSuccess = prefs().getLong(K_LAST_OK, 0L)
                 absoluteSync = prefs().getBoolean(K_ABSOLUTE, false)
             }
-            // start 失败（原来会直接让 onCreate 崩）现在落到 SignedOut 并记下原因；ui 在 onReady 前保持 Loading
-            runCatching { FxaApi.start(appContext, listener); FxaApi.init() }
-                .onFailure { initError = it.message ?: it.javaClass.simpleName; ui = FxaUi.SignedOut }
+            // 初始化期间保持 Loading；异常不等于注销，必须保留此前的登录标记以便后续恢复。
+            val previouslySignedIn = runCatching {
+                prefs().getBoolean(K_SIGNED_IN, prefs().contains(K_LAST_OK))
+            }.getOrDefault(false)
+            try {
+                FxaApi.start(appContext, listener)
+                FxaApi.init(previouslySignedIn)
+                initError = null
+            } catch (t: Throwable) {
+                // 初始化异常不是登出：保留 K_SIGNED_IN，允许下次进入页面/冷启动重新恢复。
+                initError = t.message ?: t.javaClass.simpleName
+                lastMessage = tr("Firefox 帐户初始化失败，登录凭证已保留：{0}", initError.orEmpty())
+                inited = false
+                ui = FxaUi.Loading
+            }
         }
     }
 
@@ -433,8 +445,10 @@ internal object FxaSync {
 
     private val listener = object : FxaApi.Listener {
         override fun onReady(signedIn: Boolean) {
-            rememberSignedIn(signedIn)
-            if (ui is FxaUi.Loading) lastMessage = null
+            // onReady(false) 也可能来自 SDK 恢复流程失败（例如设备注册/Sync 初始化失败）。
+            // 只有 onLoggedOut（用户主动注销或 SDK 明确完成注销流程）才清除此标记。
+            if (signedIn) rememberSignedIn(true)
+            if (ui is FxaUi.Loading && signedIn) lastMessage = null
             if (!signedIn) ui = FxaUi.SignedOut else if (ui is FxaUi.Loading) ui = FxaUi.SignedIn("", null)
         }
         override fun onAuthenticated() { rememberSignedIn(true); ui = FxaUi.SignedIn("", null); syncNow() }
