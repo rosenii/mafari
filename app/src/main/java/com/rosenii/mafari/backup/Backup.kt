@@ -37,6 +37,9 @@ import com.rosenii.mafari.script.ExtensionStore
 import com.rosenii.mafari.util.Diag
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.bouncycastle.crypto.generators.Argon2BytesGenerator
 import org.bouncycastle.crypto.params.Argon2Parameters
 import org.json.JSONArray
@@ -53,6 +56,9 @@ import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 
 /*
  * 加密备份文件（.mfbak）——可跨设备恢复，所以不依赖本机 Keystore：
@@ -88,8 +94,8 @@ object BackupFormat {
     const val EXTENSION = "mfbak"
 
     data class KdfParams(
-        val memoryKiB: Int = 65_536, // 64 MiB
-        val iterations: Int = 3,
+        val memoryKiB: Int = 32_768, // 32 MiB；兼顾手机端恢复速度与 Argon2id 最低推荐强度
+        val iterations: Int = 2,
         val parallelism: Int = 1,
     )
 
@@ -290,7 +296,9 @@ enum class BackupCategory(val id: String, val title: String, val summary: String
     TABS("tabs", tr("标签列表"), tr("已打开的普通标签页，不含无痕")),
     PASSWORDS("passwords", tr("密码"), tr("已保存的账号、密码和备注")),
     SETTINGS("settings", tr("应用设置"), tr("设置、搜索引擎、菜单等")),
+    WALLPAPER("wallpaper", tr("壁纸"), tr("当前设置的壁纸图片")),
     SCRIPTS("scripts", tr("用户脚本"), tr("油猴脚本及其开关")),
+    EXTENSIONS("extensions", tr("拓展程序"), tr("已安装的浏览器拓展与启用状态")),
     SCRIPT_DATA("script_data", tr("脚本数据"), tr("脚本用 GM_setValue 保存的值")),
     ADBLOCK("adblock", tr("去广告规则"), tr("订阅、开关与自定义规则")),
     SOURCES("sources", tr("书籍和 TTS 引擎"), tr("书源、订阅源、朗读引擎及来自书源的书籍链接")),
@@ -350,6 +358,16 @@ object BackupManager {
     /** 密码在备份里的单元名（明文 JSON 数组，由备份信封加密；内容见 [passwordsToJson]） */
     private const val PASSWORDS_UNIT = "passwords/list"
 
+    /** 壁纸图片与扩展名（扩展名单独存，避免把旧文件路径带进新设备） */
+    private const val WALLPAPER_UNIT = "wallpaper/image"
+    private const val WALLPAPER_EXT_UNIT = "wallpaper/ext"
+
+    /** 浏览器拓展：WebView 的 webext 目录与各 Gecko profile 的 extensions 配置，均打包成 zip */
+    private const val WEBVIEW_EXTENSIONS_UNIT = "extensions/webext.zip"
+    private const val GECKO_EXTENSIONS_PREFIX = "extensions/gecko/"
+    private const val MAX_WALLPAPER_BYTES = 24L shl 20
+    private const val MAX_EXTENSION_ARCHIVE_BYTES = 24L shl 20
+
     /**
      * Firefox 帐户同步的身份：Mozilla 账号库（android-components）把帐户状态（OAuth 令牌、同步密钥、设备注册信息）
      * 存在它自己名字不固定的 SharedPreferences 里，加上本应用的 mafari_fxa_sync（登录标记、自动同步设置）。
@@ -402,7 +420,12 @@ object BackupManager {
 
     /** (SharedPreferences 名, 键) → 所属类别 */
     private fun categoryOf(pref: String, key: String): BackupCategory? = when (pref) {
-        "mafari" -> if (key in BOOKMARK_KEYS) BackupCategory.BOOKMARKS else BackupCategory.SETTINGS
+        // wallpaper 只是指向本机图片的 file:// 路径，跨设备无效；由 WALLPAPER 类别单独携带图片并重写路径
+        "mafari" -> when {
+            key in BOOKMARK_KEYS -> BackupCategory.BOOKMARKS
+            key == "wallpaper" -> null
+            else -> BackupCategory.SETTINGS
+        }
         "mafari_history" -> BackupCategory.HISTORY
         "mafari_ext" -> BackupCategory.SCRIPTS
         "userscript_gm" -> BackupCategory.SCRIPT_DATA
@@ -555,6 +578,39 @@ object BackupManager {
             }
         }
 
+        // 4.5) 壁纸图片（设置里的 wallpaper 只是本地 file:// 路径，图片本体必须单独带上）
+        if (BackupCategory.WALLPAPER in categories) {
+            readWallpaper(app)?.let { (bytes, ext) ->
+                units[WALLPAPER_UNIT] = bytes
+                units[WALLPAPER_EXT_UNIT] = ext.toByteArray(Charsets.UTF_8)
+                included.add(BackupCategory.WALLPAPER)
+            }
+        }
+
+        // 4.6) 浏览器拓展：WebView 的自研拓展目录 + Gecko profile 里的原生拓展
+        if (BackupCategory.EXTENSIONS in categories) {
+            val webext = File(app.filesDir, "webext")
+            if (webext.isDirectory) {
+                zipPaths(webext, listOf("packages", "state", "data"), MAX_EXTENSION_ARCHIVE_BYTES)?.let { bytes ->
+                    units[WEBVIEW_EXTENSIONS_UNIT] = bytes
+                    included.add(BackupCategory.EXTENSIONS)
+                }
+            }
+            val mozilla = File(app.filesDir, "mozilla")
+            mozilla.listFiles { f ->
+                f.isDirectory && (f.name.endsWith(".default") || File(f, "prefs.js").exists())
+            }.orEmpty().forEach { profile ->
+                zipPaths(
+                    profile,
+                    listOf("extensions", "extensions.json"),
+                    MAX_EXTENSION_ARCHIVE_BYTES,
+                )?.let { bytes ->
+                    units["$GECKO_EXTENSIONS_PREFIX${profile.name}.zip"] = bytes
+                    included.add(BackupCategory.EXTENSIONS)
+                }
+            }
+        }
+
         // 5) Cookie：按当前默认内核读取；失败直接中止，不生成缺 Cookie 的备份
         var cookieEngine: String? = null
         if (BackupCategory.COOKIES in categories) {
@@ -610,6 +666,108 @@ object BackupManager {
         if (cookieEngine != null) meta.put(META_COOKIE_ENGINE, cookieEngine)
         units["meta.json"] = meta.toString().toByteArray(Charsets.UTF_8)
         return Collected(units, done, BackupCategory.entries.filter { it in categories && it !in included }, skipped)
+    }
+
+    private fun readLimited(input: InputStream, limit: Long): ByteArray? {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        var total = 0L
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > limit) return null
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
+
+    /** 当前壁纸图片的字节与扩展名；找不到本地文件返回 null（不因为壁纸来源失效而中断整份备份）。 */
+    private fun readWallpaper(app: Context): Pair<ByteArray, String>? {
+        val raw = app.getSharedPreferences("mafari", Context.MODE_PRIVATE).getString("wallpaper", "").orEmpty()
+        if (raw.isBlank()) return null
+        val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return null
+        val bytes = runCatching {
+            when (uri.scheme?.lowercase()) {
+                "file" -> uri.path?.let { path ->
+                    val file = File(path)
+                    if (file.isFile && file.length() in 1..MAX_WALLPAPER_BYTES) file.readBytes() else null
+                }
+                "content" -> app.contentResolver.openInputStream(uri)?.use { readLimited(it, MAX_WALLPAPER_BYTES) }
+                else -> null
+            }
+        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return null
+        val nameExt = uri.lastPathSegment.orEmpty().substringAfterLast('.', "").lowercase(Locale.ROOT)
+        val mimeExt = when (app.contentResolver.getType(uri)?.lowercase(Locale.ROOT)) {
+            "image/png" -> "png"
+            "image/webp" -> "webp"
+            "image/gif" -> "gif"
+            "image/bmp" -> "bmp"
+            "image/avif" -> "avif"
+            "image/jpeg", "image/jpg" -> "jpg"
+            else -> ""
+        }
+        val ext = (mimeExt.ifEmpty { nameExt }).takeIf { it in setOf("png", "jpg", "jpeg", "webp", "gif", "bmp", "avif") } ?: "jpg"
+        return bytes to ext
+    }
+
+    /**
+     * 把 [root] 下的指定文件 / 目录打包成 zip；内容总量超过上限或没有文件时返回 null。
+     * 路径只写成相对 [root] 的安全相对路径，恢复时再按当前设备目录展开。
+     */
+    private fun zipPaths(root: File, paths: List<String>, limit: Long): ByteArray? {
+        val files = ArrayList<Pair<File, String>>()
+        fun walk(file: File, rel: String) {
+            if (!file.exists() || file.name.endsWith(".tmp")) return
+            if (file.isDirectory) {
+                file.listFiles().orEmpty().sortedBy { it.name }.forEach { child ->
+                    walk(child, if (rel.isEmpty()) child.name else "$rel/${child.name}")
+                }
+            } else if (file.isFile && rel.isNotEmpty()) {
+                files.add(file to rel)
+            }
+        }
+        paths.forEach { rel -> walk(File(root, rel), rel) }
+        if (files.isEmpty()) return null
+        var total = 0L
+        for ((file, _) in files) {
+            total += file.length()
+            if (total > limit) return null
+        }
+        return runCatching {
+            val out = ByteArrayOutputStream()
+            ZipOutputStream(out).use { zip ->
+                for ((file, rel) in files) {
+                    zip.putNextEntry(ZipEntry(rel.replace('\\', '/')))
+                    file.inputStream().use { input -> input.copyTo(zip, 16 * 1024) }
+                    zip.closeEntry()
+                }
+            }
+            out.toByteArray()
+        }.getOrNull()
+    }
+
+    /** 将备份里的拓展 zip 安全展开到指定目录。 */
+    private fun unzipPaths(root: File, bytes: ByteArray) {
+        root.mkdirs()
+        val base = root.canonicalFile
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                val name = entry.name.replace('\\', '/')
+                if (name.isEmpty() || name.startsWith("/") || name.split('/').any { it == ".." }) continue
+                val target = File(base, name)
+                val canonical = target.canonicalFile
+                if (canonical != base && !canonical.path.startsWith(base.path + File.separator)) continue
+                if (entry.isDirectory) {
+                    target.mkdirs()
+                } else {
+                    target.parentFile?.mkdirs()
+                    target.outputStream().use { output -> zip.copyTo(output, 16 * 1024) }
+                }
+                zip.closeEntry()
+            }
+        }
     }
 
     /** 密码 → 备份里的 JSON 数组（字段与 [PasswordEntry] 一一对应，含备注）。 */
@@ -685,6 +843,11 @@ object BackupManager {
         internal val adSubs: List<AdSubLink>? = null,
         /** 备份里的书源 / 订阅源 / 朗读引擎 / 远端书链接；没有为 null */
         internal val links: String? = null,
+        /** 备份里的壁纸图片与扩展名；没有为 null */
+        internal val wallpaper: ByteArray? = null,
+        internal val wallpaperExt: String = "jpg",
+        /** 备份里的拓展 zip：单元名 → zip 字节（webext 与各 Gecko profile） */
+        internal val extensionArchives: Map<String, ByteArray> = emptyMap(),
     ) {
         /** 默认要恢复的类别：备份里有且本机能恢复的全部 */
         val defaultSelection: Set<BackupCategory> get() = categories.filter { it !in unavailable }.toSet()
@@ -730,6 +893,9 @@ object BackupManager {
         var passwords: List<PasswordEntry>? = null
         var adSubs: List<AdSubLink>? = null
         var links: String? = null
+        var wallpaper: ByteArray? = null
+        var wallpaperExt = "jpg"
+        val extensionArchives = LinkedHashMap<String, ByteArray>()
         val fxaPrefs = LinkedHashMap<String, Map<String, Any>>()
         for ((name, bytes) in contents.units) {
             when {
@@ -778,6 +944,16 @@ object BackupManager {
                     val text = String(bytes, Charsets.UTF_8)
                     if (text.isNotBlank()) links = text
                 }
+                name == WALLPAPER_UNIT -> {
+                    if (bytes.isNotEmpty()) wallpaper = bytes
+                }
+                name == WALLPAPER_EXT_UNIT -> {
+                    val ext = String(bytes, Charsets.UTF_8).trim().lowercase(Locale.ROOT)
+                    if (ext in setOf("png", "jpg", "jpeg", "webp", "gif", "bmp", "avif")) wallpaperExt = ext
+                }
+                name == WEBVIEW_EXTENSIONS_UNIT || name.startsWith(GECKO_EXTENSIONS_PREFIX) -> {
+                    if (bytes.isNotEmpty()) extensionArchives[name] = bytes
+                }
                 name == COOKIES_UNIT -> {
                     val ok = runCatching { JSONArray(String(bytes, Charsets.UTF_8)).length() > 0 }.getOrDefault(false)
                     if (ok) cookies = bytes
@@ -794,6 +970,8 @@ object BackupManager {
         if (cookies != null) present.add(BackupCategory.COOKIES)
         if (tabs != null) present.add(BackupCategory.TABS)
         if (passwords != null) present.add(BackupCategory.PASSWORDS)
+        if (wallpaper != null) present.add(BackupCategory.WALLPAPER)
+        if (extensionArchives.isNotEmpty()) present.add(BackupCategory.EXTENSIONS)
         // 帐户身份必须带着 mafari_fxa_sync 的登录标记才算有数据（否则重启后不会初始化同步，等于白恢复）
         if (fxaPrefs[FXA_SYNC_PREFS]?.get(FXA_SIGNED_IN_KEY) == true && fxaPrefs.size > 1) present.add(BackupCategory.FXA)
         if (present.isEmpty()) throw CryptoException(tr("备份里没有可恢复的数据"))
@@ -821,6 +999,9 @@ object BackupManager {
             fxaPrefs = fxaPrefs,
             adSubs = adSubs,
             links = links,
+            wallpaper = wallpaper,
+            wallpaperExt = wallpaperExt,
+            extensionArchives = extensionArchives,
         )
     }
 
@@ -875,12 +1056,18 @@ object BackupManager {
      * 备份里没有 / 没选的类别保持不动。收藏 / 历史等有内存缓存的数据，必须在这之后重启进程才会生效。
      * 在 IO 线程调用。
      */
-    fun applyRestore(context: Context, plan: RestorePlan, selected: Set<BackupCategory> = plan.defaultSelection) {
+    suspend fun applyRestore(
+        context: Context,
+        plan: RestorePlan,
+        selected: Set<BackupCategory> = plan.defaultSelection,
+        onProgress: (String) -> Unit = {},
+    ) {
         val app = context.applicationContext
         val chosen = plan.categories.filter { it in selected && it !in plan.unavailable }
         if (chosen.isEmpty()) throw IOException(tr("没有选择要恢复的内容"))
 
         for (cat in chosen) {
+            withContext(Dispatchers.Main.immediate) { onProgress(tr("正在恢复：{0}…", cat.title)) }
             val byPref = plan.prefs[cat].orEmpty()
             // 数据库里的类别：先清空再由备份里的明文 JSON 在重启后导入（备份里没有该数据键时不清，见 prepareRestore）
             when (cat) {
@@ -941,6 +1128,52 @@ object BackupManager {
                     Diag.log("restore: webview cookies set=${r.set} failed=${r.failed} skipped=${r.skipped}")
                 }
             }
+            if (cat == BackupCategory.WALLPAPER) {
+                val bytes = plan.wallpaper ?: continue
+                val dir = File(app.filesDir, "wallpaper").apply { mkdirs() }
+                val ext = plan.wallpaperExt.ifBlank { "jpg" }
+                val target = File(dir, "wallpaper_${System.currentTimeMillis()}.$ext")
+                target.writeBytes(bytes)
+                if (!app.getSharedPreferences("mafari", Context.MODE_PRIVATE).edit()
+                        .putString("wallpaper", Uri.fromFile(target).toString())
+                        .commit()
+                ) {
+                    throw IOException(tr("写入壁纸设置失败"))
+                }
+                dir.listFiles().orEmpty().filter { it != target }.forEach { runCatching { it.delete() } }
+            }
+            if (cat == BackupCategory.EXTENSIONS) {
+                restoreExtensions(app, plan.extensionArchives)
+            }
+        }
+    }
+
+    /** 恢复 WebView 拓展目录与 Gecko profile 的拓展配置；真正的内存注册表在重启后重新读取。 */
+    private fun restoreExtensions(app: Context, archives: Map<String, ByteArray>) {
+        archives[WEBVIEW_EXTENSIONS_UNIT]?.let { bytes ->
+            val root = File(app.filesDir, "webext")
+            listOf("packages", "state", "data").forEach { File(root, it).deleteRecursively() }
+            root.mkdirs()
+            unzipPaths(root, bytes)
+            Diag.log("restore: webview extensions restored")
+        }
+        val gecko = archives.filterKeys { it.startsWith(GECKO_EXTENSIONS_PREFIX) }
+        if (gecko.isEmpty() || !EngineSupport.GECKO_BUNDLED) return
+        val mozilla = File(app.filesDir, "mozilla")
+        val profiles = mozilla.listFiles { f ->
+            f.isDirectory && (f.name.endsWith(".default") || File(f, "prefs.js").exists())
+        }.orEmpty()
+        val newest = profiles.maxByOrNull { it.lastModified() }
+        for ((unit, bytes) in gecko) {
+            val name = unit.removePrefix(GECKO_EXTENSIONS_PREFIX).removeSuffix(".zip")
+                .ifBlank { "default.default" }
+            val target = profiles.firstOrNull { it.name == name }
+                ?: newest
+                ?: File(mozilla, name).also { it.mkdirs() }
+            File(target, "extensions").deleteRecursively()
+            File(target, "extensions.json").delete()
+            unzipPaths(target, bytes)
+            Diag.log("restore: gecko extensions restored into ${target.name}")
         }
     }
 

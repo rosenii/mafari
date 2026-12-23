@@ -116,11 +116,15 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.layer.CompositingStrategy as LayerCompositingStrategy
 import androidx.compose.ui.graphics.Shadow
@@ -1587,24 +1591,59 @@ internal fun ProgressLine(progress: () -> Float, modifier: Modifier = Modifier) 
 
 /**
  * 把加载进度条画在导航栏某块底板的上 / 下边缘（盖在内容之上，跟着栏一起移动 / 变形）。
- * [inset] 是两端让出的像素（胶囊样式取圆角半径，只画在直边上）；[progress] 为 null 时不画。
+ * [inset] 是两端让出的像素；[capsuleContour] 为 true 时沿胶囊上半 / 下半轮廓绘制，
+ * 从左侧圆角边缘中点开始、到右侧圆角边缘中点结束；[progress] 为 null 时不画。
  */
 @Composable
 internal fun Modifier.barProgress(
     progress: (() -> Float)?,
     atTop: Boolean,
     inset: Density.() -> Float = { 0f },
+    capsuleContour: Boolean = false,
 ): Modifier {
     if (progress == null) return this
     val primary = MiuixTheme.colorScheme.primary
     return drawWithContent {
         drawContent()
-        val x = inset()
-        val width = (size.width - x * 2).coerceAtLeast(0f)
-        val height = 2.5.dp.toPx()
-        val top = Offset(x, if (atTop) 0f else size.height - height)
-        drawRect(primary.copy(alpha = 0.15f), topLeft = top, size = Size(width, height))
-        drawRect(primary, topLeft = top, size = Size(width * progress().coerceIn(0.02f, 1f), height))
+        val p = progress().coerceIn(0.02f, 1f)
+        val strokeWidth = 2.5.dp.toPx()
+        val radius = inset().coerceIn(0f, size.height / 2f)
+        if (capsuleContour && radius > 0f) {
+            val cy = size.height / 2f
+            val path = Path()
+            if (atTop) {
+                // 上半轮廓：左端中点 → 左上圆角 → 顶边 → 右上圆角 → 右端中点
+                path.moveTo(0f, cy)
+                path.arcTo(Rect(0f, 0f, radius * 2f, radius * 2f), 180f, 90f, false)
+                path.lineTo(size.width - radius, 0f)
+                path.arcTo(Rect(size.width - radius * 2f, 0f, size.width, radius * 2f), 270f, 90f, false)
+            } else {
+                // 下半轮廓：左端中点 → 左下圆角 → 底边 → 右下圆角 → 右端中点
+                path.moveTo(0f, cy)
+                path.arcTo(Rect(0f, size.height - radius * 2f, radius * 2f, size.height), 180f, -90f, false)
+                path.lineTo(size.width - radius, size.height)
+                path.arcTo(Rect(size.width - radius * 2f, size.height - radius * 2f, size.width, size.height), 90f, -90f, false)
+            }
+            val measure = PathMeasure()
+            measure.setPath(path, false)
+            val length = measure.length
+            if (length > 0f) {
+                val track = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                drawPath(path, primary.copy(alpha = 0.15f), style = track)
+                val active = Path()
+                if (p >= 0.999f) {
+                    active.addPath(path)
+                } else {
+                    measure.getSegment(0f, length * p, active, true)
+                }
+                drawPath(active, primary, style = track)
+                return@drawWithContent
+            }
+        }
+        val width = (size.width - radius * 2).coerceAtLeast(0f)
+        val top = Offset(radius, if (atTop) 0f else size.height - strokeWidth)
+        drawRect(primary.copy(alpha = 0.15f), topLeft = top, size = Size(width, strokeWidth))
+        drawRect(primary, topLeft = top, size = Size(width * p, strokeWidth))
     }
 }
 
@@ -1659,4 +1698,3 @@ internal fun SheetRow(
 internal fun removeElementJs(selector: String): String =
     "(function(){try{var el=document.querySelector(" + org.json.JSONObject.quote(selector) +
         ");if(el){el.style.setProperty('display','none','important');el.remove();}}catch(e){}})();"
-

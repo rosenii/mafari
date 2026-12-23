@@ -446,7 +446,6 @@ fun LibraryScreen(
 
             // 选择模式底部的玻璃胶囊按钮：全选 / 反选 / 移动 / 删除 / 取消
             if (selecting && pagerState.currentPage == TAB_BOOKMARKS) {
-                // 胶囊浮在列表上：提供采样源，miuix 高级材质下才会画成玻璃而不是灰色平底
                 CompositionLocalProvider(LocalPageGlassBackdrop provides if (glass) backdrop else null) {
                     Row(
                         modifier = Modifier
@@ -454,45 +453,46 @@ fun LibraryScreen(
                             .fillMaxWidth()
                             .navigationBarsPadding()
                             .padding(start = 12.dp, end = 12.dp, bottom = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        LiquidGlassPillButton(
+                        val chipModifier = Modifier.weight(1f).height(44.dp)
+                        AppChip(
                             text = tr("全选"),
                             onClick = { selectedIds = visibleIds.toSet() },
                             backdrop = liquid,
-                            modifier = Modifier.weight(1f),
+                            modifier = chipModifier,
                             enabled = visibleIds.isNotEmpty(),
                         )
-                        LiquidGlassPillButton(
+                        AppChip(
                             text = tr("反选"),
                             onClick = {
                                 val visible = visibleIds.toSet()
                                 selectedIds = (selectedIds - visible) + visibleIds.filter { it !in selectedIds }
                             },
                             backdrop = liquid,
-                            modifier = Modifier.weight(1f),
+                            modifier = chipModifier,
                             enabled = visibleIds.isNotEmpty(),
                         )
-                        LiquidGlassPillButton(
+                        AppChip(
                             text = tr("移动"),
                             onClick = { showMoveDialog = true },
                             backdrop = liquid,
-                            modifier = Modifier.weight(1f),
+                            modifier = chipModifier,
                             enabled = selectedIds.isNotEmpty(),
                         )
-                        LiquidGlassPillButton(
+                        AppChip(
                             text = tr("删除"),
                             onClick = { confirmDeleteSelected = true },
                             backdrop = liquid,
-                            modifier = Modifier.weight(1f),
+                            modifier = chipModifier,
                             enabled = selectedIds.isNotEmpty(),
-                            role = LiquidRole.Destructive,
+                            color = MiuixTheme.colorScheme.error,
                         )
-                        LiquidGlassPillButton(
+                        AppChip(
                             text = tr("取消"),
                             onClick = exitSelect,
                             backdrop = liquid,
-                            modifier = Modifier.weight(1f),
+                            modifier = chipModifier,
                         )
                     }
                 }

@@ -18,7 +18,7 @@ val miuixVersion: String = rootProject.file("third_party/miuix/build-logic/src/m
 val backdropVersion = "2.0.1"
 val activityComposeVersion = "1.13.0"
 val coreKtxVersion = "1.19.1"
-val webkitVersion = "1.19.0-alpha02"
+val webkitVersion = "1.19.0-alpha04"
 val credentialsVersion = "1.6.0"
 val browserVersion = "1.10.0"
 // 扫一扫：CameraX 取景 + ML Kit 内置版条码识别（模型打进 APK，不依赖 Google Play 服务）
@@ -34,7 +34,7 @@ val okhttpVersion = "5.5.1"
 val jsoupVersion = "1.24.1"
 val rhinoVersion = "1.9.1"
 // 原生播放器内核：Media3 ExoPlayer（只要 exoplayer + hls；界面用 miuix 自绘，不引 media3-ui）。网络层用自带的 HttpURLConnection，不依赖 media3-datasource-okhttp
-val media3Version = "1.12.0-alpha01"
+val media3Version = "1.12.0-rc02"
 // Git 同步：JGit 5.13 是最后一个面向 Java 8 的版本，Android 上可用（6.x 起要求 Java 11）
 val jgitVersion = "5.13.3.202401111512-r"
 // Deploy key（SSH）：JGit 的 JSch 传输 + mwiede 维护的 JSch 分支（同包名直接替换，支持 ed25519 / rsa-sha2；原版 0.1.55 连 GitHub 已不可用）
@@ -129,8 +129,8 @@ android {
         applicationId = "com.rosenii.mafari"
         minSdk = 26
         targetSdk = 37
-        versionCode = 20133
-        versionName = "v2.3.1"
+        versionCode = 20138
+        versionName = "v2.3.2"
         // gecko 分支的 CI 构建号（GITHUB_RUN_NUMBER，与预发布 tag「gecko-<n>」一致）；dual 是正式发布，按版本号比较，不写构建号；其它构建为 0
         val geckoBuild = if (System.getenv("GITHUB_REF") == "refs/heads/gecko" || System.getenv("GITHUB_REF_NAME") == "gecko") {
             System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0

@@ -473,8 +473,7 @@ private fun SplitBackForwardButton(
             // 手势挂在父层：图标自己的点击在子层，父层 Initial 阶段照样能看到按下和拖动
             .then(if (enabled) highlight.gestureModifier else Modifier),
     ) {
-        // 单圆钮与双图标胶囊共用一颗可伸缩的玻璃胶囊；内容裁在胶囊内部，展开时从右往左露出前进图标
-        // 玻璃底不能套 clip：投影画在胶囊外面，裁掉后纯色背景上按钮就像没有材质
+        // 玻璃底板不放进裁剪层：glassPanel 的阴影画在控件边界外，裁掉会让纯白页面上的按钮底板“消失”
         Box(
             modifier = Modifier
                 .matchParentSize()
@@ -486,10 +485,16 @@ private fun SplitBackForwardButton(
                     liquid = liquid,
                 ),
         )
+        if (enabled) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(RoundedCornerShape(size / 2))
+                    .then(highlight.modifier),
+            )
+        }
+        // 只有图标内容裁在胶囊内部：展开时从右往左露出前进图标，同时不裁玻璃底板的阴影
         Box(modifier = Modifier.matchParentSize().clip(RoundedCornerShape(size / 2))) {
-            if (enabled) {
-                Box(modifier = Modifier.matchParentSize().then(highlight.modifier))
-            }
             // 两个图标都按原圆钮的完整尺寸独立定位，避免 Row 在胶囊收起时压缩后退图标。
             Box(modifier = Modifier.align(Alignment.CenterStart).size(size)) {
                 PressIcon(
@@ -679,6 +684,7 @@ private fun SplitAddressPill(
                 progress = loadProgress,
                 atTop = true,
                 inset = { lerp(metrics.addressCorner, SplitCompactCorner, morph.value).toPx() },
+                capsuleContour = true,
             )
             // 输入网址时不挂手势：横向拖动要留给输入框（移动光标 / 选词）
             .pointerInput(editing, compact, gesturesEnabled) {

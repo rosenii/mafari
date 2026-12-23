@@ -34,7 +34,7 @@ object BackupAuto {
     private const val K_LAST = "last_auto"
     private const val K_CATEGORIES = "categories"
     private const val K_CATEGORIES_VERSION = "categories_version"
-    private const val CATEGORIES_VERSION = 1
+    private const val CATEGORIES_VERSION = 2
 
     val INTERVAL_LABELS = listOf(tr("手动"), tr("每天"), tr("每 3 天"), tr("每周"))
     private val INTERVAL_DAYS = intArrayOf(0, 1, 3, 7)
@@ -49,8 +49,12 @@ object BackupAuto {
         val set = raw.mapNotNull { BackupCategory.byId(it) }.toMutableSet()
         // 版本迁移：新增「书籍和 TTS 引擎」时，老用户已经保存过的类别里没有它；补一次默认选中，
         // 之后用户仍可自己取消。不能用「每次缺了就补」，否则取消不掉了。
-        if (p.getInt(K_CATEGORIES_VERSION, 0) < CATEGORIES_VERSION) {
-            set.add(BackupCategory.SOURCES)
+        val version = p.getInt(K_CATEGORIES_VERSION, 0)
+        if (version < CATEGORIES_VERSION) {
+            if (version < 1) set.add(BackupCategory.SOURCES)
+            // 版本 2：新增壁纸图片与浏览器拓展程序
+            set.add(BackupCategory.WALLPAPER)
+            set.add(BackupCategory.EXTENSIONS)
             p.edit()
                 .putStringSet(K_CATEGORIES, set.map { it.id }.toSet())
                 .putInt(K_CATEGORIES_VERSION, CATEGORIES_VERSION)

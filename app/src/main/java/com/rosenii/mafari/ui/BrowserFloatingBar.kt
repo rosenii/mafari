@@ -122,7 +122,6 @@ internal fun BoxScope.BrowserFloatingBar(
     val searchRevealActive by remember {
         androidx.compose.runtime.derivedStateOf { editing || ui.searchPullProgress > 0.001f }
     }
-    LaunchedEffect(editing) { if (editing) ui.searchPullProgress = 0f }
     // 默认样式（悬浮胶囊，顶部 / 底部）：输入地址时地址栏展开盖住其余按钮；键盘收起后退出输入态、按钮恢复。
     // 只有「键盘出现过又收起」才退出：刚进入输入态、键盘还没弹出来的那一小段不会被误判
     val expandOnEdit = !style.docked && !style.splitPills
@@ -167,7 +166,9 @@ internal fun BoxScope.BrowserFloatingBar(
                 focus.clearFocus()
             },
             modifier = Modifier.graphicsLayer {
-                val progress = if (editing) 1f else ui.searchPullProgress.coerceIn(0f, 1f)
+                val raw = ui.searchPullProgress.coerceIn(0f, 1f)
+                // 下拉呼出时保留 HomeScreen 的滑入动画进度；普通点击地址栏则直接完整显示
+                val progress = if (editing && raw <= 0.001f) 1f else raw
                 translationY = -(1f - progress) * size.height
                 alpha = (progress * 1.25f).coerceIn(0f, 1f)
             },
@@ -457,6 +458,8 @@ internal fun BoxScope.BrowserFloatingBar(
                     progress = barLoad.takeUnless { style.splitPills },
                     atTop = !barOnTop,
                     inset = { if (style.docked) 0f else metrics.corner.toPx() },
+                    // 悬浮胶囊：进度沿胶囊上 / 下完整轮廓，从左侧圆角中点画到右侧圆角中点
+                    capsuleContour = !style.docked,
                 ),
         ) {
         Box(

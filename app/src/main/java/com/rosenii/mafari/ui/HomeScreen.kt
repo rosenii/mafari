@@ -588,6 +588,8 @@ internal fun StartPage(
             /** 松手时已过阈值：把搜索页补全滑入，动画结束后再进入输入态；期间再次拖动会取消此 Job 并接管 */
             fun settleOpen() {
                 settle?.cancel()
+                // 松手过阈值先进入输入态并唤起键盘，让键盘动画与搜索页剩余滑入并行，不再等滑入结束才弹键盘
+                onPullDownState.value()
                 settle = pullScope.launch {
                     val from = pull
                     val target = maxOf(pull, pullMaxPx)
@@ -602,7 +604,6 @@ internal fun StartPage(
                     if (pull >= target - 0.5f) {
                         pull = 0f
                         onPullProgressState.value(0f)
-                        onPullDownState.value()
                     }
                 }
             }

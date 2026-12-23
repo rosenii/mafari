@@ -318,7 +318,6 @@ internal fun BrowserTab.setupWebView() {
         }
 
         override fun onPageFinished(view: WebView, pageUrl: String?) {
-            CookieControl.flushSoon()
             if (!incognito) WebViewDebug.logPage("finish", pageUrl)
             // 拓展晚加载：第一个网页加载完成后才开始（已开闸则是空操作）
             if (!com.rosenii.mafari.ext.ExtStartupGate.ready && !pageUrl.isNullOrBlank() && !pageUrl.startsWith("about:")) {

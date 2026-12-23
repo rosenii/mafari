@@ -226,6 +226,7 @@ fun BackupScreen(onBack: () -> Unit, onOpenFxa: () -> Unit = {}, blurEnabled: Bo
     var restorePlan by remember { mutableStateOf<BackupManager.RestorePlan?>(null) }
     var restoreSelected by remember { mutableStateOf<Set<BackupCategory>>(emptySet()) }
     var restoring by remember { mutableStateOf(false) }
+    var restoreStage by remember { mutableStateOf("") }
     var restoreBytes by remember { mutableStateOf<ByteArray?>(null) }
     var exportTarget by remember { mutableStateOf(ExportTarget.FILE) }
 
@@ -1016,17 +1017,26 @@ fun BackupScreen(onBack: () -> Unit, onOpenFxa: () -> Unit = {}, blurEnabled: Bo
                     onToggle = { cat, on -> restoreSelected = if (on) restoreSelected + cat else restoreSelected - cat },
                     backdrop = sheetBackdrop,
                     onDismiss = { if (!restoring) restorePlan = null },
+                    busy = restoring,
+                    stage = restoreStage,
                     onConfirm = {
                         val p = restorePlan ?: return@RestoreConfirmDialog
                         restoring = true
+                        restoreStage = tr("正在恢复数据…")
                         scope.launch {
-                            val result = withContext(Dispatchers.IO) { runCatching { BackupManager.applyRestore(context, p, restoreSelected) } }
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    BackupManager.applyRestore(context, p, restoreSelected) { stage -> restoreStage = stage }
+                                }
+                            }
                             if (result.isSuccess) {
+                                restoreStage = tr("恢复完成，正在重启…")
                                 Toast.makeText(context, tr("恢复完成，正在重启…"), Toast.LENGTH_SHORT).show()
-                                delay(600)
+                                delay(350)
                                 BackupManager.restartApp(context)
                             } else {
                                 restoring = false
+                                restoreStage = ""
                                 restorePlan = null
                                 Toast.makeText(
                                     context,
@@ -1037,6 +1047,29 @@ fun BackupScreen(onBack: () -> Unit, onOpenFxa: () -> Unit = {}, blurEnabled: Bo
                         }
                     },
                 )
+
+                // 读取文件 / Argon2 解密校验阶段的可见反馈（此时确认框还没出现）
+                AppGlassDialog(
+                    show = restoring && restorePlan == null,
+                    title = tr("正在恢复"),
+                    summary = tr("正在读取、解密并校验备份…"),
+                    backdrop = sheetBackdrop,
+                    onDismissRequest = {},
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        LoadingDot()
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = tr("请勿关闭应用"),
+                            fontSize = 14.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
             }
         }
     }
@@ -1529,6 +1562,8 @@ private fun RestoreConfirmDialog(
     onToggle: (BackupCategory, Boolean) -> Unit,
     backdrop: Backdrop?,
     onDismiss: () -> Unit,
+    busy: Boolean = false,
+    stage: String = "",
     onConfirm: () -> Unit,
 ) {
     val summary = if (plan == null) {
@@ -1583,7 +1618,7 @@ private fun RestoreConfirmDialog(
                             cat == BackupCategory.FXA -> tr("覆盖本机的 Firefox 帐户登录状态；原设备若还在用，两台会共用同一设备身份")
                             else -> cat.summary
                         },
-                        enabled = !unavailable,
+                        enabled = !unavailable && !busy,
                     )
                 }
             }
@@ -1601,11 +1636,27 @@ private fun RestoreConfirmDialog(
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(top = 8.dp),
             )
+            if (busy) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    LoadingDot()
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stage.ifBlank { tr("正在恢复数据…") },
+                        fontSize = 13.sp,
+                        color = MiuixTheme.colorScheme.primary,
+                    )
+                }
+            }
             DialogActions(
-                confirmText = if (chosen.isEmpty()) tr("恢复并重启") else tr("恢复 {0} 项并重启", chosen.size),
-                confirmEnabled = chosen.isNotEmpty(),
+                confirmText = if (busy) tr("正在恢复…") else if (chosen.isEmpty()) tr("恢复并重启") else tr("恢复 {0} 项并重启", chosen.size),
+                confirmEnabled = chosen.isNotEmpty() && !busy,
                 onConfirm = onConfirm,
                 onCancel = onDismiss,
+                cancelEnabled = !busy,
                 confirmRole = GlassDialogButtonRole.Destructive,
             )
         }

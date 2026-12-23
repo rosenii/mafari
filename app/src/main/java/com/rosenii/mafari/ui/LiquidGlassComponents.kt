@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -596,16 +597,16 @@ object LiquidGlassMaterial : AppMaterial {
             enabled = enabled,
             deformable = false,
         ) {
-            Text(text = text, color = textColor, style = MiuixTheme.textStyles.button, maxLines = 1, softWrap = false)
+            Text(text = text, color = textColor, style = MiuixTheme.textStyles.button)
         }
     }
 
     @Composable
     override fun Chip(
-        text: String, onClick: () -> Unit, backdrop: LiquidBackdrop?, modifier: Modifier, enabled: Boolean,
+        text: String, onClick: () -> Unit, backdrop: LiquidBackdrop?, modifier: Modifier, enabled: Boolean, color: Color,
     ) {
         if (backdrop == null) {
-            MiuixGlassMaterial.Chip(text, onClick, backdrop, modifier, enabled)
+            MiuixGlassMaterial.Chip(text, onClick, backdrop, modifier, enabled, color)
             return
         }
         // LiquidGlassSurface 的内部内容是 matchParentSize，必须由调用方给出明确宽度；
@@ -629,7 +630,7 @@ object LiquidGlassMaterial : AppMaterial {
             Text(
                 text = text,
                 fontSize = 13.sp,
-                color = MiuixTheme.colorScheme.onSurface,
+                color = if (color.isSpecified) color else MiuixTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 12.dp),
                 maxLines = 1,
             )

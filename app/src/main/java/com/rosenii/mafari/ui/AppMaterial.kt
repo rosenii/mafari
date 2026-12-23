@@ -94,6 +94,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -346,6 +347,7 @@ interface AppMaterial {
         backdrop: LiquidBackdrop?,
         modifier: Modifier,
         enabled: Boolean,
+        color: Color = Color.Unspecified,
     )
 }
 
@@ -724,8 +726,7 @@ open class MiuixGlassMaterialBase(private val sampling: Boolean) : AppMaterial {
                     text = text,
                     style = MiuixTheme.textStyles.button,
                     color = if (enabled) colors.contentColor else colors.disabledContentColor,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 6.dp),
+                    modifier = Modifier.padding(horizontal = 20.dp),
                 )
             }
             return
@@ -740,13 +741,13 @@ open class MiuixGlassMaterialBase(private val sampling: Boolean) : AppMaterial {
                 LiquidRole.Normal -> GlassDialogButtonRole.Normal
             },
         ) {
-            Text(text = text, style = MiuixTheme.textStyles.button, maxLines = 1, softWrap = false)
+            Text(text = text, style = MiuixTheme.textStyles.button)
         }
     }
 
     @Composable
     override fun Chip(
-        text: String, onClick: () -> Unit, backdrop: LiquidBackdrop?, modifier: Modifier, enabled: Boolean,
+        text: String, onClick: () -> Unit, backdrop: LiquidBackdrop?, modifier: Modifier, enabled: Boolean, color: Color,
     ) {
         val pageBackdrop = bd(LocalPageGlassBackdrop.current)
         val dark = isAppDarkTheme()
@@ -772,7 +773,7 @@ open class MiuixGlassMaterialBase(private val sampling: Boolean) : AppMaterial {
                 Text(
                     text = text,
                     fontSize = 13.sp,
-                    color = MiuixTheme.colorScheme.onSurface,
+                    color = if (color.isSpecified) color else MiuixTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(horizontal = 12.dp),
                     maxLines = 1,
                 )
@@ -792,7 +793,7 @@ open class MiuixGlassMaterialBase(private val sampling: Boolean) : AppMaterial {
             Text(
                 text = text,
                 fontSize = 13.sp,
-                color = MiuixTheme.colorScheme.onSurface,
+                color = if (color.isSpecified) color else MiuixTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 12.dp),
                 maxLines = 1,
             )
@@ -1424,4 +1425,5 @@ fun AppChip(
     backdrop: LiquidBackdrop? = null,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-) = currentMaterial().Chip(text, onClick, backdrop, modifier, enabled)
+    color: Color = Color.Unspecified,
+) = currentMaterial().Chip(text, onClick, backdrop, modifier, enabled, color)
