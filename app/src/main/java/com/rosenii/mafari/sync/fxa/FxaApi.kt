@@ -285,13 +285,17 @@ internal object FxaApi {
      */
     suspend fun init(previouslySignedIn: Boolean = false) {
         settling = true
+        val guard = FxaStateGuard(ctx)
         try {
+            // SDK 恢复连接时任何错误（含断网）都会进入 AuthIssues 并删除 refresh token，所以启动前先留底
+            guard.snapshot()
             val retryDelays = longArrayOf(1_500L, 4_000L, 10_000L)
             var attempt = 0
             while (true) {
                 try {
                     manager.start()
                 } catch (t: Throwable) {
+                    guard.restore()
                     // start() 异常可能令 SDK 状态机停留在进行中状态；重建管理器再交给上层重试。
                     runCatching {
                         withContext(Dispatchers.Main) {
@@ -305,7 +309,13 @@ internal object FxaApi {
                 val account = manager.authenticatedAccount()
                 val needsReauth = manager.accountNeedsReauth()
 
-                if (account != null || !previouslySignedIn || needsReauth || attempt >= retryDelays.size) {
+                // 启动中掉进 AuthIssues：多半是临时错误。放回启动前的状态再试；
+                // 重试用完仍失败也已放回，下次冷启动可以继续恢复（凭证真被吊销则仍提示重新登录）
+                val restored = needsReauth && guard.restore()
+                val retry = attempt < retryDelays.size &&
+                    (restored || (account == null && previouslySignedIn && !needsReauth))
+
+                if (!retry) {
                     if (needsReauth) listener.onProblem()
                     listener.onReady(account != null)
                     return
@@ -322,6 +332,7 @@ internal object FxaApi {
                 attempt++
             }
         } finally {
+            guard.clear()
             settling = false
         }
     }
