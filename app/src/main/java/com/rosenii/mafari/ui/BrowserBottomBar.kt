@@ -1508,6 +1508,7 @@ internal fun AddressField(
                     }
                 },
         )
+        if (editing) AddressSelectionMenu(fieldState, Modifier.matchParentSize())
         if (!editing) {
             // 未编辑时盖一层透明点击区，点一下立刻切到完整网址；长按复制网址。
             // 这一层会吞掉触摸，所以长按必须在这里处理，外层 Row 的 onLongClick 收不到事件。

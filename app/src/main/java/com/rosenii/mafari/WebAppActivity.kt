@@ -411,7 +411,6 @@ open class WebAppActivity : ComponentActivity() {
         tab.scriptsEnabled = settings.scriptsEnabled
         tab.userScripts = activeScripts()
         tab.customUserAgent = settings.userAgent
-        tab.searchTemplate = settings.searchTemplate
         val view = tab.contentView
         tab.applyUserAgent()
         tab.applyPrivacy(

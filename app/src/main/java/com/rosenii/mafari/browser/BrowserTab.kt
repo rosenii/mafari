@@ -252,7 +252,18 @@ class BrowserTab(
     var onLongPressLink: ((String) -> Unit)? = null
 
     /** 长按图片 */
-    var onLongPressImage: ((String) -> Unit)? = null
+    /** (图片地址, 图片所在链接的地址；不在链接里为空串) */
+    var onLongPressImage: ((String, String) -> Unit)? = null
+
+    /**
+     * 长按到图片的统一分发。链接里的内嵌图（data: / blob:，如谷歌搜索结果标题行的网站图标）
+     * 只是链接的装饰，用户按的是链接：给完整的链接菜单。
+     */
+    internal fun dispatchImageLongPress(src: String, link: String?) {
+        val href = link?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }.orEmpty()
+        val inline = src.startsWith("data:", true) || src.startsWith("blob:", true)
+        if (href.isNotEmpty() && inline) onLongPressLink?.invoke(href) else onLongPressImage?.invoke(src, href)
+    }
 
     /** 长按普通元素：由页面内 JS 判定为广告浮层后回调 */
     var onElementLongPress: ((ElementHit) -> Unit)? = null
@@ -293,8 +304,9 @@ class BrowserTab(
 
     var adblockInIncognito: Boolean = true
 
-    /** 搜索模板，由设置注入 */
-    var searchTemplate: String = "https://www.baidu.com/s?wd=%s"
+    /** 直接读当前设置：新建标签后立刻 [load] 时，界面层还来不及同步任何值 */
+    private val searchTemplate: String
+        get() = appContext.appContainer.settings.searchTemplate
 
     /** 下拉进度 0..1，用于顶部动画 */
     var pullProgress by mutableFloatStateOf(0f)

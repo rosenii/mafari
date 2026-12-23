@@ -311,6 +311,7 @@ fun BrowserScreen(
     var sheet by ui::sheet
     var linkUrl by ui::linkUrl
     var imageUrl by ui::imageUrl
+    var imageLinkUrl by ui::imageLinkUrl
     var elementHit by ui::elementHit
     var address by ui::address
     var editing by ui::editing
@@ -421,8 +422,9 @@ fun BrowserScreen(
             linkUrl = link
             sheet = Sheet.Link
         }
-        tab.onLongPressImage = { url ->
+        tab.onLongPressImage = { url, link ->
             imageUrl = url
+            imageLinkUrl = link
             sheet = Sheet.Image
         }
         tab.onElementLongPress = { hit ->

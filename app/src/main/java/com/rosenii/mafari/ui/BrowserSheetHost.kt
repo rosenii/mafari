@@ -345,6 +345,22 @@ BrowserChunk {
                             state.newTab(imageUrl, tab.incognito, fromLink = true)
                         }
                     }
+                    // 图片本身是链接：链接操作一并给出
+                    if (imageLinkUrl.isNotEmpty()) {
+                        SheetRow(title = tr("打开链接"), subtitle = hostOf(imageLinkUrl)) {
+                            sheet = Sheet.None
+                            tab.loadUrl(imageLinkUrl)
+                        }
+                        SheetRow(title = tr("在新标签页打开链接")) {
+                            sheet = Sheet.None
+                            state.newTab(imageLinkUrl, tab.incognito, fromLink = true)
+                        }
+                        SheetRow(title = tr("复制链接")) {
+                            sheet = Sheet.None
+                            clipboard.setText(AnnotatedString(imageLinkUrl))
+                        }
+                        ExtContextMenuRows(kind = "link", targetUrl = imageLinkUrl, tab = tab, dismiss = { sheet = Sheet.None })
+                    }
                     // 标记广告依赖 WebView 的页面内 JS 取元素：Gecko 下不提供
                     if (settings.pageEnhancements && settings.adMarkLongPress && !tab.isGecko) {
                         SheetRow(

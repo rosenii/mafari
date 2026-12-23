@@ -150,8 +150,10 @@ internal class TabElementInspector(private val tab: BrowserTab) {
     if (e.touches.length !== 1) return;
     var el = e.target;
     if (!el || el.nodeType !== 1) return;
-    sx = e.touches[0].clientX; sy = e.touches[0].clientY; moved = false;
     clearTimeout(timer);
+    // 按在链接上时交给系统长按（链接菜单里同样有「标记为广告」）；否则 Google 结果标题这类绝对定位块会被当成广告浮层
+    if (el.closest && el.closest('a[href]')) return;
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; moved = false;
     timer = setTimeout(function(){ if (!moved) fire(el); }, 520);
   }, { capture: true, passive: true });
   document.addEventListener('touchmove', function(e){

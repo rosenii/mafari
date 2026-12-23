@@ -119,6 +119,10 @@ internal fun BrowserUiState.performMenuAction(
             var c: android.content.Context? = context
             while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
             (c as? android.app.Activity)?.finishAffinity()
+            // killProcess 不等 apply() 落盘：先同步提交一次，避免刚写入的帐户状态丢失
+            if (EngineSupport.SYNC_BUNDLED) listOf("fxaAppState", "mafari_fxa_sync").forEach { name ->
+                runCatching { context.getSharedPreferences(name, android.content.Context.MODE_PRIVATE).edit().commit() }
+            }
             android.os.Process.killProcess(android.os.Process.myPid())
         }
         MenuAction.CleanCache -> scope.launch {

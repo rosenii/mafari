@@ -958,12 +958,14 @@ fun SettingsScreen(
                 onSelect = {
                     if (it != settings.appIcon) {
                         settings.updateAppIcon(it)
-                        Toast.makeText(context, tr("退出应用后桌面图标将更新"), Toast.LENGTH_SHORT).show()
+                        AppIconManager.pendingUserChange = true
+                        Toast.makeText(context, tr("返回桌面后图标将更新"), Toast.LENGTH_SHORT).show()
                     }
                 },
                 onFollowChange = {
                     settings.updateAppIconFollowTheme(it)
-                    Toast.makeText(context, tr("退出应用后桌面图标将更新"), Toast.LENGTH_SHORT).show()
+                    AppIconManager.pendingUserChange = true
+                    Toast.makeText(context, tr("返回桌面后图标将更新"), Toast.LENGTH_SHORT).show()
                 },
             )
 

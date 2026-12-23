@@ -217,7 +217,7 @@ fun FxaScreen(
                 item {
                     Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp), insideMargin = PaddingValues(0.dp)) {
                         when (ui) {
-                            is FxaUi.Loading -> ArrowPreference(title = tr("正在读取帐户状态…"), onClick = {})
+                            is FxaUi.Loading -> ArrowPreference(title = tr("正在读取帐户状态…"), summary = FxaSync.lastMessage, onClick = {})
                             is FxaUi.SignedOut, is FxaUi.NeedsReauth, is FxaUi.Authenticating -> ArrowPreference(
                                 title = if (ui is FxaUi.NeedsReauth) tr("登录已失效，重新登录") else tr("登录 Mozilla 帐户"),
                                 summary = if (ui is FxaUi.Authenticating) tr("正在等待登录完成…") else tr("同步您的Firefox数据"),

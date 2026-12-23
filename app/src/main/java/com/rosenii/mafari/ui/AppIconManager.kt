@@ -81,6 +81,9 @@ object AppIconManager {
         return if (follow && dark) darkPartner(c) else c
     }
 
+    /** 用户刚在设置里改过图标、还没应用到桌面：主界面下次退到后台时应用 */
+    @Volatile var pendingUserChange = false
+
     /** 按设置里选定的图标 + 当前深浅色，把桌面图标同步到应该显示的那个（已一致则不动）。 */
     fun sync(context: Context, settings: AppSettings = context.appContainer.settings) {
         val wanted = effective(settings.appIcon, isDark(context, settings.themeMode), settings.appIconFollowTheme)

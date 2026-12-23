@@ -434,6 +434,7 @@ internal object FxaSync {
     private val listener = object : FxaApi.Listener {
         override fun onReady(signedIn: Boolean) {
             rememberSignedIn(signedIn)
+            if (ui is FxaUi.Loading) lastMessage = null
             if (!signedIn) ui = FxaUi.SignedOut else if (ui is FxaUi.Loading) ui = FxaUi.SignedIn("", null)
         }
         override fun onAuthenticated() { rememberSignedIn(true); ui = FxaUi.SignedIn("", null); syncNow() }
@@ -448,6 +449,7 @@ internal object FxaSync {
             FxaHistoryBridge.resetBaseline(appContext)
             scope.launch { runCatching { FxaPasswordBridge.onLoggedOut(appContext) } }
         }
+        override fun onRestoreRetry() { lastMessage = tr("暂时连不上 Firefox 帐户服务，稍后自动重试（登录信息已保留）") }
         override fun onProblem() { ui = FxaUi.NeedsReauth((ui as? FxaUi.SignedIn)?.email) }
         override fun onSyncStarted() { if (!tabsOnly) syncing = true }
         override fun onSyncIdle() {

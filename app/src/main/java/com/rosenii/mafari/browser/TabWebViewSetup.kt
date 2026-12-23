@@ -739,8 +739,12 @@ internal fun BrowserTab.setupWebView() {
             }
             (result.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE ||
                 result.type == WebView.HitTestResult.IMAGE_TYPE) && !extra.isNullOrEmpty() -> {
-                // 图片链接的 extra 是图片地址（可能是 data: base64），走图片菜单
-                onLongPressImage?.invoke(extra)
+                // 图片链接的 extra 是图片地址（可能是 data: base64），链接地址要另外异步取
+                val handler = android.os.Handler(android.os.Looper.getMainLooper()) { msg ->
+                    dispatchImageLongPress(extra, msg.data.getString("url"))
+                    true
+                }
+                webView.requestFocusNodeHref(handler.obtainMessage())
                 true
             }
             // 文字/空白区域交还给系统长按选词与页面内 JS 判定

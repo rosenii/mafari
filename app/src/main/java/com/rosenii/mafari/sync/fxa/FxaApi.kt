@@ -17,6 +17,7 @@ import mozilla.appservices.viaduct.initBackend
 import mozilla.appservices.viaduct.Request as ViaductRequest
 import mozilla.appservices.viaduct.Response as ViaductResponse
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request as OkRequest
@@ -83,6 +84,8 @@ internal object FxaApi {
         fun onProfile(email: String, name: String?, avatarUrl: String?)
         fun onLoggedOut()
         fun onProblem()
+        /** 启动时恢复登录因网络等临时原因失败，稍后重试 */
+        fun onRestoreRetry()
         fun onSyncStarted()
         fun onSyncIdle()
         fun onSyncError(message: String?)
@@ -96,6 +99,12 @@ internal object FxaApi {
     private lateinit var tabs: RemoteTabsStorage
     private lateinit var logins: SyncableLoginsStorage
     private var started = false
+
+    private lateinit var listener: Listener
+    /** 启动恢复期间先不向上报告 onReady / 认证异常：结果确定后由 [init] 统一补发 */
+    @Volatile private var settling = false
+    /** 服务器明确拒绝了令牌（401）：这种才是真的需要重新登录 */
+    @Volatile private var authRejected = false
 
     /** Places 的方法在新版里返回 Result<T>，旧版直接返回 T：统一拆开。 */
     @Suppress("UNCHECKED_CAST")
@@ -155,6 +164,7 @@ internal object FxaApi {
                 }
 
                 client.newCall(builder.build()).execute().use { r ->
+                    if (r.code == 401) authRejected = true
                     val headers = linkedMapOf<String, String>()
                     r.headers.forEach { (k, v) ->
                         val key = k.lowercase()
@@ -211,48 +221,90 @@ internal object FxaApi {
             GlobalSyncableStoreProvider.configureStore(SyncEngine.Tabs to lazy { tabs })
             GlobalSyncableStoreProvider.configureStore(SyncEngine.Passwords to lazy { logins })
 
-            manager = FxaAccountManager(
-                context = ctx,
-                serverConfig = ServerConfig(FxaServer.Release, FxaSync.CLIENT_ID, FxaSync.REDIRECT_URL),
-                deviceConfig = DeviceConfig(
-                    name = "Mafari (${android.os.Build.MODEL})",
-                    type = DeviceType.MOBILE,
-                    capabilities = setOf(DeviceCapability.SEND_TAB),
-                ),
-                syncConfig = SyncConfig(setOf(SyncEngine.Bookmarks, SyncEngine.History, SyncEngine.Tabs, SyncEngine.Passwords), periodicSyncConfig = null),
-                applicationScopes = emptySet(),
-                crashReporter = null,
-            )
-            manager.register(object : AccountObserver {
-                override fun onAuthenticated(account: OAuthAccount, authType: AuthType) = l.onAuthenticated()
-                override fun onProfileUpdated(profile: Profile) = l.onProfile(
-                    profile.email.orEmpty(),
-                    profile.displayName,
-                    // 默认头像不取：界面用自带的灰色头像图标；自定义头像是 Mozilla 头像服务器上的 https 地址
-                    profile.avatar?.takeIf { !it.isDefault }?.url,
-                )
-                override fun onLoggedOut() = l.onLoggedOut()
-                override fun onAuthenticationProblems() = l.onProblem()
-                override fun onReady(authenticatedAccount: OAuthAccount?) = l.onReady(authenticatedAccount != null)
-            })
-            // ProcessLifecycleOwner 的 LifecycleRegistry 只允许在主线程 addObserver
-            val owner = ProcessLifecycleOwner.get()
-            manager.registerForSyncEvents(object : SyncStatusObserver {
-                override fun onStarted() = l.onSyncStarted()
-                override fun onIdle() = l.onSyncIdle()
-                override fun onError(error: Exception?) = l.onSyncError(error?.message)
-            }, owner, false)
-            manager.registerForAccountEvents(object : AccountEventsObserver {
-                override fun onEvents(events: List<AccountEvent>) {
-                    events.filterIsInstance<AccountEvent.DeviceCommandIncoming>()
-                        .map { it.command }.filterIsInstance<DeviceCommandIncoming.TabReceived>()
-                        .forEach { cmd -> cmd.entries.forEach { l.onTabReceived(cmd.from?.displayName ?: tr("其他设备"), it.title, it.url) } }
-                }
-            }, owner, false)
+            listener = l
+            createManager(l)
         }
     }
 
-    suspend fun init() { manager.start() }
+    /** 主线程调用。 */
+    private fun createManager(l: Listener) {
+        manager = FxaAccountManager(
+            context = ctx,
+            serverConfig = ServerConfig(FxaServer.Release, FxaSync.CLIENT_ID, FxaSync.REDIRECT_URL),
+            deviceConfig = DeviceConfig(
+                name = "Mafari (${android.os.Build.MODEL})",
+                type = DeviceType.MOBILE,
+                capabilities = setOf(DeviceCapability.SEND_TAB),
+            ),
+            syncConfig = SyncConfig(setOf(SyncEngine.Bookmarks, SyncEngine.History, SyncEngine.Tabs, SyncEngine.Passwords), periodicSyncConfig = null),
+            applicationScopes = emptySet(),
+            crashReporter = null,
+        )
+        manager.register(object : AccountObserver {
+            override fun onAuthenticated(account: OAuthAccount, authType: AuthType) = l.onAuthenticated()
+            override fun onProfileUpdated(profile: Profile) = l.onProfile(
+                profile.email.orEmpty(),
+                profile.displayName,
+                // 默认头像不取：界面用自带的灰色头像图标；自定义头像是 Mozilla 头像服务器上的 https 地址
+                profile.avatar?.takeIf { !it.isDefault }?.url,
+            )
+            override fun onLoggedOut() = l.onLoggedOut()
+            override fun onAuthenticationProblems() { if (!settling) l.onProblem() }
+            override fun onReady(authenticatedAccount: OAuthAccount?) { if (!settling) l.onReady(authenticatedAccount != null) }
+        })
+        // ProcessLifecycleOwner 的 LifecycleRegistry 只允许在主线程 addObserver
+        val owner = ProcessLifecycleOwner.get()
+        manager.registerForSyncEvents(object : SyncStatusObserver {
+            override fun onStarted() = l.onSyncStarted()
+            override fun onIdle() = l.onSyncIdle()
+            override fun onError(error: Exception?) = l.onSyncError(error?.message)
+        }, owner, false)
+        manager.registerForAccountEvents(object : AccountEventsObserver {
+            override fun onEvents(events: List<AccountEvent>) {
+                events.filterIsInstance<AccountEvent.DeviceCommandIncoming>()
+                    .map { it.command }.filterIsInstance<DeviceCommandIncoming.TabReceived>()
+                    .forEach { cmd -> cmd.entries.forEach { l.onTabReceived(cmd.from?.displayName ?: tr("其他设备"), it.title, it.url) } }
+            }
+        }, owner, false)
+    }
+
+    /**
+     * 启动账号管理器并恢复登录。
+     *
+     * application-services 在恢复已登录帐户时可能要联网登记设备能力，这一步任何失败（包括单纯没网、超时）
+     * 都会进入 AuthIssues，并把磁盘上的 refresh token 删掉，表现为「退出 app 就掉登录」。
+     * 所以启动前先留一份帐户状态；只要服务器没有明确返回 401，就写回去、换一个新的管理器重试。
+     */
+    suspend fun init() {
+        var wait = 5_000L
+        while (true) {
+            val saved = restorableState()
+            authRejected = false
+            settling = true
+            manager.start()
+            val lost = saved != null && (manager.authenticatedAccount() == null || manager.accountNeedsReauth())
+            if (!lost || authRejected) break
+            // 先关掉旧管理器，避免它再把「已掉登录」的状态写回磁盘
+            withContext(Dispatchers.Main) { manager.close() }
+            statePrefs().edit().putString(FXA_STATE_KEY, saved).commit()
+            listener.onRestoreRetry()
+            delay(wait)
+            wait = (wait * 3).coerceAtMost(5 * 60_000L)
+            withContext(Dispatchers.Main) { createManager(listener) }
+        }
+        settling = false
+        if (manager.accountNeedsReauth()) listener.onProblem()
+        listener.onReady(manager.authenticatedAccount() != null)
+    }
+
+    private fun statePrefs() = ctx.getSharedPreferences(FXA_STATE_PREFS_KEY, Context.MODE_PRIVATE)
+
+    /** 磁盘上的帐户状态；只有带完整令牌（本应能恢复登录）时才返回。 */
+    private fun restorableState(): String? = runCatching {
+        val s = statePrefs().getString(FXA_STATE_KEY, null) ?: return null
+        val o = org.json.JSONObject(s)
+        s.takeIf { o.optJSONObject("refresh_token") != null && !o.isNull("session_token") }
+    }.getOrNull()
 
     // ---------------------------------------------------------------- 账号
     /** 不再吞异常：失败原因由 [FxaSync.beginLogin] 显示出来。 */

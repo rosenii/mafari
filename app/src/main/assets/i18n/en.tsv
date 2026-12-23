@@ -1586,7 +1586,7 @@ Mafari 是一款本地优先的浏览器。应用不要求注册账号，不包�
 壁纸	Wallpaper
 全局应用	Apply globally
 壁纸同时用作二级页面背景	Also use the wallpaper on sub-pages
-退出应用后桌面图标将更新	The home-screen icon updates after you exit the app
+返回桌面后图标将更新	The icon will update when you go to the home screen
 柔光玻璃 / 液态玻璃 / 纯色	Soft glass / Liquid glass / Solid color
 布局	Layout
 定制主页	Customize home
@@ -2765,3 +2765,5 @@ Firefox 帐户同步：登录后，同步的数据（可包括书签、历史、
 Media3 高级选项	Media3 advanced options
 需先开启去广告	Turn on ad blocking first
 沉浸式浏览体验	Immersive browsing
+暂时连不上 Firefox 帐户服务，稍后自动重试（登录信息已保留）	Can’t reach Firefox account services. Will retry automatically (your sign-in is kept).
+在新标签页打开链接	Open link in new tab

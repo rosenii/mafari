@@ -171,8 +171,18 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
+    /** 离开主界面是因为本应用自己打开了别的页面（文件选择、分享等），不算退到后台 */
+    private var openedOtherActivity = false
+
+    @Suppress("DEPRECATION")
+    override fun startActivityForResult(intent: android.content.Intent, requestCode: Int, options: Bundle?) {
+        openedOtherActivity = true
+        super.startActivityForResult(intent, requestCode, options)
+    }
+
     override fun onResume() {
         super.onResume()
+        openedOtherActivity = false
         if (EngineSupport.GECKO_BUNDLED) {
             GeckoViewLifecycle.onResume()
             GeckoDebug.refreshSystemFont()
@@ -205,13 +215,19 @@ class MainActivity : ComponentActivity() {
             // 退到后台：所有标签的媒体都暂停（两种内核）
             BrowserState.pauseMediaCurrent()
         }
+        // 换过图标：切到后台 / 进多任务时就应用。之后进程可能直接被杀，等不到 onDestroy。
+        // 停用旧 alias 时系统可能移除本任务，所以只在用户手动改过图标后做这一次
+        if (AppIconManager.pendingUserChange && !keepPlaying && !openedOtherActivity &&
+            !isChangingConfigurations && !isFinishing
+        ) {
+            AppIconManager.pendingUserChange = false
+            runCatching { AppIconManager.sync(this) }
+        }
         super.onStop()
         FavoritesStore.flushCurrent()
         ExtensionStore.flushCurrent()
         BrowserState.flushCurrent()
-        // 桌面图标不在这里同步：启用 / 停用 activity-alias 会让系统认为「当前任务的入口组件被停用」，
-        // 最近任务里的应用卡片会消失（MIUI / HyperOS 上甚至直接结束任务，进画中画触发的 onStop 也会中招）。
-        // 只有深浅色或所选图标与当前不一致时才会发生，所以表现为「偶发」。改到任务确实要结束时（见 onDestroy）再换。
+        // 深浅色引起的图标切换不在上面做：停用 alias 会让最近任务卡片消失，等任务确实结束时再换（见 onDestroy）
     }
 
     // 系统深浅色切换（显示模式为跟随系统时）：这里不能碰桌面图标。

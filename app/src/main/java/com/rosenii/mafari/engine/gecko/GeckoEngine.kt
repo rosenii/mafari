@@ -879,7 +879,7 @@ class GeckoTabEngine(
                 val link = element.linkUri
                 when {
                     element.type == GeckoSession.ContentDelegate.ContextElement.TYPE_IMAGE && !src.isNullOrEmpty() ->
-                        tab.onLongPressImage?.invoke(src)
+                        tab.dispatchImageLongPress(src, link)
                     !link.isNullOrEmpty() -> tab.onLongPressLink?.invoke(link)
                 }
             }
