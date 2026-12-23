@@ -202,6 +202,7 @@ internal fun buildSettingsIndex(
     row("书架")
     row("搜索引擎")
     sub("搜索引擎", actions.search, "自定义搜索引擎")
+    row("搜索建议")
     row("UA 标识管理")
 
     tab = SETTINGS_TAB_ADVANCED

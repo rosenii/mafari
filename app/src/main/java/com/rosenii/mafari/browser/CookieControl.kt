@@ -153,6 +153,17 @@ object CookieControl {
         runCatching { rt.storageController.clearData(flags) }
     }
 
+    /**
+     * 把 WebView 内存里的 Cookie 落盘。WebView 的 Cookie 写入是异步的：在后台被系统直接杀掉时，
+     * 最近建立的登录态可能还没来得及写入 app_webview 的 Cookie 库，表现为随机掉登录。
+     * 退到后台（MainActivity.onStop）时同步 flush 一次；Gecko 自己负责持久化，不在这里处理。
+     */
+    fun flush(context: Context) {
+        runCatching {
+            if (EngineSupport.webViewNeeded(context)) CookieManager.getInstance().flush()
+        }
+    }
+
     // ------------------------------------------------------------------ 手动清除（主线程协程调用）
 
     /** 网址里的站点（仅 http / https） */

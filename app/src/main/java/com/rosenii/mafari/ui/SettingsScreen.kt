@@ -206,6 +206,7 @@ fun SettingsScreen(
     blurEnabled: Boolean = true,
 ) {
     val context = LocalContext.current
+    remember(context) { SearchUiSettings.load(context) }
     // 「设为默认浏览器」：从系统角色弹窗 / 系统设置页回来后刷新状态
     var isDefaultBrowser by remember { mutableStateOf(DefaultBrowser.isDefault(context)) }
     var defaultRequestAt by remember { mutableStateOf(0L) }
@@ -231,6 +232,7 @@ fun SettingsScreen(
     }
     var showUa by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
+    var showSearchSuggestion by remember { mutableStateOf(false) }
     var showAddEngine by remember { mutableStateOf(false) }
     var showMirror by remember { mutableStateOf(false) }
     var showWallpaper by remember { mutableStateOf(false) }
@@ -589,6 +591,14 @@ fun SettingsScreen(
                                     onClick = { showSearch = true },
                                 )
                             }
+                            SettingsAnchor("搜索建议") {
+                                SettingsRow(
+                                    title = tr("搜索建议"),
+                                    startAction = settingsIcon(MiuixIcons.Symbol.Search.toImageVector(), IconViolet),
+                                    summary = SearchUiSettings.summary(),
+                                    onClick = { showSearchSuggestion = true },
+                                )
+                            }
                             SettingsAnchor("UA 标识管理") {
                                 SettingsRow(
                                     title = tr("UA 标识管理"),
@@ -922,6 +932,12 @@ fun SettingsScreen(
                     showSearch = false
                     showAddEngine = true
                 },
+            )
+
+            SearchSuggestionSettingsSheet(
+                show = showSearchSuggestion,
+                backdrop = if (glass) backdrop else null,
+                onDismiss = { showSearchSuggestion = false },
             )
 
             AddEngineDialog(

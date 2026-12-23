@@ -474,6 +474,8 @@ internal fun StartPage(
     onPinBottomChange: (Boolean) -> Unit = {},
     /** 首页已在顶部时继续向下拉超过阈值：上层展开地址栏并弹出键盘（每次拖动只触发一次） */
     onPullDown: () -> Unit = {},
+    /** 下拉呼出搜索页的实时进度（0..1）：用于让搜索页跟随手指滑入 / 滑出 */
+    onPullProgress: (Float) -> Unit = {},
 ) {
     val density = LocalDensity.current
     val gapPx = with(density) { 14.dp.toPx() }
@@ -553,6 +555,7 @@ internal fun StartPage(
     val pullThresholdPx = with(density) { 72.dp.toPx() }
     val pullMaxPx = with(density) { 160.dp.toPx() }
     val onPullDownState = rememberUpdatedState(onPullDown)
+    val onPullProgressState = rememberUpdatedState(onPullProgress)
     val pullScope = rememberCoroutineScope()
     var pull by remember { mutableFloatStateOf(0f) }
     val pullConnection = remember(scrollState, pullThresholdPx) {
@@ -564,6 +567,7 @@ internal fun StartPage(
                 settle?.cancel()
                 settle = null
                 pull = v
+                onPullProgressState.value((v / pullMaxPx).coerceIn(0f, 1f))
                 val nowArmed = v >= pullThresholdPx
                 if (nowArmed && !armed) pullHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 armed = nowArmed
@@ -574,7 +578,32 @@ internal fun StartPage(
                 val from = pull
                 if (from <= 0f) return
                 settle = pullScope.launch {
-                    animate(from, 0f, animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)) { v, _ -> pull = v }
+                    animate(from, 0f, animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)) { v, _ ->
+                        pull = v
+                        onPullProgressState.value((v / pullMaxPx).coerceIn(0f, 1f))
+                    }
+                }
+            }
+
+            /** 松手时已过阈值：把搜索页补全滑入，动画结束后再进入输入态；期间再次拖动会取消此 Job 并接管 */
+            fun settleOpen() {
+                settle?.cancel()
+                settle = pullScope.launch {
+                    val from = pull
+                    val target = maxOf(pull, pullMaxPx)
+                    animate(
+                        from,
+                        target,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+                    ) { v, _ ->
+                        pull = v
+                        onPullProgressState.value((v / pullMaxPx).coerceIn(0f, 1f))
+                    }
+                    if (pull >= target - 0.5f) {
+                        pull = 0f
+                        onPullProgressState.value(0f)
+                        onPullDownState.value()
+                    }
                 }
             }
 
@@ -598,11 +627,18 @@ internal fun StartPage(
             override suspend fun onPreFling(available: Velocity): Velocity {
                 if (armed) {
                     armed = false
-                    onPullDownState.value()
+                    settleOpen()
+                } else {
+                    settleBack()
                 }
-                settleBack()
                 return Velocity.Zero
             }
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            // 离开首页 / 切换标签时，不让残留的预览进度继续盖住其他页面
+            onPullProgressState.value(0f)
         }
     }
 

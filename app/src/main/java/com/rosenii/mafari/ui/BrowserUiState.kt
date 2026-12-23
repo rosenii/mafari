@@ -14,6 +14,7 @@ import android.net.Uri
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -37,6 +38,8 @@ internal class BrowserUiState {
     var elementHit by mutableStateOf<BrowserTab.ElementHit?>(null)
     var address by mutableStateOf("")
     var editing by mutableStateOf(false)
+    /** 首页下拉呼出搜索页的跟手进度（0..1），由 HomeScreen 的嵌套滚动驱动；editing 为 true 后以全屏搜索页为准 */
+    var searchPullProgress by mutableFloatStateOf(0f)
     /** 地址栏输入时点左侧搜索引擎图标弹出的快捷切换菜单（用抽象的 AppGlassMenu 画在 BrowserScreen 里）：是否显示 + 图标在根坐标里的位置 */
     var engineMenuShow by mutableStateOf(false)
     var engineMenuAnchor by mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)

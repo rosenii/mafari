@@ -9,6 +9,7 @@ import com.rosenii.mafari.i18n.tr
 
 import com.rosenii.mafari.browser.AutoCleaner
 import com.rosenii.mafari.browser.BrowserState
+import com.rosenii.mafari.browser.CookieControl
 import com.rosenii.mafari.browser.ShortcutHelper
 import com.rosenii.mafari.data.FavoritesStore
 import com.rosenii.mafari.engine.EngineSupport
@@ -227,6 +228,8 @@ class MainActivity : ComponentActivity() {
         FavoritesStore.flushCurrent()
         ExtensionStore.flushCurrent()
         BrowserState.flushCurrent()
+        // WebView 的 Cookie 是异步落盘的；进程随后可能被系统回收，退后台前确保登录 Cookie 已经写入磁盘
+        CookieControl.flush(applicationContext)
         // 深浅色引起的图标切换不在上面做：停用 alias 会让最近任务卡片消失，等任务确实结束时再换（见 onDestroy）
     }
 

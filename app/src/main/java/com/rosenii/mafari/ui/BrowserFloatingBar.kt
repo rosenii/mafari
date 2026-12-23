@@ -5,6 +5,7 @@
 
 package com.rosenii.mafari.ui
 
+import com.rosenii.mafari.appContainer
 import com.rosenii.mafari.i18n.tr
 import com.rosenii.mafari.browser.AppRoute
 import com.rosenii.mafari.browser.BrowserState
@@ -37,6 +38,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
@@ -115,6 +117,12 @@ internal fun BoxScope.BrowserFloatingBar(
     var barMinimized by barMinimizedState
     var addressDirty by addressDirtyState
     val addressDownload = SharedAddressDownloadState
+    remember(context) { SearchUiSettings.load(context) }
+    // 首页下拉时搜索页先以“预览”形式跟手滑入，松手过阈值才切到可交互输入态
+    val searchRevealActive by remember {
+        androidx.compose.runtime.derivedStateOf { editing || ui.searchPullProgress > 0.001f }
+    }
+    LaunchedEffect(editing) { if (editing) ui.searchPullProgress = 0f }
     // 默认样式（悬浮胶囊，顶部 / 底部）：输入地址时地址栏展开盖住其余按钮；键盘收起后退出输入态、按钮恢复。
     // 只有「键盘出现过又收起」才退出：刚进入输入态、键盘还没弹出来的那一小段不会被误判
     val expandOnEdit = !style.docked && !style.splitPills
@@ -132,17 +140,37 @@ internal fun BoxScope.BrowserFloatingBar(
             }
         }
     }
-    // 编辑态点空白处：收起键盘、地址栏归位（网页和首页都一样）
-    if (editing) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(Unit) {
-                    detectTapGestures(onTap = {
-                        editing = false
-                        focus.clearFocus()
-                    })
-                },
+    // 编辑地址：全屏搜索页 + 当前引擎建议 + 本地历史。底栏与后缀胶囊仍画在它上面，
+    // 输入框保持在原来的 AddressField 里，输入法不会因为出现第二个文本框而丢组合串 / 光标。
+    if (searchRevealActive) {
+        val historyStore = remember(context) { context.applicationContext.appContainer.history }
+        val favoriteStore = remember(context) { context.applicationContext.appContainer.favorites }
+        FullScreenSearch(
+            // 首页下拉预览的是全新的搜索页，不沿用上次地址栏里残留的文本；进入编辑后才跟随输入框
+            query = if (editing) address else "",
+            engine = settings.allSearchEngines.getOrNull(settings.searchIndex),
+            history = historyStore,
+            favorites = favoriteStore,
+            bottomContentPadding = metrics.height + style.edgeGap(barEdge) + 50.dp,
+            interactive = editing,
+            onPick = { text ->
+                if (text.isNotBlank()) {
+                    address = text
+                    addressDirty = true
+                    editing = false
+                    focus.clearFocus()
+                    state.loadFromHome(tab, text)
+                }
+            },
+            onDismiss = {
+                editing = false
+                focus.clearFocus()
+            },
+            modifier = Modifier.graphicsLayer {
+                val progress = if (editing) 1f else ui.searchPullProgress.coerceIn(0f, 1f)
+                translationY = -(1f - progress) * size.height
+                alpha = (progress * 1.25f).coerceIn(0f, 1f)
+            },
         )
     }
 
@@ -317,8 +345,8 @@ internal fun BoxScope.BrowserFloatingBar(
             Column(
                 modifier = Modifier
                     .align(if (barOnTop) Alignment.TopCenter else Alignment.BottomCenter)
-                    // 悬浮：宽度随地址文字弹簧伸缩；停靠：整宽，平铺到屏幕边缘
-                    .then(if (style.docked) Modifier.fillMaxWidth() else Modifier.width(animatedBarWidth))
+                    // 悬浮：宽度随地址文字弹簧伸缩；停靠 / 输入地址时整宽，平铺到屏幕边缘
+                    .then(if (style.docked || editing) Modifier.fillMaxWidth() else Modifier.width(animatedBarWidth))
                     // 在底栏上朝屏幕边缘滑动（靠下向下 / 靠上向上）主动收起；左右滑动缩小为搜索圆钮；
                     // 朝屏幕中间快速一扫（靠下快速上扫 / 靠上快速下扫）把底栏换到另一侧并记进设置。
                     // 编辑地址时不挂这组手势：横向拖动要留给输入框（移动光标 / 滚动文字），
@@ -399,6 +427,29 @@ internal fun BoxScope.BrowserFloatingBar(
         // 加载进度条画在栏上：「顶部 / 固定在顶部」在下边缘，「底部 / 固定在底部」在上边缘。
         // 三段式画在中间地址栏胶囊上（见 SplitBar）；「始终最小化」仍用页面顶部的进度条
         val barLoad: (() -> Float)? = if (tab.loading && !alwaysMin && !barHidden) ({ tab.progress }) else null
+        // 快捷输入胶囊放在底栏同一列里，紧贴地址栏上方；随底栏一起做键盘避让 / 收起动画
+        if (editing && SearchUiSettings.master && SearchUiSettings.quickInput) {
+            CompositionLocalProvider(LocalPageGlassBackdrop provides glassBackdrop) {
+                SearchSuffixChips(
+                    onInsert = { suffix ->
+                        address += suffix
+                        addressDirty = true
+                        editing = true
+                    },
+                    liquidBackdrop = if (settings.liquidGlass) barLiquidBackdrop else null,
+                    modifier = Modifier
+                        .then(
+                            if (style.docked) {
+                                Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .padding(horizontal = metrics.contentPadding)
+                        .padding(bottom = 6.dp),
+                )
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -458,6 +509,7 @@ internal fun BoxScope.BrowserFloatingBar(
                 // 首页（url 为空）后退不可点；阅读模式中「后退」= 退出阅读模式，所以即使没有历史也可点
                 atHome = tab.url.isEmpty(),
                 canGoBack = tab.canGoBack || tab.readerActive,
+                canGoForward = tab.canGoForward,
                 editing = editing,
                 compact = compact,
                 // 点小胶囊：恢复三段式，网页让出栏的位置
@@ -509,6 +561,7 @@ internal fun BoxScope.BrowserFloatingBar(
                 searchEngine = settings.allSearchEngines.getOrNull(settings.searchIndex),
                 onEngineClick = { ui.engineMenuAnchor = it; ui.engineMenuShow = !ui.engineMenuShow },
                 onBack = { tab.goBack() },
+                onForward = { tab.goForward() },
                 onMore = { sheet = Sheet.Menu },
                 onRefresh = { tab.reload() },
                 onHome = { state.goHome(tab) },
@@ -623,4 +676,5 @@ internal fun BoxScope.BrowserFloatingBar(
             } // end else (!barMinimized)
         }
     }
+
 }

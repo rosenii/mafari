@@ -337,6 +337,16 @@ interface AppMaterial {
         role: LiquidRole,
         enabled: Boolean,
     )
+
+    /** 页面内的小号玻璃胶囊（全屏搜索页的快捷输入等），跟随当前高级材质。 */
+    @Composable
+    fun Chip(
+        text: String,
+        onClick: () -> Unit,
+        backdrop: LiquidBackdrop?,
+        modifier: Modifier,
+        enabled: Boolean,
+    )
 }
 
 /**
@@ -730,6 +740,61 @@ open class MiuixGlassMaterialBase(private val sampling: Boolean) : AppMaterial {
             },
         ) {
             Text(text = text, style = MiuixTheme.textStyles.button)
+        }
+    }
+
+    @Composable
+    override fun Chip(
+        text: String, onClick: () -> Unit, backdrop: LiquidBackdrop?, modifier: Modifier, enabled: Boolean,
+    ) {
+        val pageBackdrop = bd(LocalPageGlassBackdrop.current)
+        val dark = isAppDarkTheme()
+        val shape = remember { top.yukonga.miuix.kmp.material.GlassShape(16.dp) }
+        if (pageBackdrop != null) {
+            Box(
+                modifier = modifier
+                    .height(32.dp)
+                    .alpha(if (enabled) 1f else 0.4f)
+                    .glassPanel(
+                        backdrop = pageBackdrop,
+                        shape = shape,
+                        style = GlassLook.barStyle(dark),
+                        material = if (GlassLook.custom()) GlassLook.barMaterial(dark) else GlassTopAppBarDefaults.buttonMaterial(),
+                        stroke = GlassTopAppBarDefaults.buttonStroke(),
+                        shadow = null,
+                        shading = false,
+                        fallback = Modifier.clip(shape).background(GlassTopAppBarDefaults.buttonFill()),
+                    )
+                    .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = text,
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                    maxLines = 1,
+                )
+            }
+            return
+        }
+        // 无页面采样（网页态 / 关闭模糊）：使用与抽象玻璃一致的回退底色，不额外画矩形阴影
+        Box(
+            modifier = modifier
+                .height(32.dp)
+                .alpha(if (enabled) 1f else 0.4f)
+                .clip(shape)
+                .background(GlassTopAppBarDefaults.buttonFill())
+                .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = text,
+                fontSize = 13.sp,
+                color = MiuixTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = 12.dp),
+                maxLines = 1,
+            )
         }
     }
 }
@@ -1349,3 +1414,13 @@ fun LiquidGlassPillButton(
     role: LiquidRole = LiquidRole.Normal,
     enabled: Boolean = true,
 ) = currentMaterial().PillActionButton(text, onClick, backdrop, modifier, role, enabled)
+
+/** 页面内小号玻璃胶囊（全屏搜索页快捷输入等），按当前高级材质渲染 */
+@Composable
+fun AppChip(
+    text: String,
+    onClick: () -> Unit,
+    backdrop: LiquidBackdrop? = null,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) = currentMaterial().Chip(text, onClick, backdrop, modifier, enabled)

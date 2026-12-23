@@ -126,7 +126,7 @@ fun GeckoProtectionScreen(onBack: () -> Unit, blurEnabled: Boolean = true) {
                             )
                             AppSwitchPreference(
                                 title = tr("定期清理跟踪者数据"),
-                                summary = tr("清除已知跟踪站点留下的 Cookie 与存储（标准 / 严格档位下始终开启）"),
+                                summary = tr("清除已知跟踪站点留下的 Cookie 与存储；开启后这些站点的登录状态可能失效"),
                                 checked = p.purgeTrackers,
                                 onCheckedChange = { p.updatePurgeTrackers(it) },
                             )

@@ -240,7 +240,10 @@ object GeckoProtection {
         GeckoPrefs.set("privacy.query_stripping.enabled", stripTracking)
         GeckoPrefs.set("privacy.query_stripping.enabled.pbmode", stripTracking)
         GeckoPrefs.set("privacy.bounceTrackingProtection.mode", if (bounceTracking) 1 else 2)
-        GeckoPrefs.set("privacy.purge_trackers.enabled", purgeTrackers || etp >= 2)
+        // 只按用户明确打开的开关定期清理跟踪者数据。
+        // 标准 / 严格 ETP 档位只负责拦截，不应顺带定期删除 Cookie：被判定为跟踪站的登录 Cookie
+        // 一旦被后台清理，就会出现“过一会儿 / 重启后掉登录”的随机掉线。
+        GeckoPrefs.set("privacy.purge_trackers.enabled", purgeTrackers)
 
         GeckoPrefs.set("privacy.firstparty.isolate", firstPartyIsolate)
 

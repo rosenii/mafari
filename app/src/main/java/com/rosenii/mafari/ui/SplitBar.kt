@@ -23,8 +23,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
@@ -67,7 +69,8 @@ import com.rosenii.mafari.i18n.tr
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -95,6 +98,8 @@ internal fun SplitBar(
     /** 当前是首页（新标签页 / 主页）：后退不可点 */
     atHome: Boolean,
     canGoBack: Boolean,
+    /** 页面可以前进时，左边的圆形后退鈕展开成「后退 + 前进」玻璃胶囊；否则保持原来的单圆钮 */
+    canGoForward: Boolean = false,
     editing: Boolean,
     /** 页面向下滑动后缩成只显示标题的小胶囊 */
     compact: Boolean,
@@ -119,6 +124,7 @@ internal fun SplitBar(
     searchEngine: com.rosenii.mafari.data.SearchEngine? = null,
     onEngineClick: (androidx.compose.ui.geometry.Rect) -> Unit = {},
     onBack: () -> Unit,
+    onForward: () -> Unit = {},
     onMore: () -> Unit,
     onRefresh: () -> Unit,
     /** 长按地址栏：打开起始页（跟随设置里的自定义起始页） */
@@ -171,7 +177,9 @@ internal fun SplitBar(
         val rowWidth = maxWidth - metrics.contentPadding * 2
         // 地址栏内部：左右各 12dp 内边距 + 左槽（翻译 / 下载 / 阅读 / 脚本图标）+ 右槽（刷新 / 加载点）+ 一点余量
         val pillChrome = 12.dp * 2 + 8.dp
-        val maxPill = if (editing) rowWidth else rowWidth - (metrics.buttonSize + SplitGap) * 2
+        // 可前进时左侧圆钮展开成两枚图标的胶囊（宽度 = 2 个按钮），地址栏的可用宽度同步让出这段空间
+        val leftButtonWidth = if (canGoForward) metrics.buttonSize * 2 else metrics.buttonSize
+        val maxPill = if (editing) rowWidth else rowWidth - (leftButtonWidth + metrics.buttonSize + SplitGap * 2)
         // 左槽按图标个数加宽，右槽同步加宽，保持标题居中
         val iconSlotWidth = addressIconsWidth(
             maxOf(
@@ -210,12 +218,11 @@ internal fun SplitBar(
         ) {
             if (!editing) {
                 CollapseSlot(progress = morph, gap = SplitGap, gapAtStart = false) {
-                    SplitCircleButton(
-                        icon = MiuixIcons.Symbol.Back.toImageVector(),
-                        description = tr("后退"),
+                    SplitBackForwardButton(
+                        canGoBack = canGoBack,
+                        canGoForward = canGoForward,
                         // 与默认底栏一致：是否可点只看 canGoBack——空白首页为 false；首页盖住了某个页面时为 true（点后退还原该页面）；
                         // 阅读模式中「后退」= 退出阅读模式，所以即使没有历史也可点
-                        enabled = canGoBack,
                         size = metrics.buttonSize,
                         side = -1,
                         shift = pillShift,
@@ -224,6 +231,7 @@ internal fun SplitBar(
                         blurEnabled = blurEnabled,
                         textureBlurEnabled = textureBlurEnabled,
                         onClick = onBack,
+                        onForward = onForward,
                     )
                 }
             }
@@ -417,6 +425,103 @@ private fun SplitCircleButton(
             Box(modifier = Modifier.matchParentSize().clip(CircleShape).then(highlight.modifier))
         }
         PressIcon(icon = icon, description = description, enabled = enabled, buttonSize = size, onClick = onClick)
+    }
+}
+
+/**
+ * 三段式导航栏左侧的导航钮。
+ *
+ * - 不能前进时就是原来的圆形后退钮；
+ * - 页面有前进历史后，玻璃胶囊用弹簧展开，露出「前进」图标；前进历史用完再弹回单圆钮。
+ *   宽度使用低阻尼弹簧，展开 / 收起时都有轻微过冲，形成 q 弹的手感。
+ */
+@Composable
+private fun SplitBackForwardButton(
+    canGoBack: Boolean,
+    canGoForward: Boolean,
+    size: Dp,
+    side: Int,
+    shift: State<Float>,
+    backdrop: LayerBackdrop,
+    liquid: com.kyant.backdrop.Backdrop?,
+    blurEnabled: Boolean,
+    textureBlurEnabled: Boolean,
+    onClick: () -> Unit,
+    onForward: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val highlight = remember(scope) { InteractiveHighlight(animationScope = scope) }
+    val enabled = canGoBack || canGoForward
+    val width by animateDpAsState(
+        targetValue = if (canGoForward) size * 2 else size,
+        animationSpec = spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMediumLow),
+        label = "splitBackForwardWidth",
+    )
+    val forwardProgress by animateFloatAsState(
+        targetValue = if (canGoForward) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessMediumLow),
+        label = "splitForwardShow",
+    )
+    Box(
+        modifier = Modifier
+            .height(size)
+            .width(width)
+            .graphicsLayer {
+                applyLiquidDeform(highlight)
+                applyMagnet(shift.value, side)
+            }
+            // 手势挂在父层：图标自己的点击在子层，父层 Initial 阶段照样能看到按下和拖动
+            .then(if (enabled) highlight.gestureModifier else Modifier),
+    ) {
+        // 单圆钮与双图标胶囊共用一颗可伸缩的玻璃胶囊；内容裁在胶囊内部，展开时从右往左露出前进图标
+        Box(modifier = Modifier.matchParentSize().clip(RoundedCornerShape(size / 2))) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .glassBar(
+                        backdrop = backdrop,
+                        corner = size / 2,
+                        blurEnabled = blurEnabled,
+                        textureBlurEnabled = textureBlurEnabled,
+                        liquid = liquid,
+                    ),
+            )
+            if (enabled) {
+                Box(modifier = Modifier.matchParentSize().then(highlight.modifier))
+            }
+            // 两个图标都按原圆钮的完整尺寸独立定位，避免 Row 在胶囊收起时压缩后退图标。
+            Box(modifier = Modifier.align(Alignment.CenterStart).size(size)) {
+                PressIcon(
+                    icon = MiuixIcons.Symbol.ChevronBackward.toImageVector(),
+                    description = tr("后退"),
+                    enabled = canGoBack,
+                    buttonSize = size,
+                    onClick = onClick,
+                )
+            }
+            if (canGoForward) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .offset(x = size)
+                        .size(size)
+                        .graphicsLayer {
+                            alpha = forwardProgress.coerceIn(0f, 1f)
+                            val s = 0.72f + 0.28f * forwardProgress
+                            scaleX = s
+                            scaleY = s
+                        },
+                ) {
+                    PressIcon(
+                        icon = MiuixIcons.Symbol.ChevronForward.toImageVector(),
+                        description = tr("前进"),
+                        enabled = true,
+                        buttonSize = size,
+                        onClick = onForward,
+                    )
+                }
+            }
+        }
     }
 }
 

@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -594,6 +597,42 @@ object LiquidGlassMaterial : AppMaterial {
             deformable = false,
         ) {
             Text(text = text, color = textColor, style = MiuixTheme.textStyles.button)
+        }
+    }
+
+    @Composable
+    override fun Chip(
+        text: String, onClick: () -> Unit, backdrop: LiquidBackdrop?, modifier: Modifier, enabled: Boolean,
+    ) {
+        if (backdrop == null) {
+            MiuixGlassMaterial.Chip(text, onClick, backdrop, modifier, enabled)
+            return
+        }
+        // LiquidGlassSurface 的内部内容是 matchParentSize，必须由调用方给出明确宽度；
+        // 按文字宽度 + 左右 12dp 内边距算出胶囊宽度，避免在 Row 里被量成 0 宽而“消失”。
+        val textMeasurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val chipWidth = remember(text, density) {
+            with(density) {
+                textMeasurer.measure(AnnotatedString(text), TextStyle(fontSize = 13.sp)).size.width.toDp()
+            } + 24.dp
+        }
+        LiquidGlassSurface(
+            onClick = onClick,
+            backdrop = backdrop,
+            modifier = modifier.height(32.dp).width(chipWidth),
+            tint = MiuixTheme.colorScheme.surfaceContainer,
+            tintAlpha = 0.35f,
+            enabled = enabled,
+            deformable = false,
+        ) {
+            Text(
+                text = text,
+                fontSize = 13.sp,
+                color = MiuixTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = 12.dp),
+                maxLines = 1,
+            )
         }
     }
 }

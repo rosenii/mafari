@@ -290,6 +290,7 @@ internal fun BrowserUiState.BrowserContentLayer(
                     pinBottom = settings.homePinBottom,
                     onPinBottomChange = { settings.updateHomePinBottom(it) },
                     onPullDown = onHomePullDown,
+                    onPullProgress = { searchPullProgress = it },
                 )
                 }
             }
