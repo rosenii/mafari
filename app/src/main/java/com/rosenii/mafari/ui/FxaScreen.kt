@@ -363,6 +363,21 @@ fun FxaScreen(
                     }
                 }
                 item {
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    var copied by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                    top.yukonga.miuix.kmp.basic.Card(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                        ArrowPreference(
+                            title = tr("复制诊断日志"),
+                            summary = if (copied) tr("已复制") else tr("掉登录时复制后反馈；已隐藏邮箱和令牌"),
+                            onClick = {
+                                val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+                                cm?.setPrimaryClip(android.content.ClipData.newPlainText("fxa", com.rosenii.mafari.sync.fxa.FxaDiag.read()))
+                                copied = true
+                            },
+                        )
+                    }
+                }
+                item {
                     FxaHintText(
                         tr("同步书签、历史记录、标签页和密码，使用 Firefox 官方 Sync 协议，账号数据端到端加密。\n") +
                             tr("书签和历史记录只增不删：Firefox 中的书签会出现在「{0}」分组，本地书签会推送到「移动设备书签」。\n", FxaBookmarkBridge.PULL_ROOT) +

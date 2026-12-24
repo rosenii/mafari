@@ -164,7 +164,21 @@ internal object FxaApi {
                     if (request.headers.keys.none { it.equals("user-agent", ignoreCase = true) }) builder.header("User-Agent", ua)
                 }
 
-                client.newCall(builder.build()).execute().use { r ->
+                val call = client.newCall(builder.build())
+                val target = "$method ${call.request().url.host}${call.request().url.encodedPath}"
+                val response = try {
+                    call.execute()
+                } catch (t: Throwable) {
+                    FxaDiag.add("HTTP $target 失败 ${t.javaClass.simpleName}: ${t.message}")
+                    throw t
+                }
+                response.use { r ->
+                    var detail = ""
+                    if (r.code >= 400) runCatching {
+                        val j = org.json.JSONObject(r.peekBody(4096).string())
+                        detail = " errno=${j.optString("errno")} ${j.optString("message")}"
+                    }
+                    FxaDiag.add("HTTP $target -> ${r.code}$detail")
                     val headers = linkedMapOf<String, String>()
                     r.headers.forEach { (k, v) ->
                         val key = k.lowercase()
@@ -191,6 +205,26 @@ internal object FxaApi {
             .onFailure { httpInitError = tr("Rust 组件初始化失败：") + (it.cause?.message ?: it.message ?: it.javaClass.simpleName) }
     }
 
+    private var logSinkInstalled = false
+
+    /** 把 SDK 自己的 INFO 及以上日志（状态机、认证错误）也收进诊断日志。 */
+    private fun installLogSink() {
+        if (logSinkInstalled) return
+        logSinkInstalled = true
+        mozilla.components.support.base.log.Log.addSink(object : mozilla.components.support.base.log.sink.LogSink {
+            override fun log(
+                priority: mozilla.components.support.base.log.Log.Priority,
+                tag: String?,
+                throwable: Throwable?,
+                message: String,
+            ) {
+                if (priority.value < android.util.Log.INFO) return
+                val cause = throwable?.let { " | ${it.javaClass.simpleName}: ${it.message}" }.orEmpty()
+                FxaDiag.add("SDK ${tag.orEmpty()}: $message$cause")
+            }
+        })
+    }
+
     private fun installHttpClient() {
         runCatching { initBackend(OkHttpBackend()) }
             .onFailure { httpInitError = it.cause?.message ?: it.message ?: it.javaClass.simpleName }
@@ -204,6 +238,8 @@ internal object FxaApi {
     suspend fun start(context: Context, l: Listener) = startMutex.withLock {
         if (started) return@withLock
         ctx = context.applicationContext
+        FxaDiag.init(ctx)
+        installLogSink()
         initRustComponentsEarly()
         installHttpClient()
         try {
@@ -256,7 +292,10 @@ internal object FxaApi {
                 // 默认头像不取：界面用自带的灰色头像图标；自定义头像是 Mozilla 头像服务器上的 https 地址
                 profile.avatar?.takeIf { !it.isDefault }?.url,
             )
-            override fun onLoggedOut() = l.onLoggedOut()
+            override fun onLoggedOut() {
+                FxaDiag.add("SDK 回调 onLoggedOut")
+                l.onLoggedOut()
+            }
             override fun onAuthenticationProblems() { if (!settling) l.onProblem() }
             override fun onReady(authenticatedAccount: OAuthAccount?) { if (!settling) l.onReady(authenticatedAccount != null) }
         })
@@ -289,12 +328,14 @@ internal object FxaApi {
         try {
             // SDK 恢复连接时任何错误（含断网）都会进入 AuthIssues 并删除 refresh token，所以启动前先留底
             guard.snapshot()
+            FxaDiag.add("开始恢复 此前已登录=$previouslySignedIn 本地有状态=${guard.hasState()}")
             val retryDelays = longArrayOf(1_500L, 4_000L, 10_000L)
             var attempt = 0
             while (true) {
                 try {
                     manager.start()
                 } catch (t: Throwable) {
+                    FxaDiag.add("manager.start 异常 ${t.javaClass.simpleName}: ${t.message}")
                     guard.restore()
                     // start() 异常可能令 SDK 状态机停留在进行中状态；重建管理器再交给上层重试。
                     runCatching {
@@ -314,6 +355,11 @@ internal object FxaApi {
                 val restored = needsReauth && guard.restore()
                 val retry = attempt < retryDelays.size &&
                     (restored || (account == null && previouslySignedIn && !needsReauth))
+
+                FxaDiag.add(
+                    "第${attempt + 1}次结果 有账号=${account != null} 需重新认证=$needsReauth " +
+                        "已放回留底=$restored 本地有状态=${guard.hasState()} 继续重试=$retry",
+                )
 
                 if (!retry) {
                     if (needsReauth) listener.onProblem()

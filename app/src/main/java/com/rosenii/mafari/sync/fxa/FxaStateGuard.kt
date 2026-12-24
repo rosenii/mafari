@@ -18,6 +18,8 @@ internal class FxaStateGuard(context: Context) {
     private val state = context.getSharedPreferences("fxaStateAC_kp_post_m", Context.MODE_PRIVATE)
     private val backup = context.getSharedPreferences("mafari_fxa_guard", Context.MODE_PRIVATE)
 
+    fun hasState(): Boolean = state.contains(KEY)
+
     fun snapshot() {
         if (restore()) return
         val current = state.getString(KEY, null) ?: return
