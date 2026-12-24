@@ -74,6 +74,7 @@ internal fun BrowserUiState.BrowserContentLayer(
     pushPage: (AppRoute) -> Unit,
     /** 首页在顶部时继续下拉：展开地址栏进入搜索并弹出键盘 */
     onHomePullDown: () -> Unit = {},
+    onHomePullCancel: () -> Unit = {},
 ) {
     val swipeHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val swipeScope = androidx.compose.runtime.rememberCoroutineScope()
@@ -290,6 +291,7 @@ internal fun BrowserUiState.BrowserContentLayer(
                     pinBottom = settings.homePinBottom,
                     onPinBottomChange = { settings.updateHomePinBottom(it) },
                     onPullDown = onHomePullDown,
+                    onPullCancel = onHomePullCancel,
                     onPullProgress = { searchPullProgress = it },
                 )
                 }

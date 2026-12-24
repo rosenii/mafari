@@ -276,10 +276,11 @@ internal fun buildSettingsIndex(
 
     tab = SETTINGS_TAB_MORE
     group = tr("数据")
+    row("Firefox帐户同步", com.rosenii.mafari.engine.EngineSupport.SYNC_BUNDLED)
     row("备份与同步")
     sub(
         "备份与同步", actions.backup,
-        "Firefox帐户同步", "默认加密口令", "自动推送同步", "备份内容", "WebDAV 服务器", "Git 仓库", "导出备份", "从文件恢复", "加密方案",
+        "默认加密口令", "自动推送同步", "备份内容", "WebDAV 服务器", "Git 仓库", "导出备份", "从文件恢复", "加密方案",
     )
     row("清理缓存")
     row("自动清理")

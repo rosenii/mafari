@@ -159,11 +159,10 @@ private data class ProfileRow(val id: String, val title: String, val subtitle: S
 
 /** 设置 → 备份与同步：本地备份与恢复；云同步（WebDAV / Git）。 */
 @Composable
-fun BackupScreen(onBack: () -> Unit, onOpenFxa: () -> Unit = {}, blurEnabled: Boolean = true) {
+fun BackupScreen(onBack: () -> Unit, blurEnabled: Boolean = true) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // 本页要显示 / 使用 Firefox 登录状态：冷启动不初始化同步，这里按需后台预热（已预热则无操作；没登录过的用户不会初始化）
-    LaunchedEffect(Unit) { if (EngineSupport.SYNC_BUNDLED) FxaSync.warmUp(context) }
 
     val backdrop = rememberLayerBackdrop()
     val liquidBackdrop = rememberKyantBackdrop()
@@ -520,27 +519,6 @@ fun BackupScreen(onBack: () -> Unit, onOpenFxa: () -> Unit = {}, blurEnabled: Bo
                         bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
                     ),
                 ) {
-                    // ———— Firefox同步（置顶）————
-                    if (EngineSupport.SYNC_BUNDLED) {
-                        item { SmallTitle(text = tr("Firefox同步")) }
-                        item {
-                            Card(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                                insideMargin = PaddingValues(0.dp),
-                            ) {
-                                val fxa = FxaSync.ui
-                                ArrowPreference(
-                                    title = tr("Firefox帐户同步"),
-                                    summary = when (fxa) {
-                                        is FxaUi.SignedIn -> tr("已登录") + fxa.email.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
-                                        is FxaUi.NeedsReauth -> tr("登录已失效，点击重新登录")
-                                        else -> tr("登录Mozilla账号，同步您的Firefox数据")
-                                    },
-                                    onClick = onOpenFxa,
-                                )
-                            }
-                        }
-                    }
                     // ———— 口令与备份配置：默认加密口令 + 自动推送同步 + 备份内容 ————
                     item { SmallTitle(text = tr("口令与备份配置")) }
                     item {

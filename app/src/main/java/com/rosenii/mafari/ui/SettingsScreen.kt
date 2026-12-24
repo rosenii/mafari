@@ -5,6 +5,8 @@
 
 package com.rosenii.mafari.ui
 
+import androidx.compose.ui.res.vectorResource
+import com.rosenii.mafari.R
 import com.rosenii.mafari.util.advancedMaterialSupported
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleClip
@@ -198,6 +200,7 @@ fun SettingsScreen(
     onOpenPasswords: () -> Unit = {},
     onOpenBookmarks: () -> Unit,
     onOpenBackup: () -> Unit = {},
+    onOpenFxa: () -> Unit = {},
     onOpenAutoClean: () -> Unit = {},
     onOpenAbout: () -> Unit,
     /** 「使用指南」：重新打开新用户引导（由 BrowserScreen 实现：退回浏览主界面并盖上引导）。 */
@@ -819,6 +822,22 @@ fun SettingsScreen(
                                 .padding(horizontal = 12.dp),
                             insideMargin = PaddingValues(0.dp),
                         ) {
+                            if (EngineSupport.SYNC_BUNDLED) {
+                                LaunchedEffect(Unit) { FxaSync.warmUp(context) }
+                                SettingsAnchor("Firefox帐户同步") {
+                                    val fxa = FxaSync.ui
+                                    SettingsRow(
+                                        title = tr("Firefox帐户同步"),
+                                        startAction = settingsIcon(ImageVector.vectorResource(R.drawable.ic_fox), IconOrange),
+                                        summary = when (fxa) {
+                                            is FxaUi.SignedIn -> tr("已登录") + fxa.email.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+                                            is FxaUi.NeedsReauth -> tr("登录已失效，点击重新登录")
+                                            else -> tr("登录Mozilla账号，同步您的Firefox数据")
+                                        },
+                                        onClick = onOpenFxa,
+                                    )
+                                }
+                            }
                             SettingsAnchor("备份与同步") {
                                 SettingsRow(
                                     title = tr("备份与同步"),

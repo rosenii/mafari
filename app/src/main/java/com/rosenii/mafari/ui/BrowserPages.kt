@@ -66,6 +66,7 @@ internal fun BrowserNav.SubPage(route: AppRoute) {
                 onOpenPrivacyEnhance = { pushPage(AppRoute.PrivacyEnhancePage) },
                 onOpenBookmarks = { pushPage(AppRoute.Library(0)) },
                 onOpenBackup = { pushPage(AppRoute.BackupPage) },
+                onOpenFxa = { pushPage(AppRoute.FxaPage) },
                 onOpenAutoClean = { pushPage(AppRoute.AutoCleanPage) },
                 onOpenAbout = { pushPage(AppRoute.About) },
                 onOpenGuide = onOpenGuide,
@@ -170,7 +171,6 @@ internal fun BrowserNav.SubPage(route: AppRoute) {
         AppRoute.BackupPage -> {
             BackupScreen(
                 onBack = { popPage() },
-                onOpenFxa = { pushPage(AppRoute.FxaPage) },
                 blurEnabled = settings.blurEnabled,
             )
         }

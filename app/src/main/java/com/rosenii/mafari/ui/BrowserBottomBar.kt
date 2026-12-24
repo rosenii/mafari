@@ -430,15 +430,18 @@ internal fun BottomBar(
      * 带弹簧动画。默认样式（悬浮胶囊，顶部 / 底部）开启，其余样式保持原样。
      */
     expandOnEdit: Boolean = false,
+    /** 外层给出的展开进度（首页下拉时跟手）；null = 按 [editing] 自己做弹簧 */
+    expandProgress: androidx.compose.runtime.State<Float>? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     // 展开进度 0..1：只在布局 / 绘制阶段读取（State 传下去），弹簧逐帧变化不会让整条栏重组。
     // 弹簧参数与外层胶囊宽度动画（BrowserFloatingBar 的 dynamicBottomBarWidth）一致，两者同步伸缩
-    val expand = animateFloatAsState(
+    val ownExpand = animateFloatAsState(
         targetValue = if (expandOnEdit && editing) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
         label = "addressExpand",
     )
+    val expand = expandProgress ?: ownExpand
     val shape = RoundedCornerShape(29.dp)
     val showRefresh = shouldShowAddressRefresh(address = address, loading = loading, editing = editing)
     val downloadVisible = download?.visible == true

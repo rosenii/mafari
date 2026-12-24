@@ -5,6 +5,11 @@
 
 package com.rosenii.mafari.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.layout.layout
+import kotlinx.coroutines.flow.collectLatest
+import kotlin.math.roundToInt
 import com.rosenii.mafari.appContainer
 import com.rosenii.mafari.i18n.tr
 import com.rosenii.mafari.browser.AppRoute
@@ -121,6 +126,23 @@ internal fun BoxScope.BrowserFloatingBar(
     // 首页下拉时搜索页先以“预览”形式跟手滑入，松手过阈值才切到可交互输入态
     val searchRevealActive by remember {
         androidx.compose.runtime.derivedStateOf { editing || ui.searchPullProgress > 0.001f }
+    }
+    // 地址栏展开进度 0..1：下拉时直接跟手（56dp 处展开完毕），松手 / 点击进出输入态时从当前值弹簧过渡
+    val editExpand = remember { Animatable(if (ui.editing) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        snapshotFlow { if (ui.editing) -1f else ui.searchPullProgress }.collectLatest { p ->
+            if (p > 0f) {
+                editExpand.snapTo((p * 160f / 56f).coerceAtMost(1f))
+            } else {
+                editExpand.animateTo(
+                    if (p < 0f) 1f else 0f,
+                    spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+                )
+            }
+        }
+    }
+    val quickInputShown by remember {
+        androidx.compose.runtime.derivedStateOf { ui.editing || editExpand.value > 0.001f }
     }
     // 默认样式（悬浮胶囊，顶部 / 底部）：输入地址时地址栏展开盖住其余按钮；键盘收起后退出输入态、按钮恢复。
     // 只有「键盘出现过又收起」才退出：刚进入输入态、键盘还没弹出来的那一小段不会被误判
@@ -253,8 +275,7 @@ internal fun BoxScope.BrowserFloatingBar(
         val requestedBarWidth = fixedToolbarWidth + measuredAddressWidth + loadingIndicatorWidth + refreshWidth + readerWidth
         // 显式比较 Dp，避免当前 Kotlin/Compose 版本对 coerceAtMost 的错误重载推断。
         // 默认样式输入地址时胶囊撑满可用宽度（地址栏占满整条，其余按钮被盖住），退出后弹簧收回按文字伸缩的宽度
-        val targetBarWidth = if (expandOnEdit && editing) maxWidth
-        else if (requestedBarWidth < maxWidth) requestedBarWidth else maxWidth
+        val targetBarWidth = if (requestedBarWidth < maxWidth) requestedBarWidth else maxWidth
         val animatedBarWidth by animateDpAsState(
             targetValue = targetBarWidth,
             animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
@@ -347,7 +368,22 @@ internal fun BoxScope.BrowserFloatingBar(
                 modifier = Modifier
                     .align(if (barOnTop) Alignment.TopCenter else Alignment.BottomCenter)
                     // 悬浮：宽度随地址文字弹簧伸缩；停靠 / 输入地址时整宽，平铺到屏幕边缘
-                    .then(if (style.docked || editing) Modifier.fillMaxWidth() else Modifier.width(animatedBarWidth))
+                    .then(
+                        when {
+                            style.docked -> Modifier.fillMaxWidth()
+                            // 在文字宽度和整宽之间按展开进度插值；只在布局阶段读取
+                            expandOnEdit -> Modifier.layout { measurable, constraints ->
+                                val base = animatedBarWidth.roundToPx()
+                                val f = editExpand.value.coerceIn(0f, 1f)
+                                val w = (base + (constraints.maxWidth - base) * f).roundToInt()
+                                    .coerceIn(0, constraints.maxWidth)
+                                val placeable = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
+                                layout(w, placeable.height) { placeable.place(0, 0) }
+                            }
+                            editing -> Modifier.fillMaxWidth()
+                            else -> Modifier.width(animatedBarWidth)
+                        },
+                    )
                     // 在底栏上朝屏幕边缘滑动（靠下向下 / 靠上向上）主动收起；左右滑动缩小为搜索圆钮；
                     // 朝屏幕中间快速一扫（靠下快速上扫 / 靠上快速下扫）把底栏换到另一侧并记进设置。
                     // 编辑地址时不挂这组手势：横向拖动要留给输入框（移动光标 / 滚动文字），
@@ -429,7 +465,7 @@ internal fun BoxScope.BrowserFloatingBar(
         // 三段式画在中间地址栏胶囊上（见 SplitBar）；「始终最小化」仍用页面顶部的进度条
         val barLoad: (() -> Float)? = if (tab.loading && !alwaysMin && !barHidden) ({ tab.progress }) else null
         // 快捷输入胶囊放在底栏同一列里，紧贴地址栏上方；随底栏一起做键盘避让 / 收起动画
-        if (editing && SearchUiSettings.master && SearchUiSettings.quickInput) {
+        if (quickInputShown && SearchUiSettings.master && SearchUiSettings.quickInput) {
             CompositionLocalProvider(LocalPageGlassBackdrop provides glassBackdrop) {
                 SearchSuffixChips(
                     onInsert = { suffix ->
@@ -439,6 +475,12 @@ internal fun BoxScope.BrowserFloatingBar(
                     },
                     liquidBackdrop = if (settings.liquidGlass) barLiquidBackdrop else null,
                     modifier = Modifier
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            val f = editExpand.value.coerceIn(0f, 1f)
+                            layout(placeable.width, (placeable.height * f).roundToInt()) { placeable.place(0, 0) }
+                        }
+                        .graphicsLayer { alpha = editExpand.value.coerceIn(0f, 1f) }
                         .then(
                             if (style.docked) {
                                 Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
@@ -585,6 +627,7 @@ internal fun BoxScope.BrowserFloatingBar(
         } else BottomBar(
             drawSurface = false,
             expandOnEdit = expandOnEdit,
+            expandProgress = if (expandOnEdit) editExpand.asState() else null,
             metrics = metrics,
             blurEnabled = settings.blurEnabled,
             liquid = if (settings.liquidGlass) barLiquidBackdrop else null,

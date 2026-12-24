@@ -476,6 +476,8 @@ internal fun StartPage(
     onPullDown: () -> Unit = {},
     /** 下拉呼出搜索页的实时进度（0..1）：用于让搜索页跟随手指滑入 / 滑出 */
     onPullProgress: (Float) -> Unit = {},
+    /** 过阈值后（已唤起键盘）又往回拖：撤销输入态 */
+    onPullCancel: () -> Unit = {},
 ) {
     val density = LocalDensity.current
     val gapPx = with(density) { 14.dp.toPx() }
@@ -554,7 +556,9 @@ internal fun StartPage(
     val pullHaptic = LocalHapticFeedback.current
     val pullThresholdPx = with(density) { 72.dp.toPx() }
     val pullMaxPx = with(density) { 160.dp.toPx() }
+    val pullDisarmPx = with(density) { 56.dp.toPx() }
     val onPullDownState = rememberUpdatedState(onPullDown)
+    val onPullCancelState = rememberUpdatedState(onPullCancel)
     val onPullProgressState = rememberUpdatedState(onPullProgress)
     val pullScope = rememberCoroutineScope()
     var pull by remember { mutableFloatStateOf(0f) }
@@ -568,9 +572,15 @@ internal fun StartPage(
                 settle = null
                 pull = v
                 onPullProgressState.value((v / pullMaxPx).coerceIn(0f, 1f))
-                val nowArmed = v >= pullThresholdPx
-                if (nowArmed && !armed) pullHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                armed = nowArmed
+                // 一过阈值立即进入输入态、唤起键盘，不等松手；留回差避免在阈值附近反复弹收
+                if (!armed && v >= pullThresholdPx) {
+                    armed = true
+                    pullHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onPullDownState.value()
+                } else if (armed && v < pullDisarmPx) {
+                    armed = false
+                    onPullCancelState.value()
+                }
             }
 
             fun settleBack() {
@@ -588,8 +598,6 @@ internal fun StartPage(
             /** 松手时已过阈值：把搜索页补全滑入，动画结束后再进入输入态；期间再次拖动会取消此 Job 并接管 */
             fun settleOpen() {
                 settle?.cancel()
-                // 松手过阈值先进入输入态并唤起键盘，让键盘动画与搜索页剩余滑入并行，不再等滑入结束才弹键盘
-                onPullDownState.value()
                 settle = pullScope.launch {
                     val from = pull
                     val target = maxOf(pull, pullMaxPx)

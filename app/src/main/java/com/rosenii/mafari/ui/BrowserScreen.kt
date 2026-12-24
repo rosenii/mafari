@@ -481,6 +481,7 @@ fun BrowserScreen(
 
     // 键盘收起（返回键 / 手势）后退出编辑态，否则地址栏会一直停在旧内容上
     val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
+    val softKeyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     var imeWasVisible by remember { mutableStateOf(false) }
     LaunchedEffect(imeBottom > 0) {
         val visible = imeBottom > 0
@@ -862,6 +863,13 @@ fun BrowserScreen(
             bottomReserveFactor = bottomReserveFactor,
             animatedTopPadding = { animatedTopPadding },
             pushPage = ::pushPage,
+            onHomePullCancel = {
+                if (editing && !addressDirty) {
+                    editing = false
+                    focus.clearFocus()
+                    softKeyboard?.hide()
+                }
+            },
             // 首页下拉：与「搜索」快捷方式一致——展开底栏、进入地址编辑并弹键盘（已在编辑 / 有弹层时忽略）
             onHomePullDown = {
                 if (!editing && sheet == Sheet.None && tab.url.isEmpty()) {
