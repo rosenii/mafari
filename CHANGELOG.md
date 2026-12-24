@@ -1,4 +1,6 @@
 # Changelog
+## [2.3.4]
+- 新增：为webview内核版实验性支持ECH和安全DNS
 ## [2.3.3]
 - 修复：彻底修复 Firefox账户在webview内核上的掉登录的问题
 - 调整：Firefox账户同步移至一级目录
