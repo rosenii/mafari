@@ -28,10 +28,12 @@ internal class EchTarget(val ech: ByteArray, val addresses: List<InetAddress>)
 internal object EchDns {
     private const val FRESH_MS = 5 * 60_000L
     private const val STALE_MS = 60 * 60_000L
+    /** 查询失败的短期记忆：避免每次打开页面都重新等一遍超时 */
+    private const val FAIL_MS = 30_000L
     private const val HTTPS_TYPE = 65
     private const val SYSTEM_TIMEOUT_S = 5L
 
-    private class Entry(val target: EchTarget?, val at: Long)
+    private class Entry(val target: EchTarget?, val at: Long, val failed: Boolean = false)
     private val cache = ConcurrentHashMap<String, Entry>()
     /** 同一域名并发查询只发一次（页面的一批子资源会同时到达） */
     private val inFlight = ConcurrentHashMap<String, FutureTask<EchTarget?>>()
@@ -40,28 +42,35 @@ internal object EchDns {
     fun forget(host: String) { cache.remove(host) }
     fun clear() = cache.clear()
 
-    /** null = 该站没有发布 ECH，或查询失败（失败不缓存）。过期不久的结果先用着，后台刷新 */
-    fun lookup(host: String): EchTarget? {
+    /**
+     * null = 该站没有发布 ECH，或查询失败。过期不久的结果先用着，后台刷新。
+     * [required]：调用方拿不到结果就会拦截页面（域名列表模式），不使用失败记忆，每次都重新查。
+     */
+    fun lookup(host: String, required: Boolean = false): EchTarget? {
         val entry = cache[host]
         if (entry != null) {
             val age = System.currentTimeMillis() - entry.at
-            if (age < FRESH_MS) return entry.target
-            if (age < STALE_MS) {
-                val (task, created) = task(host)
-                if (created) pool.execute(task)
-                return entry.target
+            if (entry.failed) {
+                if (!required && age < FAIL_MS) return null
+            } else {
+                if (age < FRESH_MS) return entry.target
+                if (age < STALE_MS) {
+                    val (task, created) = task(host, false)
+                    if (created) pool.execute(task)
+                    return entry.target
+                }
             }
         }
-        val (task, created) = task(host)
+        val (task, created) = task(host, required)
         if (created) task.run()
         return runCatching { task.get() }.getOrNull()
     }
 
-    private fun task(host: String): Pair<FutureTask<EchTarget?>, Boolean> {
+    private fun task(host: String, required: Boolean): Pair<FutureTask<EchTarget?>, Boolean> {
         lateinit var created: FutureTask<EchTarget?>
         created = FutureTask {
             try {
-                fetch(host)
+                fetch(host, required)
             } finally {
                 inFlight.remove(host, created)
             }
@@ -70,20 +79,35 @@ internal object EchDns {
         return if (running != null) running to false else created to true
     }
 
-    private fun fetch(host: String): EchTarget? = runCatching {
+    private fun fetch(host: String, required: Boolean): EchTarget? = runCatching {
         val url = SecureDns.echUrl()
-        val target = if (url == null) {
+        // DoH 刚刚连不上：「优先」模式下先直接用系统 DNS，不再逐个域名等超时
+        val skipped = url != null && !required && SecureDns.cooling()
+        var fellBack = skipped
+        val target = if (url == null || skipped) {
             fetchSystem(host)
         } else {
             runCatching { fetchDoh(url, host) }.getOrElse {
                 if (SecureDns.strict) throw it
+                if (it.isTransportError()) SecureDns.markFailed()
+                fellBack = true
                 Diag.log("ech doh $host failed, use system dns: ${it.message}")
                 fetchSystem(host)
             }
         }
-        cache[host] = Entry(target, System.currentTimeMillis())
+        // 回退到系统 DNS 得到的「没有 ECH」不可靠，只短期记住
+        cache[host] = Entry(target, System.currentTimeMillis(), failed = target == null && fellBack)
         target
-    }.onFailure { Diag.log("ech dns $host failed: ${it.message}") }.getOrNull()
+    }.onFailure {
+        // 后台刷新失败时保留还能用的旧结果
+        val now = System.currentTimeMillis()
+        val old = cache[host]
+        if (old?.target == null || now - old.at >= STALE_MS) cache[host] = Entry(null, now, failed = true)
+        Diag.log("ech dns $host failed: ${it.message}")
+    }.getOrNull()
+
+    /** 网络层错误（超时、连不上）；并行查询的异常会包一层 ExecutionException */
+    private fun Throwable.isTransportError() = this is IOException || cause is IOException
 
     /** HTTPS / A / AAAA 三条并行查；没有 ECH 时不等地址结果 */
     private fun fetchDoh(url: String, host: String): EchTarget? {

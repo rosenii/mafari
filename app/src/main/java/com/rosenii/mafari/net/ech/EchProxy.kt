@@ -135,7 +135,7 @@ object EchProxy {
             domains(app).isNotEmpty() && (SecureDns.active || echActive(app))
         }
         if (needed) {
-            val socket = server ?: ServerSocket(0, 64, InetAddress.getByName("127.0.0.1")).also { s ->
+            val socket = server ?: ServerSocket(0, 256, InetAddress.getByName("127.0.0.1")).also { s ->
                 server = s
                 pool.execute {
                     while (!s.isClosed) {
@@ -164,6 +164,7 @@ object EchProxy {
         var established = false
         try {
             client.soTimeout = 15_000
+            client.tcpNoDelay = true
             val lines = readHead(client)
             val head = lines.first().split(' ')
             if (head.size == 3 && head[0] != "CONNECT" && head[1].startsWith("http://")) {
@@ -176,7 +177,7 @@ object EchProxy {
             val isName = ':' !in host && host.any { it.isLetter() }
             val listed = port == 443 && isName && listMode(context) && matches(context, host)
             // 列表里的站点查不到 ECH 就拦截，不退回明文 SNI
-            val target = if (listed) EchDns.lookup(host) ?: throw IOException("no ECH config for $host") else null
+            val target = if (listed) EchDns.lookup(host, required = true) ?: throw IOException("no ECH config for $host") else null
 
             // 先连上游再回 200：ECH 失败就让页面报错，绝不回落到明文 SNI
             upstream = if (target != null) connectEch(host, target) else connectPlain(host, port)
@@ -205,6 +206,7 @@ object EchProxy {
             val socket = Socket()
             try {
                 socket.connect(InetSocketAddress(address, port), 8_000)
+                socket.tcpNoDelay = true
                 return socket
             } catch (e: Exception) {
                 last = e

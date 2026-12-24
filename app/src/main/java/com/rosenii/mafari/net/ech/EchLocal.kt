@@ -170,7 +170,7 @@ object EchLocal {
         if (!authority.endsWith(SUFFIX) || !path.startsWith("/")) return reply(output, "400 Bad Request").let { false }
         val host = authority.removeSuffix(SUFFIX)
         // 没有 ECH 的站点（比如改写到的子域名）：让 WebView 自己直连
-        if (EchDns.lookup(host) == null) return reply(output, "307 Temporary Redirect", "Location: https://$host$path\r\n").let { false }
+        if (EchDns.lookup(host) == null) return reply(output, "307 Temporary Redirect", "Location: https://$host$path\r\nCache-Control: private, max-age=60\r\n").let { false }
         if (header("Upgrade").equals("websocket", true)) return webSocket(socket, input, host, "$method $path HTTP/1.1", headers).let { false }
         if (header("Transfer-Encoding") != null) return reply(output, "411 Length Required").let { false }
 
@@ -231,17 +231,6 @@ object EchLocal {
         val html = "text/html" in type
         val textual = html || "text/css" in type || "javascript" in type
         val hasBody = method != "HEAD" && response.code != 204 && response.code != 304
-        var data: ByteArray? = null
-        if (textual && hasBody) {
-            // ISO-8859-1 往返保持字节不变（替换内容全是 ASCII），GBK 页面也不会乱码
-            var text = rewrite(String(response.body.bytes(), Charsets.ISO_8859_1))
-            if (html) {
-                text = text.replace(Regex("\\sintegrity=([\"'])[^\"']*\\1"), "")
-                text = text.replace(Regex("((?:src|href|action)=[\"'])//(?![^/\"']*\\.localhost)"), "$1https://")
-            }
-            data = text.toByteArray(Charsets.ISO_8859_1)
-        }
-
         val head = StringBuilder("HTTP/1.1 ${response.code} ${response.message.ifEmpty { "OK" }}\r\n")
         for ((name, value) in response.headers) {
             val v = when (name.lowercase()) {
@@ -257,15 +246,30 @@ object EchLocal {
             }
             head.append(name).append(": ").append(v).append("\r\n")
         }
-        val length = data?.size?.toLong() ?: response.body.contentLength()
+        // 文本边下载边改写，长度事先未知，用分块传输
+        val length = if (textual) -1L else response.body.contentLength()
         val chunked = hasBody && length < 0
         if (chunked) head.append("Transfer-Encoding: chunked\r\n")
         else if (hasBody) head.append("Content-Length: ").append(length).append("\r\n")
         head.append("Connection: ").append(if (keep) "keep-alive" else "close").append("\r\n\r\n")
         output.write(head.toString().toByteArray(Charsets.ISO_8859_1))
         if (!hasBody) return
-        if (data != null) {
-            output.write(data)
+        if (textual) {
+            val integrity = Regex("\\sintegrity=([\"'])[^\"']*\\1")
+            val schemeless = Regex("((?:src|href|action)=[\"'])//(?![^/\"']*\\.localhost)")
+            TextChunks.forEach(response.body.byteStream(), if (html) TextChunks.HTML else TextChunks.CODE) { piece ->
+                var text = rewrite(piece)
+                if (html) text = text.replace(integrity, "").replace(schemeless, "$1https://")
+                // ISO-8859-1 往返保持字节不变（替换内容全是 ASCII），GBK 页面也不会乱码
+                val bytes = text.toByteArray(Charsets.ISO_8859_1)
+                if (bytes.isNotEmpty()) {
+                    output.write("${Integer.toHexString(bytes.size)}\r\n".toByteArray())
+                    output.write(bytes)
+                    output.write("\r\n".toByteArray())
+                    output.flush()
+                }
+            }
+            output.write("0\r\n\r\n".toByteArray())
         } else {
             val source = response.body.byteStream()
             val buffer = ByteArray(16 * 1024)

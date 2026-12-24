@@ -18,7 +18,9 @@ import java.io.DataOutputStream
 import java.net.InetAddress
 import java.net.UnknownHostException
 import java.nio.ByteBuffer
+import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 data class DohProvider(val name: String, val url: String)
@@ -41,6 +43,8 @@ object SecureDns {
 
     private const val TTL_MS = 5 * 60_000L
     private const val RETRY_MS = 30_000L
+    private const val V6_WAIT_MS = 300L
+    private val pool = Executors.newCachedThreadPool { r -> Thread(r, "doh").apply { isDaemon = true } }
     private val client = OkHttpClient.Builder().callTimeout(5, TimeUnit.SECONDS).build()
 
     private class Config(val mode: Int, val url: String?)
@@ -102,22 +106,27 @@ object SecureDns {
     /** 「仅安全 DNS」：DoH 失败时不回退系统 */
     val strict get() = config.mode == STRICT
 
+    /** 「优先」模式下 DoH 刚失败过，暂时不再尝试 */
+    internal fun cooling() = config.mode == PREFER && System.currentTimeMillis() < skipUntil
+    internal fun markFailed() {
+        skipUntil = System.currentTimeMillis() + RETRY_MS
+    }
+
     fun resolve(host: String): List<InetAddress> {
         val current = config
         val url = current.url
         if (url == null || current.mode == OFF || isLocalName(host) || !inScope(host)) return system(host)
         cache[host]?.let { if (System.currentTimeMillis() - it.at < TTL_MS) return it.addresses }
-        if (current.mode == PREFER && System.currentTimeMillis() < skipUntil) return system(host)
+        if (cooling()) return system(host)
 
         val result = runCatching {
-            val v4 = query(url, host, 1)
-            val v6 = runCatching { query(url, host, 28) }.getOrDefault(emptyList())
+            val (v4, v6) = queryAddresses(url, host)
             // IPv4 / IPv6 交错排列，单栈网络也能在前几次尝试里连上
             (0 until maxOf(v4.size, v6.size))
                 .flatMap { listOfNotNull(v4.getOrNull(it), v6.getOrNull(it)) }
                 .map { InetAddress.getByAddress(host, it) }
         }.onFailure {
-            skipUntil = System.currentTimeMillis() + RETRY_MS
+            markFailed()
             Diag.log("doh $host failed: ${it.message}")
         }
         val addresses = result.getOrDefault(emptyList())
@@ -127,6 +136,19 @@ object SecureDns {
         }
         if (current.mode == PREFER) return system(host)
         throw UnknownHostException(host)
+    }
+
+    /** A / AAAA 并行查；拿到 IPv4 后只多等 IPv6 一小会儿 */
+    private fun queryAddresses(url: String, host: String): Pair<List<ByteArray>, List<ByteArray>> {
+        val v6 = pool.submit(Callable { query(url, host, 28) })
+        val v4 = runCatching { query(url, host, 1) }.getOrElse {
+            v6.cancel(true)
+            throw it
+        }
+        val six = runCatching {
+            if (v4.isEmpty()) v6.get() else v6.get(V6_WAIT_MS, TimeUnit.MILLISECONDS)
+        }.getOrDefault(emptyList())
+        return v4 to six
     }
 
     private fun system(host: String) = InetAddress.getAllByName(host).toList()
