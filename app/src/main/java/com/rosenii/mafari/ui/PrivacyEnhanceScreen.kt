@@ -74,6 +74,7 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import com.rosenii.mafari.net.ech.EchProxy
+import com.rosenii.mafari.net.ech.SecureDns
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.basic.Switch
@@ -172,36 +173,6 @@ fun PrivacyEnhanceScreen(settings: AppSettings, onBack: () -> Unit, blurEnabled:
                         checked = settings.sendDnt,
                         onCheckedChange = { settings.updateSendDnt(it) },
                     )
-                    val context = LocalContext.current
-                    var echOn by remember { mutableStateOf(EchProxy.isEnabled(context)) }
-                    AppSwitchPreference(
-                        title = tr("加密客户端问候 (ECH)"),
-                        summary = tr("隐藏访问的域名（WebView 标签）"),
-                        checked = echOn,
-                        onCheckedChange = {
-                            EchProxy.setEnabled(context, it)
-                            echOn = it
-                        },
-                    )
-                    var echGlobal by remember { mutableStateOf(EchProxy.isGlobal(context)) }
-                    if (echOn) {
-                        AppSwitchPreference(
-                            title = tr("全局启用"),
-                            summary = tr("所有支持 ECH 的网站改用本地域名访问"),
-                            checked = echGlobal,
-                            onCheckedChange = {
-                                EchProxy.setGlobal(context, it)
-                                echGlobal = it
-                            },
-                        )
-                        if (!echGlobal) {
-                            ArrowPreference(
-                                title = tr("ECH 域名列表"),
-                                summary = tr("每行一个域名或正则表达式"),
-                                onClick = { showEchDomains = true },
-                            )
-                        }
-                    }
                     AppSwitchPreference(
                         title = tr("清理链接跟踪参数"),
                         summary = tr("点击链接时去掉 utm_*、fbclid、gclid 等点击跟踪参数（WebView 标签）"),
@@ -222,6 +193,110 @@ fun PrivacyEnhanceScreen(settings: AppSettings, onBack: () -> Unit, blurEnabled:
                         onCheckedChange = { settings.updateBlockTrackingScripts(it) },
                         enabled = AdBlock.enabled,
                     )
+                }
+
+                SmallTitle(text = tr("安全 DNS 与 ECH"))
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    insideMargin = PaddingValues(0.dp),
+                ) {
+                    val context = LocalContext.current
+                    var scopeOn by remember { mutableStateOf(EchProxy.isOn(context)) }
+                    var dnsMode by remember { mutableStateOf(SecureDns.mode(context)) }
+                    var echOn by remember { mutableStateOf(EchProxy.isEnabled(context)) }
+                    var echGlobal by remember { mutableStateOf(EchProxy.isGlobal(context)) }
+                    AppSwitchPreference(
+                        title = tr("启用安全 DNS 与 ECH"),
+                        summary = tr("总开关，关闭后安全 DNS 与 ECH 均不生效"),
+                        checked = scopeOn,
+                        onCheckedChange = {
+                            EchProxy.setOn(context, it)
+                            scopeOn = it
+                            // 首次打开会带上默认值，重新读取
+                            dnsMode = SecureDns.mode(context)
+                            echOn = EchProxy.isEnabled(context)
+                        },
+                    )
+                    AnimatedVisibility(
+                        visible = scopeOn,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut(),
+                    ) {
+                        Column {
+                            // 应用范围：安全 DNS 与 ECH 共用
+                            AppDropdownPreference(
+                                backdrop = if (glass) backdrop else null,
+                                title = tr("应用范围"),
+                                summary = if (echGlobal) tr("ECH 网站改用本地域名访问") else null,
+                                items = listOf(tr("全部网站"), tr("仅域名列表")),
+                                selectedIndex = if (echGlobal) 0 else 1,
+                                onSelectedIndexChange = {
+                                    echGlobal = it == 0
+                                    EchProxy.setGlobal(context, echGlobal)
+                                },
+                            )
+                            if (!echGlobal) {
+                                val listEmpty = remember(showEchDomains) { EchProxy.domains(context).isBlank() }
+                                ArrowPreference(
+                                    title = tr("生效域名列表"),
+                                    summary = if (listEmpty) {
+                                        tr("列表为空，当前不对任何网站生效")
+                                    } else {
+                                        tr("安全 DNS 与 ECH 仅对列表内网站生效")
+                                    },
+                                    onClick = { showEchDomains = true },
+                                )
+                            }
+                            if (EchProxy.isSupported()) {
+                                var dnsProvider by remember { mutableStateOf(SecureDns.provider(context)) }
+                                AppDropdownPreference(
+                                    backdrop = if (glass) backdrop else null,
+                                    title = tr("安全 DNS（DoH）"),
+                                    summary = tr("加密域名解析，防运营商篡改与窥探；「仅安全 DNS」下服务不可用时网页将打不开"),
+                                    items = listOf(tr("关闭（跟随系统）"), tr("优先（失败回退系统）"), tr("仅安全 DNS")),
+                                    selectedIndex = dnsMode,
+                                    onSelectedIndexChange = {
+                                        dnsMode = it
+                                        SecureDns.setMode(context, it)
+                                    },
+                                )
+                                if (dnsMode != SecureDns.OFF) {
+                                    AppDropdownPreference(
+                                        backdrop = if (glass) backdrop else null,
+                                        title = tr("DNS 服务商"),
+                                        items = SecureDns.PROVIDERS.map { it.name },
+                                        selectedIndex = dnsProvider,
+                                        onSelectedIndexChange = {
+                                            dnsProvider = it
+                                            SecureDns.setProvider(context, it)
+                                        },
+                                    )
+                                    if (dnsProvider == SecureDns.PROVIDERS.lastIndex) {
+                                        var url by remember { mutableStateOf(SecureDns.custom(context)) }
+                                        TextField(
+                                            value = url,
+                                            onValueChange = {
+                                                url = it
+                                                SecureDns.setCustom(context, it)
+                                            },
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                                            label = tr("DoH 地址（https://…/dns-query）"),
+                                            singleLine = true,
+                                        )
+                                    }
+                                }
+                            }
+                            AppSwitchPreference(
+                                title = tr("加密客户端问候 (ECH)"),
+                                summary = tr("隐藏访问的域名（WebView 标签）"),
+                                checked = echOn,
+                                onCheckedChange = {
+                                    EchProxy.setEnabled(context, it)
+                                    echOn = it
+                                },
+                            )
+                        }
+                    }
                 }
 
                 SmallTitle(text = tr("指纹保护"))
@@ -474,7 +549,7 @@ private fun EchDomainsDialog(show: Boolean, backdrop: Backdrop?, onDismiss: () -
     var error by remember(show) { mutableStateOf<String?>(null) }
     AppGlassDialog(
         show = show,
-        title = tr("ECH 域名列表"),
+        title = tr("生效域名列表"),
         summary = tr("每行一条。纯域名含子域名，例：example.com；正则匹配完整主机名，例：(www|cdn)\\.example\\.(com|net)"),
         backdrop = backdrop,
         onDismissRequest = onDismiss,

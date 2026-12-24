@@ -221,7 +221,7 @@ internal fun buildSettingsIndex(
     row("隐私增强保护", !gecko)
     sub(
         "隐私增强保护", actions.privacyEnhance,
-        "发送禁止跟踪请求", "禁用 WebRTC", "拦截跟踪与统计", "指纹保护", "Canvas 指纹", "WebGL 指纹", "Audio 指纹", "Fonts 指纹",
+        "发送禁止跟踪请求", "启用安全 DNS 与 ECH", "应用范围", "安全 DNS（DoH）", "DNS 服务商", "加密客户端问候 (ECH)", "禁用 WebRTC", "拦截跟踪与统计", "指纹保护", "Canvas 指纹", "WebGL 指纹", "Audio 指纹", "Fonts 指纹",
         "未预注册页面的兜底", "保护豁免站点",
         visible = !gecko,
     )

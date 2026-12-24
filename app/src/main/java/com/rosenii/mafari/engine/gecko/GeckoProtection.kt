@@ -87,16 +87,7 @@ object GeckoProtection {
     var ech by mutableStateOf(false)
         private set
 
-    data class DohProvider(val name: String, val url: String)
-
-    val DOH_PROVIDERS = listOf(
-        DohProvider("Cloudflare", "https://mozilla.cloudflare-dns.com/dns-query"),
-        DohProvider(tr("阿里 DNS"), "https://dns.alidns.com/dns-query"),
-        DohProvider(tr("腾讯 DNSPod"), "https://doh.pub/dns-query"),
-        DohProvider("Google", "https://dns.google/dns-query"),
-        DohProvider("Quad9", "https://dns.quad9.net/dns-query"),
-        DohProvider(tr("自定义"), ""),
-    )
+    val DOH_PROVIDERS = com.rosenii.mafari.net.ech.SecureDns.PROVIDERS
 
     private var prefs: SharedPreferences? = null
 

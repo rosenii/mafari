@@ -2770,3 +2770,18 @@ Media3 高级选项	Media3 advanced options
 沉浸式浏览体验	Immersive browsing
 暂时连不上 Firefox 帐户服务，稍后自动重试（登录信息已保留）	Can’t reach Firefox account services. Will retry automatically (your sign-in is kept).
 在新标签页打开链接	Open link in new tab
+安全 DNS 与 ECH	Secure DNS & ECH
+启用安全 DNS 与 ECH	Enable Secure DNS & ECH
+总开关，关闭后安全 DNS 与 ECH 均不生效	Master switch; when off, neither Secure DNS nor ECH applies
+应用范围	Scope
+ECH 网站改用本地域名访问	ECH sites are accessed through a local domain
+全部网站	All sites
+仅域名列表	Listed domains only
+加密客户端问候 (ECH)	Encrypted Client Hello (ECH)
+隐藏访问的域名（WebView 标签）	Hide visited domains (WebView tabs)
+所有支持 ECH 的网站改用本地域名访问	Access all ECH-capable sites through a local domain
+ECH 域名列表	ECH domain list
+每行一个域名或正则表达式	One domain or regular expression per line
+生效域名列表	Applied domain list
+列表为空，当前不对任何网站生效	The list is empty, so no sites are affected
+安全 DNS 与 ECH 仅对列表内网站生效	Secure DNS and ECH apply only to listed sites

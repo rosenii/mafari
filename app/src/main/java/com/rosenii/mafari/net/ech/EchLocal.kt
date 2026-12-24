@@ -100,10 +100,12 @@ object EchLocal {
                     EchDns.lookup(hostname)?.addresses ?: throw UnknownHostException(hostname)
             })
             .sslSocketFactory(EchFactory, EchProxy.systemTrust)
-            .protocols(listOf(Protocol.HTTP_1_1))
+            .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
             .followRedirects(false)
             .followSslRedirects(false)
             .readTimeout(0, TimeUnit.SECONDS)
+            // 不设读超时时，靠 PING 发现并丢弃已失效的 HTTP/2 连接（如切换网络后）
+            .pingInterval(20, TimeUnit.SECONDS)
             .build()
     }
 
@@ -111,7 +113,8 @@ object EchLocal {
     private object EchFactory : SSLSocketFactory() {
         override fun createSocket(s: Socket, host: String, port: Int, autoClose: Boolean): Socket {
             val target = EchDns.lookup(host) ?: throw IOException("no ECH config for $host")
-            return EchProxy.echSocket(s, host, port, target.ech)
+            // 握手在这里就完成了，ALPN 必须此时给全，OkHttp 之后再设置已经不起作用
+            return EchProxy.echSocket(s, host, port, target.ech, arrayOf("h2", "http/1.1"))
         }
         private fun unsupported(): Nothing = throw IOException("unsupported")
         override fun getDefaultCipherSuites() = (SSLSocketFactory.getDefault() as SSLSocketFactory).defaultCipherSuites
