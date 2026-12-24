@@ -44,6 +44,8 @@ import com.rosenii.mafari.data.SEARCH_ENGINES
 import com.rosenii.mafari.net.GitHubAccelerate
 import com.rosenii.mafari.data.rememberSearchIcon
 import com.rosenii.mafari.engine.EngineSupport
+import com.rosenii.mafari.sync.fxa.FxaSync
+import com.rosenii.mafari.sync.fxa.FxaUi
 import com.rosenii.mafari.engine.gecko.GeckoDebug
 import com.rosenii.mafari.engine.gecko.GeckoProtection
 import com.rosenii.mafari.engine.gecko.GeckoRuntimeHolder
