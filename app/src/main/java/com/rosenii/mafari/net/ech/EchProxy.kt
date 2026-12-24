@@ -269,6 +269,11 @@ object EchProxy {
         return head.toString().split("\r\n")
     }
 
+    /** 复用同一个上下文，TLS 会话缓存才有效（重连时简化握手） */
+    private val clientContext by lazy {
+        SSLContext.getInstance("TLS", conscrypt).apply { init(null, arrayOf(PolicyTrustManager(systemTrust)), null) }
+    }
+
     internal fun echSocket(
         raw: Socket,
         host: String,
@@ -277,9 +282,7 @@ object EchProxy {
         // 默认只用 HTTP/1.1：经 connectEch 的调用方直接对拷 HTTP/1.1 字节
         alpn: Array<String> = arrayOf("http/1.1"),
     ): SSLSocket {
-        val context = SSLContext.getInstance("TLS", conscrypt)
-        context.init(null, arrayOf(PolicyTrustManager(systemTrust)), null)
-        val socket = context.socketFactory.createSocket(raw, host, port, true) as SSLSocket
+        val socket = clientContext.socketFactory.createSocket(raw, host, port, true) as SSLSocket
         Conscrypt.setEchConfigList(socket, ech)
         Conscrypt.setApplicationProtocols(socket, alpn)
         socket.startHandshake()

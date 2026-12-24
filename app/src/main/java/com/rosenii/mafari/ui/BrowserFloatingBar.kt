@@ -5,6 +5,11 @@
 
 package com.rosenii.mafari.ui
 
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.layout.layout
@@ -161,6 +166,8 @@ internal fun BoxScope.BrowserFloatingBar(
             }
         }
     }
+    // 栏（含快捷输入胶囊）的实测高度：搜索页按它让位，避免列表与栏重叠
+    var barStackPx by remember { mutableIntStateOf(0) }
     // 编辑地址：全屏搜索页 + 当前引擎建议 + 本地历史。底栏与后缀胶囊仍画在它上面，
     // 输入框保持在原来的 AddressField 里，输入法不会因为出现第二个文本框而丢组合串 / 光标。
     if (searchRevealActive) {
@@ -172,7 +179,22 @@ internal fun BoxScope.BrowserFloatingBar(
             engine = settings.allSearchEngines.getOrNull(settings.searchIndex),
             history = historyStore,
             favorites = favoriteStore,
-            bottomContentPadding = metrics.height + style.edgeGap(barEdge) + 50.dp,
+            // 停靠栏的实测高度含系统栏避让，而搜索页自己已经避让过一次，这里扣掉；悬浮栏则补上边缘间距
+            topBarSpace = if (barOnTop) {
+                with(LocalDensity.current) {
+                    val inset = if (style.docked) WindowInsets.statusBars.getTop(this) else 0
+                    (barStackPx - inset).coerceAtLeast(0).toDp()
+                } + style.edgeGap(barEdge) + 4.dp
+            } else 0.dp,
+            bottomBarSpace = if (!barOnTop) {
+                with(LocalDensity.current) {
+                    // 键盘弹出时导航栏避让已被 imePadding 吃掉
+                    val inset = if (style.docked) {
+                        (WindowInsets.navigationBars.getBottom(this) - WindowInsets.ime.getBottom(this)).coerceAtLeast(0)
+                    } else 0
+                    (barStackPx - inset).coerceAtLeast(0).toDp()
+                } + style.edgeGap(barEdge) + 4.dp
+            } else 0.dp,
             interactive = editing,
             onPick = { text ->
                 if (text.isNotBlank()) {
@@ -191,7 +213,7 @@ internal fun BoxScope.BrowserFloatingBar(
                 val raw = ui.searchPullProgress.coerceIn(0f, 1f)
                 // 下拉呼出时保留 HomeScreen 的滑入动画进度；普通点击地址栏则直接完整显示
                 val progress = if (editing && raw <= 0.001f) 1f else raw
-                translationY = -(1f - progress) * size.height
+                translationY = if (style.docked) 0f else -(1f - progress) * size.height
                 alpha = (progress * 1.25f).coerceIn(0f, 1f)
             },
         )
@@ -448,6 +470,7 @@ internal fun BoxScope.BrowserFloatingBar(
                             )
                         }
                     )
+                    .onSizeChanged { barStackPx = it.height }
                     .graphicsLayer {
                         translationY = barEdgeSign * hide() * 210.dp.toPx()
                         alpha = 1f - hide()
@@ -464,7 +487,8 @@ internal fun BoxScope.BrowserFloatingBar(
         // 加载进度条画在栏上：「顶部 / 固定在顶部」在下边缘，「底部 / 固定在底部」在上边缘。
         // 三段式画在中间地址栏胶囊上（见 SplitBar）；「始终最小化」仍用页面顶部的进度条
         val barLoad: (() -> Float)? = if (tab.loading && !alwaysMin && !barHidden) ({ tab.progress }) else null
-        // 快捷输入胶囊放在底栏同一列里，紧贴地址栏上方；随底栏一起做键盘避让 / 收起动画
+        // 快捷输入胶囊放在底栏同一列里，紧贴地址栏：靠下在上方，靠上在下方；随底栏一起做键盘避让 / 收起动画
+        val quickChips: @Composable () -> Unit = {
         if (quickInputShown && SearchUiSettings.master && SearchUiSettings.quickInput) {
             CompositionLocalProvider(LocalPageGlassBackdrop provides glassBackdrop) {
                 SearchSuffixChips(
@@ -489,10 +513,12 @@ internal fun BoxScope.BrowserFloatingBar(
                             },
                         )
                         .padding(horizontal = metrics.contentPadding)
-                        .padding(bottom = 6.dp),
+                        .padding(top = if (barOnTop) 6.dp else 0.dp, bottom = if (barOnTop) 0.dp else 6.dp),
                 )
             }
         }
+        }
+        if (!barOnTop) quickChips()
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -718,6 +744,7 @@ internal fun BoxScope.BrowserFloatingBar(
         )
         }
         }
+        if (barOnTop) quickChips()
             }
             } // end else (!barMinimized)
         }

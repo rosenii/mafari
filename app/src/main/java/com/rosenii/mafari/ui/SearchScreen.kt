@@ -72,7 +72,8 @@ internal fun FullScreenSearch(
     engine: SearchEngine?,
     history: HistoryStore,
     favorites: FavoritesStore,
-    bottomContentPadding: Dp,
+    topBarSpace: Dp = 0.dp,
+    bottomBarSpace: Dp = 0.dp,
     onPick: (String) -> Unit,
     onDismiss: () -> Unit,
     /** false = 首页下拉跟手预览：不挂任何触摸节点，让手指拖动继续交给首页，动画可随时打断 */
@@ -148,7 +149,9 @@ internal fun FullScreenSearch(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .imePadding()
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                // 给地址栏和快捷胶囊让位：标题与列表的可视区域都不进栏下面
+                .padding(top = topBarSpace, bottom = bottomBarSpace),
         ) {
             Row(
                 modifier = Modifier
@@ -192,7 +195,6 @@ internal fun FullScreenSearch(
                 modifier = Modifier
                     .fillMaxSize()
                     .then(if (interactive) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                    .padding(bottom = bottomContentPadding),
             ) {
                 if (hasSuggestions) {
                     previewSuggestions.forEach { text ->

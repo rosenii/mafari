@@ -18,6 +18,7 @@ import okhttp3.RequestBody
 import okhttp3.Response
 import okio.BufferedSink
 import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -114,7 +115,12 @@ object EchLocal {
         override fun createSocket(s: Socket, host: String, port: Int, autoClose: Boolean): Socket {
             val target = EchDns.lookup(host) ?: throw IOException("no ECH config for $host")
             // 握手在这里就完成了，ALPN 必须此时给全，OkHttp 之后再设置已经不起作用
-            return EchProxy.echSocket(s, host, port, target.ech, arrayOf("h2", "http/1.1"))
+            return try {
+                EchProxy.echSocket(s, host, port, target.ech, arrayOf("h2", "http/1.1"))
+            } catch (e: IOException) {
+                EchDns.forget(host) // ECH 密钥可能已轮换，下次重新查
+                throw e
+            }
         }
         private fun unsupported(): Nothing = throw IOException("unsupported")
         override fun getDefaultCipherSuites() = (SSLSocketFactory.getDefault() as SSLSocketFactory).defaultCipherSuites
@@ -137,24 +143,39 @@ object EchLocal {
 
     private fun site(host: String) = runCatching { "https://$host/".toHttpUrl().topPrivateDomain() }.getOrNull() ?: host
 
+    /** 一条本地连接上连续处理多个请求（keep-alive） */
     private fun handle(socket: Socket) {
         socket.soTimeout = 30_000
         val input = BufferedInputStream(socket.getInputStream())
-        val output = socket.getOutputStream()
+        val output = BufferedOutputStream(socket.getOutputStream(), 16 * 1024)
+        while (true) {
+            // 空闲超时或对端关闭：正常结束
+            input.mark(1)
+            if (runCatching { input.read() }.getOrDefault(-1) < 0) return
+            input.reset()
+            val keep = serve(socket, input, output)
+            output.flush()
+            if (!keep) return
+        }
+    }
+
+    /** 返回 false 表示这条连接不能再用 */
+    private fun serve(socket: Socket, input: BufferedInputStream, output: OutputStream): Boolean {
         val (method, path) = readLine(input).split(' ').also { if (it.size < 3) throw IOException("bad request") }
         val headers = generateSequence { readLine(input).ifEmpty { null } }.take(200)
             .map { it.substringBefore(':') to it.substringAfter(':').trim() }.toList()
         fun header(name: String) = headers.firstOrNull { it.first.equals(name, true) }?.second
 
         val authority = header("Host").orEmpty().lowercase()
-        if (!authority.endsWith(SUFFIX) || !path.startsWith("/")) return reply(output, "400 Bad Request")
+        if (!authority.endsWith(SUFFIX) || !path.startsWith("/")) return reply(output, "400 Bad Request").let { false }
         val host = authority.removeSuffix(SUFFIX)
         // 没有 ECH 的站点（比如改写到的子域名）：让 WebView 自己直连
-        if (EchDns.lookup(host) == null) return reply(output, "307 Temporary Redirect", "Location: https://$host$path\r\n")
-        if (header("Upgrade").equals("websocket", true)) return webSocket(socket, input, host, "$method $path HTTP/1.1", headers)
-        if (header("Transfer-Encoding") != null) return reply(output, "411 Length Required")
+        if (EchDns.lookup(host) == null) return reply(output, "307 Temporary Redirect", "Location: https://$host$path\r\n").let { false }
+        if (header("Upgrade").equals("websocket", true)) return webSocket(socket, input, host, "$method $path HTTP/1.1", headers).let { false }
+        if (header("Transfer-Encoding") != null) return reply(output, "411 Length Required").let { false }
 
         val length = header("Content-Length")?.toLongOrNull() ?: 0L
+        var unread = if (method == "GET" || method == "HEAD") 0L else length
         val body = if (method == "GET" || method == "HEAD") null else object : RequestBody() {
             override fun contentType() = null
             override fun contentLength() = length
@@ -167,6 +188,7 @@ object EchLocal {
                     if (n < 0) throw IOException("body truncated")
                     sink.write(buffer, 0, n)
                     left -= n
+                    unread = left
                 }
             }
         }
@@ -183,21 +205,27 @@ object EchLocal {
             val v = if (key == "origin" || key == "referer") localOrigin.replace(value) { "https://${it.groupValues[1]}" } else value
             runCatching { request.addHeader(name, v) }
         }
-        client.newCall(request.build()).execute().use { respond(output, method, host, it) }
+        val keep = !header("Connection").equals("close", true)
+        client.newCall(request.build()).execute().use { respond(output, method, host, it, keep) }
+        // 请求体没读完（如服务器提前应答）就不能复用
+        return keep && unread == 0L && (body != null || length == 0L)
     }
 
     private fun reply(output: OutputStream, status: String, extra: String = "") {
         output.write("HTTP/1.1 $status\r\n${extra}Content-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
     }
 
-    private fun respond(output: OutputStream, method: String, host: String, response: Response) {
+    private fun respond(output: OutputStream, method: String, host: String, response: Response, keep: Boolean) {
         val site = Regex.escape(site(host))
         val names = "((?:[a-z0-9-]+\\.)*$site)(?=[/\"'?#\\\\\\s)]|$)"
         val absolute = Regex("https://$names", RegexOption.IGNORE_CASE)
         val relative = Regex("([\"'(=])//$names", RegexOption.IGNORE_CASE)
-        fun rewrite(text: String) = relative.replace(absolute.replace(text) { "http://${it.groupValues[1]}$SUFFIX" }) {
-            "${it.groupValues[1]}//${it.groupValues[2]}$SUFFIX"
-        }
+        val domain = site(host)
+        // 大多数脚本 / 样式不含本站绝对网址，先做字符串查找，省掉两遍正则
+        fun rewrite(text: String) = if (!text.contains(domain, ignoreCase = true)) text else
+            relative.replace(absolute.replace(text) { "http://${it.groupValues[1]}$SUFFIX" }) {
+                "${it.groupValues[1]}//${it.groupValues[2]}$SUFFIX"
+            }
 
         val type = response.header("Content-Type").orEmpty().lowercase()
         val html = "text/html" in type
@@ -230,8 +258,10 @@ object EchLocal {
             head.append(name).append(": ").append(v).append("\r\n")
         }
         val length = data?.size?.toLong() ?: response.body.contentLength()
-        if (length >= 0 && hasBody) head.append("Content-Length: ").append(length).append("\r\n")
-        head.append("Connection: close\r\n\r\n")
+        val chunked = hasBody && length < 0
+        if (chunked) head.append("Transfer-Encoding: chunked\r\n")
+        else if (hasBody) head.append("Content-Length: ").append(length).append("\r\n")
+        head.append("Connection: ").append(if (keep) "keep-alive" else "close").append("\r\n\r\n")
         output.write(head.toString().toByteArray(Charsets.ISO_8859_1))
         if (!hasBody) return
         if (data != null) {
@@ -242,9 +272,13 @@ object EchLocal {
             while (true) {
                 val n = source.read(buffer)
                 if (n < 0) break
+                if (n == 0) continue
+                if (chunked) output.write("${Integer.toHexString(n)}\r\n".toByteArray())
                 output.write(buffer, 0, n)
+                if (chunked) output.write("\r\n".toByteArray())
                 output.flush() // SSE 等流式响应
             }
+            if (chunked) output.write("0\r\n\r\n".toByteArray())
         }
         output.flush()
     }

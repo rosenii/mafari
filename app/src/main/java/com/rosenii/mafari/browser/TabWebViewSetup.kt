@@ -84,6 +84,19 @@ internal fun BrowserTab.attachWebNavigationIfNeeded() {
         .onFailure { Diag.log("webnav: NavigationListener attach failed ${it.message}") }
 }
 
+/**
+ * 缓解偶发的整页文字模糊（推测：硬件层里留着低清的旧画面）。
+ * 等当前内容可绘制后让 WebView 重绘硬件层，稍后再补一次（高清栅格可能晚到）。
+ */
+private fun redrawWebLayer(view: WebView) {
+    view.postVisualStateCallback(0L, object : WebView.VisualStateCallback() {
+        override fun onComplete(requestId: Long) {
+            view.invalidate()
+            view.postDelayed({ view.invalidate() }, 500L)
+        }
+    })
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 internal fun BrowserTab.setupWebView() {
     com.rosenii.mafari.engine.webview.WebViewSpeculative.noteWebViewCreated()
@@ -308,6 +321,7 @@ internal fun BrowserTab.setupWebView() {
         }
 
         override fun onPageCommitVisible(view: WebView, rawUrl: String?) {
+            redrawWebLayer(view)
             val pageUrl = com.rosenii.mafari.net.ech.EchLocal.toReal(rawUrl)
             // 新页面已经取代错误页显示出来：之后的刷新才可以直接 reload()
             if (webErrorFor != null && !pageUrl.isNullOrBlank() && !pageUrl.startsWith("data:", ignoreCase = true) &&
@@ -320,6 +334,7 @@ internal fun BrowserTab.setupWebView() {
         }
 
         override fun onPageFinished(view: WebView, rawUrl: String?) {
+            redrawWebLayer(view)
             val pageUrl = com.rosenii.mafari.net.ech.EchLocal.toReal(rawUrl)
             if (!incognito) WebViewDebug.logPage("finish", pageUrl)
             // 拓展晚加载：第一个网页加载完成后才开始（已开闸则是空操作）
