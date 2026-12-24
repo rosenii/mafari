@@ -18,13 +18,9 @@ Static source checks completed. A Gradle compile could not be run in this enviro
 
 This change preserves existing Mozilla-managed account state and does not copy, export, or manually store refresh/session tokens. It cannot restore credentials that were already deleted by an earlier build, an uninstall/data-clear, or an SDK state reset.
 
-## 启动恢复失败导致凭证被删（FxaStateGuard）
+## 清理后台后“登录已失效”：缺少 session token
 
-依据 application-services 上游 main 分支源码（未核对构建实际解析到的版本）：
-`Initialize` 时 `ensure_capabilities` 的任何错误（含网络错误，上游 TODO bug 2070265）都会转入 AuthIssues，
-`on_auth_issues()` 随即删除 refresh token 并落盘。原有重试遇到 needsReauth 直接放弃。
-
-现在启动前留底已加密的状态密文，启动掉进 AuthIssues 时放回并重建管理器重试。
-依赖 `fxaStateAC_kp_post_m` / `fxaState` 这两个 SDK 内部名称，升级组件时需核对。
-
-状态：未编译、未真机验证。
+真机诊断日志：冷启动不发任何请求即判为需重新认证。上游 `stored_auth_state()` 在没有 session token 时返回 Invalid，
+而 `applicationScopes` 为空，登录时没有申请 `SCOPE_SESSION`。现已补上。
+已保存的旧登录没有 session token，需要重新登录一次。此前的 FxaStateGuard 基于错误推测，已撤销。
+状态：待编译与真机验证。

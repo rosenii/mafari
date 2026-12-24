@@ -379,7 +379,7 @@ object BackupManager {
     private const val FXA_SIGNED_IN_KEY = "signed_in"
     private val FXA_PREF_NAME_OK = Regex("[A-Za-z0-9_.\\-]{1,160}")
     private val FXA_PREF_HINT = Regex("fxa|sync.?auth|sync.?engine|account.?manager", RegexOption.IGNORE_CASE)
-    private val FXA_PREF_EXCLUDE = setOf("mafari_fxa_logins", "mafari_fxa_guard")
+    private val FXA_PREF_EXCLUDE = setOf("mafari_fxa_logins")
 
     private fun isFxaPref(name: String): Boolean =
         name !in FXA_PREF_EXCLUDE && FXA_PREF_NAME_OK.matches(name) && FXA_PREF_HINT.containsMatchIn(name)

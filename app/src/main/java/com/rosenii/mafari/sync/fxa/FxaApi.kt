@@ -281,7 +281,8 @@ internal object FxaApi {
                 secureStateAtRest = true,
             ),
             syncConfig = SyncConfig(setOf(SyncEngine.Bookmarks, SyncEngine.History, SyncEngine.Tabs, SyncEngine.Passwords), periodicSyncConfig = null),
-            applicationScopes = emptySet(),
+            // 必须带 session 权限：没有 session token 的状态，SDK 冷启动时会直接判为认证失效（Fenix 同样申请它）
+            applicationScopes = setOf(mozilla.components.service.fxa.manager.SCOPE_SESSION),
             crashReporter = null,
         )
         manager.register(object : AccountObserver {
@@ -324,11 +325,8 @@ internal object FxaApi {
      */
     suspend fun init(previouslySignedIn: Boolean = false) {
         settling = true
-        val guard = FxaStateGuard(ctx)
         try {
-            // SDK 恢复连接时任何错误（含断网）都会进入 AuthIssues 并删除 refresh token，所以启动前先留底
-            guard.snapshot()
-            FxaDiag.add("开始恢复 此前已登录=$previouslySignedIn 本地有状态=${guard.hasState()}")
+            FxaDiag.add("开始恢复 此前已登录=$previouslySignedIn")
             val retryDelays = longArrayOf(1_500L, 4_000L, 10_000L)
             var attempt = 0
             while (true) {
@@ -336,7 +334,6 @@ internal object FxaApi {
                     manager.start()
                 } catch (t: Throwable) {
                     FxaDiag.add("manager.start 异常 ${t.javaClass.simpleName}: ${t.message}")
-                    guard.restore()
                     // start() 异常可能令 SDK 状态机停留在进行中状态；重建管理器再交给上层重试。
                     runCatching {
                         withContext(Dispatchers.Main) {
@@ -350,15 +347,12 @@ internal object FxaApi {
                 val account = manager.authenticatedAccount()
                 val needsReauth = manager.accountNeedsReauth()
 
-                // 启动中掉进 AuthIssues：多半是临时错误。放回启动前的状态再试；
-                // 重试用完仍失败也已放回，下次冷启动可以继续恢复（凭证真被吊销则仍提示重新登录）
-                val restored = needsReauth && guard.restore()
                 val retry = attempt < retryDelays.size &&
-                    (restored || (account == null && previouslySignedIn && !needsReauth))
+                    account == null && previouslySignedIn && !needsReauth
 
                 FxaDiag.add(
                     "第${attempt + 1}次结果 有账号=${account != null} 需重新认证=$needsReauth " +
-                        "已放回留底=$restored 本地有状态=${guard.hasState()} 继续重试=$retry",
+                        "继续重试=$retry",
                 )
 
                 if (!retry) {
@@ -378,7 +372,6 @@ internal object FxaApi {
                 attempt++
             }
         } finally {
-            guard.clear()
             settling = false
         }
     }
