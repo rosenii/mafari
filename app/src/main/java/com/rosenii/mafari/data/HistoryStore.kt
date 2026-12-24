@@ -5,6 +5,8 @@
 
 package com.rosenii.mafari.data
 
+import com.rosenii.mafari.engine.EngineSupport
+import com.rosenii.mafari.sync.fxa.FxaSync
 import com.rosenii.mafari.util.Diag
 import com.rosenii.mafari.util.hostOf
 import android.content.Context
@@ -78,6 +80,7 @@ class HistoryStore(context: Context) {
             val db = AppDatabase.get(appContext) ?: return@execute
             runCatching { block(db) }.onFailure { Diag.log("history db: write failed: ${it.message}") }
             refresh(db)
+            if (EngineSupport.SYNC_BUNDLED) FxaSync.onLocalDataChanged()
         }
     }
 

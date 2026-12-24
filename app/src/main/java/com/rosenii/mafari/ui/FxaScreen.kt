@@ -430,7 +430,12 @@ fun FxaScreen(
             // 已同步内容列表：打开才读取；搜索防抖 + 后台过滤；每页 50 条，点底部「更多」继续
             val cat = sheetCat
             // 本次打开期间缓存已读出的条目（搜索 / 加载更多不重复读）；sheet 关闭后随 remember 的 key 变化丢弃
-            val cache = remember(sheetOpen, sheetCat) { arrayOfNulls<List<FxaSync.SyncedItem>>(1) }
+            val stamp = when (cat) {
+                FxaSync.Category.Bookmarks -> FxaSync.bookmarksStamp
+                FxaSync.Category.History -> FxaSync.historyStamp
+                else -> 0
+            }
+            val cache = remember(sheetOpen, sheetCat, stamp) { arrayOfNulls<List<FxaSync.SyncedItem>>(1) }
             // 「其他设备的标签页」按设备分栏：最近用过标签的设备排在前面
             val tabsSheet = cat == FxaSync.Category.Tabs
             val remoteDevices = FxaSync.remoteDevices
@@ -439,6 +444,10 @@ fun FxaScreen(
                     .sortedByDescending { d -> d.tabs.maxOf { it.lastUsed } }
             }
             LaunchedEffect(sheetOpen, tabsSheet) { if (sheetOpen && tabsSheet) FxaSync.reloadRemoteTabs() }
+            // 打开书签 / 历史列表时同样即时拉一次
+            LaunchedEffect(sheetOpen, cat) {
+                if (sheetOpen && (cat == FxaSync.Category.Bookmarks || cat == FxaSync.Category.History)) FxaSync.reloadRemoteTabs()
+            }
             SearchableListSheet<FxaSync.SyncedItem>(
                 show = sheetOpen,
                 title = cat.label,
@@ -449,8 +458,8 @@ fun FxaScreen(
                 emptyText = tr("暂无"),
                 reloadKey = when {
                     tabsSheet -> devices to listState.tabKey
-                    cat == FxaSync.Category.Bookmarks -> cat to expanded
-                    else -> cat
+                    cat == FxaSync.Category.Bookmarks -> Triple(cat, expanded, stamp)
+                    else -> cat to stamp
                 },
                 // 书签展开 / 收起时靠稳定 key 保持滚动位置
                 key = if (cat == FxaSync.Category.Bookmarks) {

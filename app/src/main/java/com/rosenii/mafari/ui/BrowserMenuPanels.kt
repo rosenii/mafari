@@ -822,16 +822,24 @@ internal fun TabCard(
                     )
                     .padding(horizontal = 10.dp, vertical = 8.dp),
             ) {
-                Text(
-                    text = buildString {
-                        if (item.incognito) append(tr("无痕 · "))
-                        append(item.title.ifBlank { tr("新标签页") })
-                    },
-                    fontSize = 13.sp,
-                    color = MiuixTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TabSiteIcon(
+                        url = if (item.showsSavedPage) item.effectiveUrl else item.url,
+                        size = 13.sp,
+                        incognito = item.incognito,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = buildString {
+                            if (item.incognito) append(tr("无痕 · "))
+                            append(item.title.ifBlank { tr("新标签页") })
+                        },
+                        fontSize = 13.sp,
+                        color = MiuixTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Spacer(Modifier.weight(1f))
             Row(

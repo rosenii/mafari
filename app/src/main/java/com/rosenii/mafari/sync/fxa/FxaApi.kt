@@ -388,8 +388,10 @@ internal object FxaApi {
 
     suspend fun syncNow() { manager.syncNow(SyncReason.User) }
 
-    /** 只同步「标签页」引擎：上传本机标签并拉取其他设备的标签，不碰书签 / 历史 / 密码。 */
-    suspend fun syncTabsOnly() { manager.syncNow(SyncReason.User, customEngineSubset = listOf(SyncEngine.Tabs)) }
+    /** 即时同步：标签页、书签、历史记录，不碰密码。 */
+    suspend fun syncQuick() {
+        manager.syncNow(SyncReason.User, customEngineSubset = listOf(SyncEngine.Tabs, SyncEngine.Bookmarks, SyncEngine.History))
+    }
     suspend fun logout() { manager.logout() }
 
     // ---------------------------------------------------------------- 书签（Places）

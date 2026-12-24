@@ -61,7 +61,7 @@ internal object FxaBookmarkBridge {
     private fun localId(f: Favorite) =
         if (isPulled(f.group)) "P:" + key(f.group, f.url) else key(norm(f.group), f.url)
 
-    suspend fun reconcile(context: Context) {
+    suspend fun reconcile(context: Context, followUp: () -> Unit = FxaSync::syncFollowUp) {
         val store = FavoritesStore.current ?: return // 界面没起来就不动书签库
         val tree = FxaApi.bookmarkTree() ?: return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -199,7 +199,7 @@ internal object FxaBookmarkBridge {
             for (f in local) if (!isPulled(f.group) && key(norm(f.group), f.url) in pushed) remoteAfter += key(norm(f.group), f.url)
             prefs.edit().putStringSet(KEY_BASE, localAfter.filter { it in remoteAfter }.toHashSet()).apply()
         }
-        if (pushedAny) FxaSync.syncFollowUp()
+        if (pushedAny) followUp()
     }
 
     private fun isPulled(group: String) = group == PULL_ROOT || group.startsWith("$PULL_ROOT/")

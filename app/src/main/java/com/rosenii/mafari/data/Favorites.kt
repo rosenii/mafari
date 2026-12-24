@@ -5,6 +5,8 @@
 
 package com.rosenii.mafari.data
 
+import com.rosenii.mafari.engine.EngineSupport
+import com.rosenii.mafari.sync.fxa.FxaSync
 import com.rosenii.mafari.i18n.tr
 
 import com.rosenii.mafari.crypto.SecureStore
@@ -850,6 +852,7 @@ class FavoritesStore(context: Context) {
     }
 
     private fun persist() {
+        if (EngineSupport.SYNC_BUNDLED) FxaSync.onLocalDataChanged()
         if (useDb) {
             scheduleSave(bookmarks = true)
             return

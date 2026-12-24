@@ -7,6 +7,7 @@ package com.rosenii.mafari.sync.fxa
 
 import com.rosenii.mafari.data.AppDatabase
 import com.rosenii.mafari.data.HistoryDao
+import com.rosenii.mafari.data.HistoryEntry
 import com.rosenii.mafari.util.hostOf
 import android.content.Context
 import android.net.Uri
@@ -15,7 +16,7 @@ import java.io.File
 /**
  * Places 历史镜像 ↔ AppDatabase（SQLCipher）。
  *
- * 拉（完整性）：每次都全量读取其他设备的访问，按网址合并后写入（UPSERT 取最大时间，重复写入无副作用），
+ * 拉（完整性）：每次都全量读取其他设备的访问，按网址合并后只写入有变化的条目（UPSERT 取最大时间），
  *   不再按「上次拉取时间」过滤——离线很久的设备事后才上传的旧访问，按时间过滤会永久漏掉。
  * 推（完整性）：按「时间游标」分批推送，游标只在一批推完后才前移；单次最多 [MAX_PUSH_PER_RUN] 条，
  *   没推完会自动再同步一轮，不会像之前那样超过 500 条就丢。
@@ -42,7 +43,7 @@ internal object FxaHistoryBridge {
         runCatching { File(context.filesDir, BASE_FILE).delete() }
     }
 
-    suspend fun reconcile(context: Context) {
+    suspend fun reconcile(context: Context, followUp: () -> Unit = FxaSync::syncFollowUp) {
         val db = AppDatabase.get(context) ?: return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -87,16 +88,19 @@ internal object FxaHistoryBridge {
             }
         }
 
-        val pulled = remote.entries.toList()
+        // 只写有变化的条目：即时同步很频繁，不能每轮把远端记录整个重写一遍
+        val pulled = HistoryDao.changed(
+            db,
+            remote.map { (url, l) -> HistoryEntry(url, cleanTitle(l.title).ifBlank { hostOf(url) }, l.time) },
+        )
         var i = 0
         while (i < pulled.size) { // 分批事务：不长时间占着写锁，界面线程写本地历史不会卡
             db.beginTransaction()
             try {
                 val end = minOf(i + BATCH, pulled.size)
                 for (k in i until end) {
-                    val (url, l) = pulled[k]
-                    val title = cleanTitle(l.title).ifBlank { hostOf(url) }
-                    HistoryDao.upsert(db, url, title, l.time)
+                    val e = pulled[k]
+                    HistoryDao.upsert(db, e.url, e.title, e.time)
                 }
                 db.setTransactionSuccessful()
                 i = end
@@ -138,7 +142,7 @@ internal object FxaHistoryBridge {
             val both = HistoryDao.allUrls(db).filter { it in cloud }
             runCatching { baseFile.writeText(both.joinToString("\n")) }
         }
-        if (pushed > 0) FxaSync.syncFollowUp() // 没推完的下一轮同步继续
+        if (pushed > 0) followUp() // 没推完的下一轮同步继续
     }
 
     // ------------------------------------------------------------ 过滤 / 清洗

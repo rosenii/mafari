@@ -24,6 +24,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -94,12 +96,12 @@ internal object FxaSync {
         FxaHistoryBridge.resetBaseline(appContext)
     }
 
-    // ---------------------------------------------------------------- 标签页同步（只同步标签页引擎）
+    // ---------------------------------------------------------------- 即时同步：标签页 + 书签 + 历史记录（不含密码）
     private const val TABS_POLL_MS = 3 * 60_000L
     private const val TABS_PUSH_DEBOUNCE_MS = 3_000L
     private const val TABS_MIN_GAP_MS = 15_000L
     @Volatile private var lastTabsSync = 0L
-    /** 本轮同步只含标签页引擎：[onSyncIdle] / [onSyncError] 据此跳过书签 / 历史 / 密码的合并与「上次同步」时间 */
+    /** 本轮是即时同步：[onSyncIdle] 只合并书签 / 历史，不碰密码和「上次同步」时间 */
     @Volatile private var tabsOnly = false
     /** 完整同步进行中又有标签变化：同步结束后补一次 */
     @Volatile private var tabsDirty = false
@@ -122,6 +124,17 @@ internal object FxaSync {
         val sig = runCatching { localTabs?.invoke()?.filter { it.second.startsWith("http", true) }.hashCode() }.getOrNull() ?: return
         if (sig == lastTabsSig) return
         lastTabsSig = sig
+        scheduleQuickSync()
+    }
+
+    /** 本机书签 / 历史记录变了：和标签页一样，防抖后即时同步。没登录时直接返回。 */
+    fun onLocalDataChanged() {
+        if (ui !is FxaUi.SignedIn) return
+        scheduleQuickSync()
+    }
+
+    @Synchronized
+    private fun scheduleQuickSync() {
         tabsPushJob?.cancel()
         tabsPushJob = scope.launch {
             val gap = TABS_MIN_GAP_MS - (System.currentTimeMillis() - lastTabsSync)
@@ -130,8 +143,22 @@ internal object FxaSync {
         }
     }
 
-    /** 上传本机标签并拉取其他设备的标签（只同步标签页引擎）；完成后刷新「其他设备的标签页」。 */
+    /** 即时同步标签页、书签、历史记录；完成后合并书签 / 历史并刷新列表。 */
     fun syncTabs() {
+        quickFollowUps = 0
+        runQuickSync()
+    }
+
+    /** 合并书签 / 历史后本机还有要上传的：再跑一轮即时同步（同样设上限）。 */
+    private fun quickFollowUp() {
+        if (++quickFollowUps <= MAX_FOLLOW_UPS) runQuickSync()
+    }
+
+    @Volatile private var quickFollowUps = 0
+    /** 完整同步与即时同步的合并不能并发，否则同一条书签可能推两次 */
+    private val mergeLock = Mutex()
+
+    private fun runQuickSync() {
         scope.launch {
             if (ui !is FxaUi.SignedIn) return@launch
             if (syncing) { tabsDirty = true; return@launch } // 完整同步还在跑：结束后再补一次
@@ -139,7 +166,7 @@ internal object FxaSync {
             lastTabsSync = System.currentTimeMillis()
             runCatching { localTabs?.invoke()?.let { FxaApi.storeLocalTabs(it) } }
             tabsOnly = true
-            runCatching { FxaApi.syncTabsOnly() }.onFailure { tabsOnly = false }
+            runCatching { FxaApi.syncQuick() }.onFailure { tabsOnly = false }
         }
     }
 
@@ -414,14 +441,28 @@ internal object FxaSync {
      * 重新统计各类「已同步」内容的**条数**（同步结束、打开页面时调用）。只存条数，不保留条目；
      * 每类算完就立刻更新，便宜的先出来，历史记录（要读全量）最后。
      */
+    /** 书签 / 历史内容的指纹：打开着的列表据此在内容变化时重新读取 */
+    var bookmarksStamp by mutableIntStateOf(0)
+        private set
+    var historyStamp by mutableIntStateOf(0)
+        private set
+
     fun refreshSynced() {
         scope.launch {
-            runCatching { putCount(Category.Bookmarks, pulledBookmarks().size) }
+            runCatching {
+                val list = pulledBookmarks()
+                putCount(Category.Bookmarks, list.size)
+                bookmarksStamp = list.map { Triple(it.name, it.url, it.group) }.hashCode()
+            }
             runCatching { putCount(Category.Tabs, FxaApi.remoteTabs().sumOf { it.tabs.size }) }
             runCatching {
                 AppDatabase.get(appContext)?.let { putCount(Category.Passwords, PasswordDb.count(it, syncedOnly = true)) }
             }
-            runCatching { putCount(Category.History, remoteHistory().size) }
+            runCatching {
+                val list = remoteHistory()
+                putCount(Category.History, list.size)
+                historyStamp = list.map { it.url to it.time }.hashCode()
+            }
         }
     }
 
@@ -502,11 +543,17 @@ internal object FxaSync {
         override fun onSyncStarted() { if (!tabsOnly) syncing = true }
         override fun onSyncIdle() {
             if (tabsOnly) {
-                // 只同步了标签页：刷新列表即可，不动「上次同步」时间 / 提示语，也不跑书签 / 历史 / 密码的合并
+                // 即时同步：合并书签 / 历史并刷新列表；不动「上次同步」时间 / 提示语，不碰密码
                 tabsOnly = false
                 scope.launch {
+                    mergeLock.withLock {
+                        runCatching { FxaBookmarkBridge.reconcile(appContext, FxaSync::quickFollowUp) }
+                        runCatching { FxaHistoryBridge.reconcile(appContext, FxaSync::quickFollowUp) }
+                    }
                     runCatching { FxaApi.refreshDeviceList() }
                     refreshRemoteTabs()
+                    refreshSynced()
+                    if (tabsDirty) { tabsDirty = false; syncTabs() }
                 }
                 return
             }
@@ -517,11 +564,13 @@ internal object FxaSync {
             scope.launch {
                 // 合并失败不再静默：同步完成但本地合并出错时，如实告诉用户
                 val pw = runCatching { FxaPasswordBridge.reconcile(appContext) }
-                val failed = listOf(
-                    tr("书签") to runCatching { FxaBookmarkBridge.reconcile(appContext) },
-                    tr("历史记录") to runCatching { FxaHistoryBridge.reconcile(appContext) },
-                    tr("密码") to pw,
-                ).filter { it.second.isFailure }
+                val merged = mergeLock.withLock {
+                    listOf(
+                        tr("书签") to runCatching { FxaBookmarkBridge.reconcile(appContext) },
+                        tr("历史记录") to runCatching { FxaHistoryBridge.reconcile(appContext) },
+                    )
+                }
+                val failed = (merged + (tr("密码") to pw)).filter { it.second.isFailure }
                 if (failed.isNotEmpty()) {
                     lastMessage = tr("同步完成，但") + failed.joinToString(tr("、")) { it.first } + tr("合并失败：") +
                         (failed.first().second.exceptionOrNull()?.message ?: tr("未知错误"))

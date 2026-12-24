@@ -24,6 +24,20 @@ internal object HistoryDao {
         db.execSQL(UPSERT, arrayOf<Any?>(url, title, time))
     }
 
+    /** 从 [entries] 里挑出 [upsert] 后会改变本地数据的：本地没有、时间更新，或同一时间但标题不同。只扫一遍表。 */
+    fun changed(db: SQLiteDatabase, entries: List<HistoryEntry>): List<HistoryEntry> {
+        val pending = entries.associateByTo(HashMap()) { it.url }
+        db.rawQuery("SELECT url,title,time FROM history", emptyArray<String>()).use { c ->
+            while (c.moveToNext()) {
+                val url = c.getString(0)
+                val e = pending[url] ?: continue
+                val time = c.getLong(2)
+                if (e.time < time || (e.time == time && e.title == c.getString(1))) pending.remove(url)
+            }
+        }
+        return pending.values.toList()
+    }
+
     fun delete(db: SQLiteDatabase, url: String) {
         db.execSQL("DELETE FROM history WHERE url=?", arrayOf<Any?>(url))
     }

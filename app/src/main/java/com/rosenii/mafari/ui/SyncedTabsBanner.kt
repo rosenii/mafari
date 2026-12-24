@@ -5,6 +5,13 @@
 
 package com.rosenii.mafari.ui
 
+import com.rosenii.mafari.R
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Box
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -130,6 +137,19 @@ internal fun SyncedTabsBanner(
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // 与设置页「Firefox帐户同步」同款：橙色圆角底 + 白色狐狸
+            Box(
+                modifier = Modifier.size(24.dp).squircleClip(7.dp).background(Color(0xFFFF9500)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_fox),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
+            Spacer(Modifier.width(10.dp))
             Text(
                 text = tr("{0} 个来自其他设备的标签页", tabs.size),
                 fontSize = 15.sp,
@@ -148,26 +168,34 @@ internal fun SyncedTabsBanner(
         if (expanded) {
             Column(verticalArrangement = Arrangement.Top) {
                 shown.forEach { item ->
-                    Column(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onOpen(item) }
                             .padding(horizontal = 20.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = item.title,
-                            fontSize = 15.sp,
-                            color = MiuixTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = hostOf(item.url).ifBlank { item.url },
-                            fontSize = 12.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        // 24dp 占位与标题行的火狐图标同宽，图标居中、文字左缘对齐
+                        Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
+                            TabSiteIcon(url = item.url, size = 18.sp)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.title,
+                                fontSize = 15.sp,
+                                color = MiuixTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = hostOf(item.url).ifBlank { item.url },
+                                fontSize = 12.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
                 if (rest > 0) {

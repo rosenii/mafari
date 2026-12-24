@@ -1658,6 +1658,8 @@ internal fun SheetRow(
     subtitle: String? = null,
     trailing: (@Composable () -> Unit)? = null,
     highlight: Boolean = false,
+    /** 标题左侧的小图标（标签列表的网站图标） */
+    titleLeading: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     Row(
@@ -1676,13 +1678,19 @@ internal fun SheetRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                fontSize = 16.sp,
-                color = MiuixTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (titleLeading != null) {
+                    titleLeading()
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    text = title,
+                    fontSize = 16.sp,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (subtitle != null) {
                 Text(
                     text = subtitle,

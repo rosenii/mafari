@@ -280,6 +280,13 @@ internal fun TabsSheetBody(
                     },
                     subtitle = item.url.ifBlank { null },
                     highlight = index == state.activeIndex,
+                    titleLeading = {
+                        TabSiteIcon(
+                            url = if (item.showsSavedPage) item.effectiveUrl else item.url,
+                            size = 16.sp,
+                            incognito = item.incognito,
+                        )
+                    },
                     trailing = {
                         BarButton(
                             icon = MiuixIcons.Symbol.Close1.toImageVector(),
