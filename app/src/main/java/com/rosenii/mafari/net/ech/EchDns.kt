@@ -5,20 +5,31 @@
 
 package com.rosenii.mafari.net.ech
 
+import android.annotation.SuppressLint
+import android.net.DnsResolver
+import android.os.Build
+import android.os.CancellationSignal
+import androidx.annotation.RequiresApi
 import com.rosenii.mafari.util.Diag
+import java.io.IOException
 import java.net.InetAddress
 import java.nio.ByteBuffer
 import java.util.concurrent.Callable
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 internal class EchTarget(val ech: ByteArray, val addresses: List<InetAddress>)
 
-/** DoH（RFC 8484 二进制格式）：取 HTTPS 记录里的 ech= 与 A / AAAA 地址 */
+/** 取 HTTPS 记录里的 ech= 与 A / AAAA 地址；DNS 来源跟随「安全 DNS」设置 */
 internal object EchDns {
     private const val FRESH_MS = 5 * 60_000L
     private const val STALE_MS = 60 * 60_000L
+    private const val HTTPS_TYPE = 65
+    private const val SYSTEM_TIMEOUT_S = 5L
 
     private class Entry(val target: EchTarget?, val at: Long)
     private val cache = ConcurrentHashMap<String, Entry>()
@@ -28,8 +39,6 @@ internal object EchDns {
 
     fun forget(host: String) { cache.remove(host) }
     fun clear() = cache.clear()
-
-    private fun query(host: String, type: Int) = SecureDns.query(SecureDns.echUrl(), host, type)
 
     /** null = 该站没有发布 ECH，或查询失败（失败不缓存）。过期不久的结果先用着，后台刷新 */
     fun lookup(host: String): EchTarget? {
@@ -61,18 +70,65 @@ internal object EchDns {
         return if (running != null) running to false else created to true
     }
 
-    /** HTTPS / A / AAAA 三条并行查；没有 ECH 时不等地址结果 */
     private fun fetch(host: String): EchTarget? = runCatching {
-        val v4 = pool.submit(Callable { query(host, 1) })
-        val v6 = pool.submit(Callable { runCatching { query(host, 28) }.getOrDefault(emptyList()) })
-        val ech = query(host, 65).firstNotNullOfOrNull(::parseEch)
-        val target = ech?.let { e ->
-            val ips = (v4.get() + v6.get()).map { InetAddress.getByAddress(it) }
-            ips.takeIf { it.isNotEmpty() }?.let { EchTarget(e, it) }
+        val url = SecureDns.echUrl()
+        val target = if (url == null) {
+            fetchSystem(host)
+        } else {
+            runCatching { fetchDoh(url, host) }.getOrElse {
+                if (SecureDns.strict) throw it
+                Diag.log("ech doh $host failed, use system dns: ${it.message}")
+                fetchSystem(host)
+            }
         }
         cache[host] = Entry(target, System.currentTimeMillis())
         target
-    }.onFailure { Diag.log("ech doh $host failed: ${it.message}") }.getOrNull()
+    }.onFailure { Diag.log("ech dns $host failed: ${it.message}") }.getOrNull()
+
+    /** HTTPS / A / AAAA 三条并行查；没有 ECH 时不等地址结果 */
+    private fun fetchDoh(url: String, host: String): EchTarget? {
+        val v4 = pool.submit(Callable { SecureDns.query(url, host, 1) })
+        val v6 = pool.submit(Callable { runCatching { SecureDns.query(url, host, 28) }.getOrDefault(emptyList()) })
+        val ech = SecureDns.query(url, host, HTTPS_TYPE).firstNotNullOfOrNull(::parseEch) ?: return null
+        val ips = (v4.get() + v6.get()).map { InetAddress.getByAddress(it) }
+        return if (ips.isEmpty()) null else EchTarget(ech, ips)
+    }
+
+    /** 系统 DNS。查 HTTPS 记录需要 Android 10 起的 DnsResolver */
+    private fun fetchSystem(host: String): EchTarget? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            throw IOException("system DNS cannot query HTTPS records below Android 10")
+        }
+        val ech = SecureDns.parseAnswers(systemHttpsRecord(host), HTTPS_TYPE)
+            .firstNotNullOfOrNull(::parseEch) ?: return null
+        return EchTarget(ech, InetAddress.getAllByName(host).toList())
+    }
+
+    /** 返回原始应答报文。阻塞调用，只能在后台线程用 */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    @SuppressLint("WrongConstant") // nsType 的注解只列了 A / AAAA，HTTPS(65) 可以照常查
+    private fun systemHttpsRecord(host: String): ByteArray {
+        val result = CompletableFuture<ByteArray>()
+        val cancel = CancellationSignal()
+        DnsResolver.getInstance().rawQuery(
+            null, host, DnsResolver.CLASS_IN, HTTPS_TYPE, DnsResolver.FLAG_EMPTY,
+            { it.run() }, cancel,
+            object : DnsResolver.Callback<ByteArray> {
+                override fun onAnswer(answer: ByteArray, rcode: Int) {
+                    result.complete(answer)
+                }
+                override fun onError(error: DnsResolver.DnsException) {
+                    result.completeExceptionally(error)
+                }
+            },
+        )
+        return try {
+            result.get(SYSTEM_TIMEOUT_S, TimeUnit.SECONDS)
+        } catch (e: TimeoutException) {
+            cancel.cancel()
+            throw IOException("system DNS timeout")
+        }
+    }
 
     /** SVCB RDATA：priority、target、若干 (key, len, value)；key 5 即 ECHConfigList */
     private fun parseEch(data: ByteArray): ByteArray? {

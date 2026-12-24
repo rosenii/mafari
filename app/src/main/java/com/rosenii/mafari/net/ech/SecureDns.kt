@@ -96,8 +96,11 @@ object SecureDns {
     /** 是否需要代理接管解析 */
     val active get() = config.mode != OFF
 
-    /** 查 ECH 记录用的 DoH：开启了安全 DNS 就用所选服务商 */
-    fun echUrl(): String = config.url?.takeIf { active } ?: PROVIDERS[0].url
+    /** 查 ECH 记录用的 DoH：开启了安全 DNS 就用所选服务商，null = 关闭，用系统 DNS */
+    fun echUrl(): String? = config.url?.takeIf { active }
+
+    /** 「仅安全 DNS」：DoH 失败时不回退系统 */
+    val strict get() = config.mode == STRICT
 
     fun resolve(host: String): List<InetAddress> {
         val current = config
@@ -147,6 +150,11 @@ object SecureDns {
             check(it.isSuccessful) { "HTTP ${it.code}" }
             it.body.bytes()
         }
+        return parseAnswers(bytes, type)
+    }
+
+    /** 从 DNS 应答报文里取出指定类型记录的 RDATA */
+    internal fun parseAnswers(bytes: ByteArray, type: Int): List<ByteArray> {
         val b = ByteBuffer.wrap(bytes)
         b.short
         val rcode = b.short.toInt() and 0xF
