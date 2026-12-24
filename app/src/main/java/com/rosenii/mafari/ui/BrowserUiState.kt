@@ -35,6 +35,7 @@ internal class BrowserUiState {
     var imageUrl by mutableStateOf("")
     /** 长按的图片所在的链接；不在链接里为空串 */
     var imageLinkUrl by mutableStateOf("")
+    var imageLinkText by mutableStateOf("")
     var elementHit by mutableStateOf<BrowserTab.ElementHit?>(null)
     var address by mutableStateOf("")
     var editing by mutableStateOf(false)

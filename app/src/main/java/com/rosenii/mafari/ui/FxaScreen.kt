@@ -165,7 +165,7 @@ fun FxaScreen(
                         .layerBackdrop(backdrop)
                         .padding(top = innerPadding.calculateTopPadding()),
                     factory = { ctx ->
-                        FxaGeckoLogin(ctx, url, surface.toArgb()) { webCanBack = it }.also { geckoLogin = it }.view
+                        FxaGeckoLogin(ctx, url, surface.toArgb()) { webCanBack = it }.also { geckoLogin = it }.hostView
                     },
                 )
                 return@Scaffold

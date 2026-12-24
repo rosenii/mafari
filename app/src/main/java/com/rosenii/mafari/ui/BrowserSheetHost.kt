@@ -79,7 +79,12 @@ BrowserChunk {
                 show = activeSheet != Sheet.None,
                 title = when (lastActiveSheet) {
                     Sheet.Link -> hostOf(linkUrl)
-                    Sheet.Image -> tr("图片")
+                    // 带链接的图片（搜索结果的缩略图 / 图标等）按链接显示标题
+                    Sheet.Image -> if (imageLinkUrl.isEmpty()) {
+                        tr("图片")
+                    } else {
+                        imageLinkText.let { if (it.length > 24) it.take(24) + "…" else it }.ifEmpty { hostOf(imageLinkUrl) }
+                    }
                     Sheet.Element -> tr("页面元素")
                     Sheet.Menu -> null // 更多菜单不显示标题
                     Sheet.Tabs -> null // 标签页自定义头部（渐进模糊 + 添加/删除）
@@ -274,6 +279,12 @@ BrowserChunk {
                         sheet = Sheet.None
                         state.newTab(linkUrl, tab.incognito, fromLink = true)
                     }
+                    SheetRow(title = tr("在后台标签页打开")) {
+                        sheet = Sheet.None
+                        if (state.openInBackground(linkUrl, tab.incognito)) {
+                            android.widget.Toast.makeText(context, tr("已在后台打开"), android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
                     SheetRow(title = tr("复制链接")) {
                         sheet = Sheet.None
                         clipboard.setText(AnnotatedString(linkUrl))
@@ -300,6 +311,32 @@ BrowserChunk {
                 Sheet.Image -> {
                     val inlineImage = imageUrl.startsWith("data:", ignoreCase = true)
                     val blobImage = imageUrl.startsWith("blob:", ignoreCase = true)
+                    // 图片本身是链接：链接操作放前面（长按搜索结果多半是想操作链接），图片操作跟在后面
+                    if (imageLinkUrl.isNotEmpty()) {
+                        SheetRow(title = tr("打开链接"), subtitle = hostOf(imageLinkUrl)) {
+                            sheet = Sheet.None
+                            tab.loadUrl(imageLinkUrl)
+                        }
+                        SheetRow(title = tr("在新标签页打开")) {
+                            sheet = Sheet.None
+                            state.newTab(imageLinkUrl, tab.incognito, fromLink = true)
+                        }
+                        SheetRow(title = tr("在后台标签页打开")) {
+                            sheet = Sheet.None
+                            if (state.openInBackground(imageLinkUrl, tab.incognito)) {
+                                android.widget.Toast.makeText(context, tr("已在后台打开"), android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        SheetRow(title = tr("复制链接")) {
+                            sheet = Sheet.None
+                            clipboard.setText(AnnotatedString(imageLinkUrl))
+                        }
+                        SheetRow(title = tr("在外部浏览器打开")) {
+                            sheet = Sheet.None
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(imageLinkUrl))) }
+                        }
+                        ExtContextMenuRows(kind = "link", targetUrl = imageLinkUrl, tab = tab, dismiss = { sheet = Sheet.None })
+                    }
                     SheetRow(
                         title = tr("保存图片"),
                         subtitle = when {
@@ -340,26 +377,10 @@ BrowserChunk {
                             sheet = Sheet.None
                             clipboard.setText(AnnotatedString(imageUrl))
                         }
-                        SheetRow(title = tr("在新标签页打开")) {
+                        SheetRow(title = tr("在新标签页打开图片")) {
                             sheet = Sheet.None
                             state.newTab(imageUrl, tab.incognito, fromLink = true)
                         }
-                    }
-                    // 图片本身是链接：链接操作一并给出
-                    if (imageLinkUrl.isNotEmpty()) {
-                        SheetRow(title = tr("打开链接"), subtitle = hostOf(imageLinkUrl)) {
-                            sheet = Sheet.None
-                            tab.loadUrl(imageLinkUrl)
-                        }
-                        SheetRow(title = tr("在新标签页打开链接")) {
-                            sheet = Sheet.None
-                            state.newTab(imageLinkUrl, tab.incognito, fromLink = true)
-                        }
-                        SheetRow(title = tr("复制链接")) {
-                            sheet = Sheet.None
-                            clipboard.setText(AnnotatedString(imageLinkUrl))
-                        }
-                        ExtContextMenuRows(kind = "link", targetUrl = imageLinkUrl, tab = tab, dismiss = { sheet = Sheet.None })
                     }
                     // 标记广告依赖 WebView 的页面内 JS 取元素：Gecko 下不提供
                     if (settings.pageEnhancements && settings.adMarkLongPress && !tab.isGecko) {
@@ -373,7 +394,11 @@ BrowserChunk {
                             }
                         }
                     }
-                    ExtContextMenuRows(kind = "image", targetUrl = imageUrl, tab = tab, dismiss = { sheet = Sheet.None })
+                    // 同时适用于链接和图片的拓展菜单项上面已经列过，这里不重复
+                    ExtContextMenuRows(
+                        kind = "image", targetUrl = imageUrl, tab = tab, dismiss = { sheet = Sheet.None },
+                        shownForLink = imageLinkUrl,
+                    )
                 }
 
                 Sheet.Element -> {
@@ -427,12 +452,27 @@ BrowserChunk {
  * 副标题标出所属拓展。[kind] 是 "link" 或 "image"，[targetUrl] 是被长按的链接 / 图片地址。
  */
 @Composable
-private fun ExtContextMenuRows(kind: String, targetUrl: String, tab: BrowserTab, dismiss: () -> Unit) {
+private fun ExtContextMenuRows(
+    kind: String,
+    targetUrl: String,
+    tab: BrowserTab,
+    dismiss: () -> Unit,
+    shownForLink: String = "",
+) {
     val appContext = androidx.compose.ui.platform.LocalContext.current
     val extSystem = appContext.appContainer.webExtensionsOrNull ?: return
     val pageUrl = tab.url
-    val matches = remember(kind, targetUrl, pageUrl, extSystem) {
-        runCatching { extSystem.contextMenuItems(kind, pageUrl, targetUrl) }.getOrDefault(emptyList())
+    val matches = remember(kind, targetUrl, pageUrl, extSystem, shownForLink) {
+        runCatching {
+            val shown = if (shownForLink.isEmpty()) {
+                emptySet()
+            } else {
+                extSystem.contextMenuItems("link", pageUrl, shownForLink)
+                    .flatMap { (ext, items) -> items.map { ext.spec.id to it.id } }.toSet()
+            }
+            extSystem.contextMenuItems(kind, pageUrl, targetUrl)
+                .map { (ext, items) -> ext to items.filterNot { (ext.spec.id to it.id) in shown } }
+        }.getOrDefault(emptyList())
     }
     matches.forEach { (ext, items) ->
         items.forEach { item ->

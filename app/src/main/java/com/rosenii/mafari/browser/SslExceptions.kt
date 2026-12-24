@@ -36,10 +36,15 @@ internal fun sslErrorMask(e: android.net.http.SslError): Int {
     return m
 }
 
+/** 服务器证书的 DER；取不到返回 null */
+internal fun certDer(c: android.net.http.SslCertificate?): ByteArray? {
+    if (c == null) return null
+    return runCatching { if (android.os.Build.VERSION.SDK_INT >= 29) c.x509Certificate?.encoded else null }.getOrNull()
+        ?: runCatching { android.net.http.SslCertificate.saveState(c).getByteArray("x509-certificate") }.getOrNull()
+}
+
 /** 服务器证书（DER）的 SHA-256 十六进制；取不到返回 null（此时不提供「继续」入口） */
 internal fun certFingerprint(c: android.net.http.SslCertificate?): String? {
-    if (c == null) return null
-    val der = runCatching { if (android.os.Build.VERSION.SDK_INT >= 29) c.x509Certificate?.encoded else null }.getOrNull()
-        ?: runCatching { android.net.http.SslCertificate.saveState(c).getByteArray("x509-certificate") }.getOrNull()
+    val der = certDer(c)
     return der?.let { b -> java.security.MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) } }
 }

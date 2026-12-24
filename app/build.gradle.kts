@@ -129,8 +129,8 @@ android {
         applicationId = "com.rosenii.mafari"
         minSdk = 26
         targetSdk = 37
-        versionCode = 20142
-        versionName = "v2.3.3"
+        versionCode = 20148
+        versionName = "v2.3.4"
         // gecko 分支的 CI 构建号（GITHUB_RUN_NUMBER，与预发布 tag「gecko-<n>」一致）；dual 是正式发布，按版本号比较，不写构建号；其它构建为 0
         val geckoBuild = if (System.getenv("GITHUB_REF") == "refs/heads/gecko" || System.getenv("GITHUB_REF_NAME") == "gecko") {
             System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
@@ -267,6 +267,9 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:$media3Version")
     // 后量子混合加密引擎（CryptoEngine.kt）
     implementation("org.bouncycastle:bcprov-jdk18on:$bouncyCastleVersion")
+    // WebView ECH 本地代理（net/ech）
+    implementation("org.bouncycastle:bcpkix-jdk18on:$bouncyCastleVersion")
+    implementation("org.conscrypt:conscrypt-android:2.7.0")
     // WebDAV 同步（PROPFIND / MKCOL 等扩展方法 HttpURLConnection 不支持）
     implementation("com.squareup.okhttp3:okhttp:$okhttpVersion")
     // 日志拦截器：仅 debug 构建在 WebDavClient 里启用（脱敏 Authorization，不记录请求体）

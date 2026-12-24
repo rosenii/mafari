@@ -256,7 +256,8 @@ internal fun BrowserTab.setupWebView() {
 
     var lastVisitedHistoryUrl: String? = url
     webView.webViewClient = object : WebViewClient() {
-        override fun onPageStarted(view: WebView, pageUrl: String?, favicon: Bitmap?) {
+        override fun onPageStarted(view: WebView, rawUrl: String?, favicon: Bitmap?) {
+            val pageUrl = com.rosenii.mafari.net.ech.EchLocal.toReal(rawUrl)
             core?.invalidate() // 旧文档的隔离世界回复通道作废，等新文档的 hello
             // 换了地址就不再沿用上一个地址的 5xx 重试计数（重试本身重新加载同一地址，不会清零）
             if (httpRetryUrl != null && !ErrorPages.sameUrl(pageUrl, httpRetryUrl)) {
@@ -306,7 +307,8 @@ internal fun BrowserTab.setupWebView() {
             fpInjector?.onPageStarted(pageUrl)
         }
 
-        override fun onPageCommitVisible(view: WebView, pageUrl: String?) {
+        override fun onPageCommitVisible(view: WebView, rawUrl: String?) {
+            val pageUrl = com.rosenii.mafari.net.ech.EchLocal.toReal(rawUrl)
             // 新页面已经取代错误页显示出来：之后的刷新才可以直接 reload()
             if (webErrorFor != null && !pageUrl.isNullOrBlank() && !pageUrl.startsWith("data:", ignoreCase = true) &&
                 android.os.SystemClock.uptimeMillis() - webErrorShownAt > 1_000L
@@ -317,7 +319,8 @@ internal fun BrowserTab.setupWebView() {
             }
         }
 
-        override fun onPageFinished(view: WebView, pageUrl: String?) {
+        override fun onPageFinished(view: WebView, rawUrl: String?) {
+            val pageUrl = com.rosenii.mafari.net.ech.EchLocal.toReal(rawUrl)
             if (!incognito) WebViewDebug.logPage("finish", pageUrl)
             // 拓展晚加载：第一个网页加载完成后才开始（已开闸则是空操作）
             if (!com.rosenii.mafari.ext.ExtStartupGate.ready && !pageUrl.isNullOrBlank() && !pageUrl.startsWith("about:")) {
@@ -353,7 +356,8 @@ internal fun BrowserTab.setupWebView() {
             if (!parked) translate.autoStartIfNeeded()
         }
 
-        override fun doUpdateVisitedHistory(view: WebView, pageUrl: String?, isReload: Boolean) {
+        override fun doUpdateVisitedHistory(view: WebView, rawUrl: String?, isReload: Boolean) {
+            val pageUrl = com.rosenii.mafari.net.ech.EchLocal.toReal(rawUrl)
             val previousUrl = lastVisitedHistoryUrl ?: url
             if (!pageUrl.isNullOrBlank() && previousUrl != pageUrl) {
                 val oldUri = runCatching { Uri.parse(previousUrl) }.getOrNull()
@@ -381,7 +385,9 @@ internal fun BrowserTab.setupWebView() {
             if (!parked && !isReload && !loading) reader.onWebPageSettled(pageUrl, 800L)
         }
 
-        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+        override fun shouldInterceptRequest(view: WebView, rawRequest: WebResourceRequest): WebResourceResponse? {
+            com.rosenii.mafari.net.ech.EchLocal.redirectMainFrame(rawRequest)?.let { return it }
+            val request = com.rosenii.mafari.net.ech.EchLocal.realRequest(rawRequest)
             // file:// 只放行本应用拷出的 HTML 副本（含其子资源），其余一律 403
             if (request.url.scheme.equals("file", ignoreCase = true) && !LocalHtml.isOpenedFile(appContext, request.url)) {
                 return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
@@ -414,20 +420,26 @@ internal fun BrowserTab.setupWebView() {
             val host = runCatching { Uri.parse(errUrl).host }.getOrNull().orEmpty()
             val fp = certFingerprint(error.certificate)
             val mask = sslErrorMask(error)
+            // ECH 本地代理自签的证书（列表内站点）
+            val der = certDer(error.certificate)
+            if (der != null && com.rosenii.mafari.net.ech.EchProxy.accepts(appContext, host, mask, der)) {
+                handler.proceed()
+                return
+            }
             // 用户在错误页里明确选择过「继续访问」：只放行当时那张证书（指纹一致）且错误类型没有变多
             if (host.isNotEmpty() && fp != null && SslExceptions.allows(host, fp, mask, incognito)) {
                 handler.proceed()
                 return
             }
             handler.cancel()
-            if (!incognito && (ErrorPages.sameUrl(errUrl, url) || ErrorPages.sameUrl(errUrl, view.url))) {
+            if (!incognito && (ErrorPages.sameUrl(errUrl, url) || ErrorPages.sameUrl(errUrl, com.rosenii.mafari.net.ech.EchLocal.toReal(view.url)))) {
                 appContext.appContainer.webExtensionsOrNull?.onWebNavigationError(id, errUrl, "net::ERR_CERT_INVALID (${error.primaryError})")
                 appContext.appContainer.webExtensionsOrNull?.onWebRequestMainFrameFailed(id, errUrl, "net::ERR_CERT_INVALID (${error.primaryError})")
             }
             Diag.log("webview ssl error primary=${error.primaryError} url=$errUrl page=$url")
             // 主框架：直接在这里渲染引导页。取消之后系统不一定还会回调 onReceivedError，
             // 只靠它的话页面会停在空白；子资源（图片 / 脚本）的证书错误只取消，不动页面
-            if (ErrorPages.sameUrl(errUrl, url) || ErrorPages.sameUrl(errUrl, view.url)) {
+            if (ErrorPages.sameUrl(errUrl, url) || ErrorPages.sameUrl(errUrl, com.rosenii.mafari.net.ech.EchLocal.toReal(view.url))) {
                 pendingSsl = if (host.isNotEmpty() && fp != null) PendingSsl(errUrl, host, fp, mask) else null
                 val spec = ErrorPages.fromSslError(error.primaryError)
                 errorText = "SSL ${error.primaryError}"
@@ -500,10 +512,12 @@ internal fun BrowserTab.setupWebView() {
         }
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            // 本地来源内的跳转直接放行，避免对换算后的网址再发起加载造成循环
+            if (com.rosenii.mafari.net.ech.EchLocal.isLocal(request.url.toString())) return false
             val target = request.url.toString()
             if (ErrorPages.isProceedUrl(target)) {
                 // 只认「用户在当前正显示的证书错误页上点击」：主框架 + 有用户手势 + 当前页就是那个失败地址
-                if (request.isForMainFrame && request.hasGesture() && ErrorPages.sameUrl(view.url, proceedTarget)) {
+                if (request.isForMainFrame && request.hasGesture() && ErrorPages.sameUrl(com.rosenii.mafari.net.ech.EchLocal.toReal(view.url), proceedTarget)) {
                     proceedAfterCertWarning(view)
                 } else {
                     Diag.log("webview: ignored proceed link (mainFrame=${request.isForMainFrame} gesture=${request.hasGesture()})")
@@ -673,7 +687,8 @@ internal fun BrowserTab.setupWebView() {
         }
     }
 
-    webView.setDownloadListener { link, userAgent, contentDisposition, mimeType, _ ->
+    webView.setDownloadListener { rawLink, userAgent, contentDisposition, mimeType, _ ->
+        val link = com.rosenii.mafari.net.ech.EchLocal.toReal(rawLink) ?: rawLink
         // 一些站点把 .user.js 以附件形式返回，会走到下载回调；这里改成「导入脚本」
         when {
             isUserScriptUrl(link) -> onUserScriptLink?.invoke(link)
@@ -741,7 +756,7 @@ internal fun BrowserTab.setupWebView() {
                 result.type == WebView.HitTestResult.IMAGE_TYPE) && !extra.isNullOrEmpty() -> {
                 // 图片链接的 extra 是图片地址（可能是 data: base64），链接地址要另外异步取
                 val handler = android.os.Handler(android.os.Looper.getMainLooper()) { msg ->
-                    dispatchImageLongPress(extra, msg.data.getString("url"))
+                    dispatchImageLongPress(extra, msg.data.getString("url"), msg.data.getString("title"))
                     true
                 }
                 webView.requestFocusNodeHref(handler.obtainMessage())

@@ -86,6 +86,8 @@ internal object StartupCoordinator {
         Diag.init(app) // 先开诊断日志，预热线程里的分段耗时才记得下来
         Diag.log("MafariApp.onCreate")
         StartupWarmup.start(app)
+        runCatching { com.rosenii.mafari.net.ech.EchProxy.sync(app) }
+            .onFailure { Diag.log("ech start failed: ${it.message}") }
         FaviconLoader.init(app) // 只定磁盘目录，修剪在后台
         // WebView 异步预热：默认内核是 WebView 时才做（Gecko 默认时首屏不创建 WebView，没必要）。须尽早，越早越能和加密库预热重叠
         if (!EngineSupport.defaultIsGecko(app)) WebViewStartup.begin(app)

@@ -73,6 +73,9 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import com.rosenii.mafari.net.ech.EchProxy
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -99,6 +102,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 fun PrivacyEnhanceScreen(settings: AppSettings, onBack: () -> Unit, blurEnabled: Boolean = true) {
     var showFpExempt by remember { mutableStateOf(false) }
+    var showEchDomains by remember { mutableStateOf(false) }
     var fpPending by remember { mutableStateOf<Int?>(null) } // 等待用户确认开启的指纹保护项
 
     val backdrop = rememberLayerBackdrop()
@@ -168,6 +172,36 @@ fun PrivacyEnhanceScreen(settings: AppSettings, onBack: () -> Unit, blurEnabled:
                         checked = settings.sendDnt,
                         onCheckedChange = { settings.updateSendDnt(it) },
                     )
+                    val context = LocalContext.current
+                    var echOn by remember { mutableStateOf(EchProxy.isEnabled(context)) }
+                    AppSwitchPreference(
+                        title = tr("加密客户端问候 (ECH)"),
+                        summary = tr("隐藏访问的域名（WebView 标签）"),
+                        checked = echOn,
+                        onCheckedChange = {
+                            EchProxy.setEnabled(context, it)
+                            echOn = it
+                        },
+                    )
+                    var echGlobal by remember { mutableStateOf(EchProxy.isGlobal(context)) }
+                    if (echOn) {
+                        AppSwitchPreference(
+                            title = tr("全局启用"),
+                            summary = tr("所有支持 ECH 的网站改用本地域名访问"),
+                            checked = echGlobal,
+                            onCheckedChange = {
+                                EchProxy.setGlobal(context, it)
+                                echGlobal = it
+                            },
+                        )
+                        if (!echGlobal) {
+                            ArrowPreference(
+                                title = tr("ECH 域名列表"),
+                                summary = tr("每行一个域名或正则表达式"),
+                                onClick = { showEchDomains = true },
+                            )
+                        }
+                    }
                     AppSwitchPreference(
                         title = tr("清理链接跟踪参数"),
                         summary = tr("点击链接时去掉 utm_*、fbclid、gclid 等点击跟踪参数（WebView 标签）"),
@@ -332,6 +366,12 @@ fun PrivacyEnhanceScreen(settings: AppSettings, onBack: () -> Unit, blurEnabled:
 
             }
 
+            EchDomainsDialog(
+                show = showEchDomains,
+                backdrop = if (glass) backdrop else null,
+                onDismiss = { showEchDomains = false },
+            )
+
             HostListDialog(
                 show = showFpExempt,
                 backdrop = if (glass) backdrop else null,
@@ -426,3 +466,44 @@ fun PrivacyEnhanceScreen(settings: AppSettings, onBack: () -> Unit, blurEnabled:
 
 private fun fpSinceText(time: Long): String =
     java.text.SimpleDateFormat(tr("M月d日 HH:mm"), com.rosenii.mafari.i18n.I18n.locale()).format(java.util.Date(time))
+
+@Composable
+private fun EchDomainsDialog(show: Boolean, backdrop: Backdrop?, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var text by remember(show) { mutableStateOf(if (show) EchProxy.domains(context) else "") }
+    var error by remember(show) { mutableStateOf<String?>(null) }
+    AppGlassDialog(
+        show = show,
+        title = tr("ECH 域名列表"),
+        summary = tr("每行一条。纯域名含子域名，例：example.com；正则匹配完整主机名，例：(www|cdn)\\.example\\.(com|net)"),
+        backdrop = backdrop,
+        onDismissRequest = onDismiss,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            TextField(
+                value = text,
+                onValueChange = { text = it; error = null },
+                modifier = Modifier.fillMaxWidth().height(200.dp),
+                label = tr("域名或正则"),
+                maxLines = 10,
+            )
+            error?.let { Text(text = tr("无法使用的规则：{0}", it), color = MiuixTheme.colorScheme.error) }
+            Spacer(Modifier.height(14.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AppDialogButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                    Text(text = tr("取消"), style = MiuixTheme.textStyles.button)
+                }
+                AppDialogButton(
+                    onClick = {
+                        error = EchProxy.setDomains(context, text)
+                        if (error == null) onDismiss()
+                    },
+                    modifier = Modifier.weight(1f),
+                    role = GlassDialogButtonRole.Primary,
+                ) {
+                    Text(text = tr("保存"), style = MiuixTheme.textStyles.button)
+                }
+            }
+        }
+    }
+}

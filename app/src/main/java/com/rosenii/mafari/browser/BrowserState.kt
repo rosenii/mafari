@@ -501,6 +501,10 @@ class BrowserState(private val context: Context, initialUserAgent: String = "") 
         openTabInternal(target, incognito, opener, fromLink, makeActive = true)
     }
 
+    /** 链接长按菜单「在后台标签页打开」：新建标签并加载，停留在当前页。没建成（到上限）返回 false */
+    fun openInBackground(target: String, incognito: Boolean): Boolean =
+        openTabInternal(target, incognito, tabs.getOrNull(activeIndex), fromLink = true, makeActive = false) != null
+
     /** 下一个新标签是不是 WebView 内核：拓展（WebView 适配器）只看得到 WebView 标签，Gecko 默认时不能替它新建 */
     internal fun newTabUsesWebView(): Boolean =
         !(readBrowserEngine(context) == ENGINE_GECKO && EngineSupport.geckoAvailable())
