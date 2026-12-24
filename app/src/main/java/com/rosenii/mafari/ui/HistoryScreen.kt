@@ -915,7 +915,7 @@ private fun <T> OptionPillRow(
 }
 
 /** 书签排序方式。书签没有单独的创建时间，「新 / 旧」按添加顺序（新建、导入、同步进来的先后）。 */
-private enum class BookmarkSortMode(val id: String, val label: String) {
+internal enum class BookmarkSortMode(val id: String, val label: String) {
     NewOld("new_old", tr("新-旧")),
     OldNew("old_new", tr("旧-新")),
     AZ("az", "A-Z"),
@@ -928,7 +928,7 @@ private enum class BookmarkSortMode(val id: String, val label: String) {
 }
 
 /** 书签树节点：[path] 是完整分组路径（以 / 分层）；[items] 是直接放在该文件夹里的书签。 */
-private class BmNode(val path: String) {
+internal class BmNode(val path: String) {
     val name: String = path.substringAfterLast('/').ifBlank { tr("未命名") }
     val children = ArrayList<BmNode>()
     val items = ArrayList<Favorite>()
@@ -937,7 +937,13 @@ private class BmNode(val path: String) {
 }
 
 /** 按分组路径里的 / 建出层级；文件夹顺序沿用 [FavoritesStore.groups]，缺失的祖先自动补齐。 */
-private fun buildBookmarkTree(favorites: FavoritesStore, q: String, mode: BookmarkSortMode): List<BmNode> {
+internal fun buildBookmarkTree(
+    favorites: FavoritesStore,
+    q: String,
+    mode: BookmarkSortMode,
+    /** 要装进树里的书签；默认全部（账户同步页只传从 Firefox 拉下来的） */
+    source: List<Favorite> = favorites.items,
+): List<BmNode> {
     val nodes = HashMap<String, BmNode>()
     val roots = ArrayList<BmNode>()
     fun ensure(path: String): BmNode {
@@ -949,7 +955,7 @@ private fun buildBookmarkTree(favorites: FavoritesStore, q: String, mode: Bookma
         return node
     }
     favorites.groups().forEach { ensure(it) }
-    favorites.items.forEach { f ->
+    source.forEach { f ->
         if (q.isEmpty() || f.name.contains(q, ignoreCase = true) || f.url.contains(q, ignoreCase = true)) {
             ensure(f.group.ifBlank { Favorite.GROUP_PERSONAL }).items.add(f)
         }
@@ -1352,7 +1358,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.bookmarkFolderContent
 
 /** 次级分组：文件夹图标 + 分组名，样式与普通书签行一致；点一下展开 / 收起，长按管理。 */
 @Composable
-private fun BookmarkFolderRow(
+internal fun BookmarkFolderRow(
     name: String,
     folderCount: Int,
     bookmarkCount: Int,
@@ -1900,7 +1906,7 @@ private fun rememberHistoryFavicon(url: String): ImageBitmap? {
 
 /** 历史记录左侧的站点图标：与书签行同款底板（主色淡底圆角方块），没有图标 / 还在加载时显示占位图标。 */
 @Composable
-private fun HistorySiteIcon(url: String) {
+internal fun HistorySiteIcon(url: String) {
     val favicon = rememberHistoryFavicon(url)
     Box(
         modifier = Modifier

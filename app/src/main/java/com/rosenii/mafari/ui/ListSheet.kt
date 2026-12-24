@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,7 +44,12 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.glass.GlassScrollableTabRow
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.squircle.squircleClip
@@ -56,10 +63,16 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 class ListSheetState {
     var query by mutableStateOf("")
     var limit by mutableIntStateOf(PAGE)
+    /** 搜索框是否已展开（仅 collapsibleSearch 的 sheet 用） */
+    var searching by mutableStateOf(false)
+    /** 当前分栏的 key（仅带分栏的 sheet 用）；null = 第一栏 */
+    var tabKey by mutableStateOf<String?>(null)
 
     fun reset() {
         query = ""
         limit = PAGE
+        searching = false
+        tabKey = null
     }
 
     companion object {
@@ -87,6 +100,8 @@ suspend fun <T> filterPage(all: List<T>, query: String, limit: Int, matches: (T,
  *   （数据库查询用 IO，内存过滤用 [filterPage]）
  * @param reloadKey 变化时重新 [load]（比如底层数据被改动）
  * @param key 列表项的稳定 key；条目可能重复（如同一网址的多个标签）时传 null
+ * @param collapsibleSearch true：搜索框默认收起，点右上角搜索按钮才出现；再点收起并清空搜索词
+ * @param tabs 分栏（key 到标题），非空时在列表上方显示可横向滑动的 TabRow；选中项记在 [ListSheetState.tabKey]
  * @param row 每一行的内容，通常用 [ListSheetRow]
  */
 @Composable
@@ -101,6 +116,8 @@ fun <T> SearchableListSheet(
     load: suspend (query: String, limit: Int) -> ListPage<T>,
     reloadKey: Any? = null,
     key: ((T) -> Any)? = null,
+    collapsibleSearch: Boolean = false,
+    tabs: List<Pair<String, String>> = emptyList(),
     row: @Composable (T) -> Unit,
 ) {
     var page by remember { mutableStateOf<ListPage<T>?>(null) }
@@ -129,6 +146,28 @@ fun <T> SearchableListSheet(
         backdrop = backdrop,
         onDismissRequest = onDismiss,
         scrollContent = true,
+        endAction = if (collapsibleSearch) {
+            {
+                AppSmallButton(
+                    onClick = {
+                        if (state.searching) {
+                            state.query = ""
+                            state.limit = ListSheetState.PAGE
+                        }
+                        state.searching = !state.searching
+                    },
+                    size = SheetHeaderButtonSize,
+                    inPage = false,
+                ) {
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.Search.toImageVector(),
+                        contentDescription = searchHint,
+                        tint = if (state.searching) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(SheetHeaderIconSize),
+                    )
+                }
+            }
+        } else null,
     ) {
         val p = page
         val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.6f).dp
@@ -136,16 +175,32 @@ fun <T> SearchableListSheet(
 
         // 搜索框固定在头部下方；列表自己的底部内边距包含导航栏高度，滚动内容铺到导航栏下面再渐隐
         Column(modifier = Modifier.fillMaxWidth().padding(top = insets.top)) {
-            TextField(
-                value = state.query,
-                onValueChange = {
-                    state.query = it
-                    state.limit = ListSheetState.PAGE
-                },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                label = searchHint,
-                singleLine = true,
-            )
+            if (!collapsibleSearch || state.searching) {
+                TextField(
+                    value = state.query,
+                    onValueChange = {
+                        state.query = it
+                        state.limit = ListSheetState.PAGE
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    label = searchHint,
+                    singleLine = true,
+                )
+            }
+            if (tabs.isNotEmpty()) {
+                val selected = tabs.indexOfFirst { it.first == state.tabKey }.coerceAtLeast(0)
+                GlassScrollableTabRow(
+                    tabs = tabs.map { it.second },
+                    selectedIndex = selected,
+                    onSelect = {
+                        state.tabKey = tabs[it].first
+                        state.limit = ListSheetState.PAGE
+                    },
+                    backdrop = null,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                )
+            }
             Spacer(Modifier.height(6.dp))
             if (p == null || p.items.isEmpty()) {
                 Text(
@@ -161,8 +216,11 @@ fun <T> SearchableListSheet(
                         .padding(bottom = insets.bottom),
                 )
             } else {
+                // 切换分栏时换一个列表状态，从顶部开始
+                val listState = remember(state.tabKey) { LazyListState() }
                 LazyColumn(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = maxHeight + insets.bottom),
+                    state = listState,
+                    modifier = Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = maxHeight + insets.bottom),
                     contentPadding = PaddingValues(bottom = insets.bottom + 12.dp),
                 ) {
                     items(p.items, key = key) { row(it) }

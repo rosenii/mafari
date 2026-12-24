@@ -51,8 +51,10 @@ import mozilla.components.service.fxa.sync.*
 internal class PNode(val guid: String, val isFolder: Boolean, val title: String, val url: String?, val children: List<PNode>)
 internal class PDevice(val id: String, val name: String)
 internal class PVisit(val url: String, val title: String, val time: Long)
-internal class RemoteTab(val title: String, val url: String)
-internal class RemoteDevice(val id: String, val tabs: List<RemoteTab>)
+/** [lastUsed]：该标签最近一次使用的时间（毫秒）。 */
+internal class RemoteTab(val title: String, val url: String, val lastUsed: Long)
+/** [name] 取不到设备列表（如离线冷启动）时为空串。 */
+internal class RemoteDevice(val id: String, val name: String, val tabs: List<RemoteTab>)
 
 /**
  * Rust logins 库里的一条登录（Firefox 同步的 `passwords` 集合）。与 [PasswordEntry] 的差别：
@@ -485,13 +487,28 @@ internal object FxaApi {
         tabs.store(web.map { (title, url) -> Tab(listOf(TabEntry(title, url, null)), 0, now, false) })
     }
 
-    suspend fun remoteTabs(): List<RemoteDevice> =
-        tabs.getAll().map { (client, ts) ->
-            RemoteDevice(client.id, ts.mapNotNull { t ->
+    /** 向服务器刷新设备列表，让已移除的设备及时从标签页列表里消失。 */
+    suspend fun refreshDeviceList() {
+        manager.authenticatedAccount()?.deviceConstellation()?.refreshDevices()
+    }
+
+    /**
+     * 其他设备的标签页。同步库里可能还留着已移除设备 / 旧安装的记录，
+     * 只返回仍在帐户设备列表里的设备（与 Firefox 安卓版一致）。
+     * 设备列表取不到（如离线冷启动）时不过滤。
+     */
+    suspend fun remoteTabs(): List<RemoteDevice> {
+        val constellation = manager.authenticatedAccount()?.deviceConstellation()
+        if (constellation != null && constellation.state() == null) runCatching { constellation.refreshDevices() }
+        val names = constellation?.state()?.otherDevices?.associate { it.id to it.displayName }
+        val alive = names?.keys
+        return tabs.getAll().entries.filter { alive == null || it.key.id in alive }.map { (client, ts) ->
+            RemoteDevice(client.id, names?.get(client.id).orEmpty(), ts.mapNotNull { t ->
                 val e = t.history.getOrNull(t.active) ?: t.history.lastOrNull() ?: return@mapNotNull null
-                RemoteTab(e.title.ifBlank { e.url }, e.url)
+                RemoteTab(e.title.ifBlank { e.url }, e.url, t.lastUsed)
             })
         }
+    }
 
     suspend fun devices(): List<PDevice> {
         val c = manager.authenticatedAccount()?.deviceConstellation() ?: return emptyList()

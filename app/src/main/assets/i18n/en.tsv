@@ -2785,3 +2785,4 @@ ECH 域名列表	ECH domain list
 生效域名列表	Applied domain list
 列表为空，当前不对任何网站生效	The list is empty, so no sites are affected
 安全 DNS 与 ECH 仅对列表内网站生效	Secure DNS and ECH apply only to listed sites
+设备 {0}	Device {0}

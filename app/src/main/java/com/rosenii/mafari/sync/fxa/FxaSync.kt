@@ -143,12 +143,18 @@ internal object FxaSync {
         }
     }
 
-    /** 只重新读取本地同步库里其他设备的标签页（不联网、不触发同步）；标签列表展开「其他设备的标签页」时用。 */
+    /** 距上次标签页同步超过最小间隔才同步（回到前台、展开列表时用）。 */
+    private fun syncTabsIfStale() {
+        if (System.currentTimeMillis() - lastTabsSync >= TABS_MIN_GAP_MS) syncTabs()
+    }
+
+    /** 先显示本地同步库里其他设备的标签页，再联网同步一次；标签列表展开「其他设备的标签页」时用。 */
     fun reloadRemoteTabs() {
         scope.launch {
             if (ui !is FxaUi.SignedIn) return@launch
             withTimeoutOrNull(8_000) { initJob?.join() }
             refreshRemoteTabs()
+            syncTabsIfStale()
         }
     }
 
@@ -177,7 +183,21 @@ internal object FxaSync {
     enum class Category(val label: String) { Bookmarks(tr("书签")), History(tr("历史记录")), Tabs(tr("其他设备的标签页")), Passwords(tr("密码")) }
 
     /** [title] 主文字；[summary] 次级文字（密码只给用户名，绝不含密码）；[url] 非 null 时可点开。 */
-    class SyncedItem(val title: String, val summary: String?, val url: String?)
+    class SyncedItem(
+        val title: String,
+        val summary: String?,
+        val url: String?,
+        /** 取站点图标用的网址；null = 这一行不显示图标 */
+        val iconUrl: String? = null,
+        /** 列表项稳定 key（书签树用） */
+        val key: String? = null,
+        /** 书签树里的缩进层级 */
+        val level: Int = 0,
+        /** 非 null 表示这一行是书签分组 */
+        val folder: SyncedFolder? = null,
+    )
+
+    class SyncedFolder(val path: String, val folderCount: Int, val bookmarkCount: Int, val open: Boolean)
 
     /** 某一类已同步内容的总条数。条目本身不常驻内存：打开列表 sheet 时才通过 [loadItems] / [passwordsPage] 读取。 */
     class SyncedGroup(val count: Int)
@@ -234,6 +254,14 @@ internal object FxaSync {
                 FxaApi.start(appContext, listener)
                 FxaApi.init(previouslySignedIn)
                 initError = null
+                // 回到前台立即拉一次标签页，不必等定时轮询
+                withContext(Dispatchers.Main) {
+                    androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(
+                        androidx.lifecycle.LifecycleEventObserver { _, event ->
+                            if (event == androidx.lifecycle.Lifecycle.Event.ON_START) syncTabsIfStale()
+                        },
+                    )
+                }
             } catch (t: Throwable) {
                 // 初始化异常不是登出：保留 K_SIGNED_IN，允许下次进入页面/冷启动重新恢复。
                 initError = t.message ?: t.javaClass.simpleName
@@ -361,7 +389,7 @@ internal object FxaSync {
             // 刚由 warmUp / init 触发时账号管理器可能还没就绪：先等（最多 8 秒），免得 lateinit 未初始化被吞成空列表
             withTimeoutOrNull(8_000) { initJob?.join() }
             runCatching { devices = FxaApi.devices() }
-            runCatching { remoteDevices = FxaApi.remoteTabs() }
+            refreshRemoteTabs()
         }
     }
 
@@ -370,7 +398,7 @@ internal object FxaSync {
     }
 
     /** 本地「从 Firefox 拉下来」的书签（读的是书签库在内存里的当前视图，在主线程取）。 */
-    private suspend fun pulledBookmarks() = withContext(Dispatchers.Main) {
+    suspend fun pulledBookmarks() = withContext(Dispatchers.Main) {
         FavoritesStore.current?.items.orEmpty()
             .filter { it.group == FxaBookmarkBridge.PULL_ROOT || it.group.startsWith(FxaBookmarkBridge.PULL_ROOT + "/") }
     }
@@ -400,10 +428,8 @@ internal object FxaSync {
     /** 打开列表 sheet 时读取某一类的全部条目（密码走 [passwordsPage]，在库里分页）。在 IO 线程执行。 */
     suspend fun loadItems(cat: Category): List<SyncedItem> = withContext(Dispatchers.IO) {
         when (cat) {
-            Category.Bookmarks -> pulledBookmarks().map {
-                SyncedItem(it.name.ifBlank { it.url }, it.group.removePrefix(FxaBookmarkBridge.PULL_ROOT).trim('/').ifEmpty { null }, it.url)
-            }
-            Category.History -> remoteHistory().map { SyncedItem(it.title.ifBlank { it.url }, it.url, it.url) }
+            Category.Bookmarks -> emptyList() // 书签按分组树显示，见 fxaBookmarkRows
+            Category.History -> remoteHistory().map { SyncedItem(it.title.ifBlank { it.url }, it.url, it.url, iconUrl = it.url) }
             Category.Tabs -> FxaApi.remoteTabs().flatMap { it.tabs }.map { SyncedItem(it.title.ifBlank { it.url }, it.url, it.url) }
             Category.Passwords -> emptyList()
         }
@@ -414,7 +440,14 @@ internal object FxaSync {
         val db = AppDatabase.get(appContext) ?: return@withContext ListPage(emptyList(), 0)
         ListPage(
             PasswordDb.search(db, query, limit, syncedOnly = true)
-                .map { SyncedItem(it.origin.substringAfter("://"), it.username.ifBlank { tr("（无用户名）") }, null) },
+                .map {
+                    SyncedItem(
+                        it.origin.substringAfter("://"),
+                        it.username.ifBlank { tr("（无用户名）") },
+                        null,
+                        iconUrl = if ("://" in it.origin) it.origin else "https://${it.origin}",
+                    )
+                },
             PasswordDb.count(db, query, syncedOnly = true),
         )
     }
@@ -457,6 +490,7 @@ internal object FxaSync {
             rememberSignedIn(false)
             ui = FxaUi.SignedOut
             synced = emptyMap()
+            remoteDevices = emptyList()
             lastSuccess = 0L
             runCatching { prefs().edit().remove(K_LAST_OK).apply() }
             FxaBookmarkBridge.resetBaseline(appContext)
@@ -470,7 +504,10 @@ internal object FxaSync {
             if (tabsOnly) {
                 // 只同步了标签页：刷新列表即可，不动「上次同步」时间 / 提示语，也不跑书签 / 历史 / 密码的合并
                 tabsOnly = false
-                scope.launch { refreshRemoteTabs() }
+                scope.launch {
+                    runCatching { FxaApi.refreshDeviceList() }
+                    refreshRemoteTabs()
+                }
                 return
             }
             syncing = false

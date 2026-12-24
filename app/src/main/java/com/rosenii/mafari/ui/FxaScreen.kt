@@ -30,11 +30,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.layout.ContentScale
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.basic.Icon
@@ -67,6 +74,9 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+/** Mozilla 帐户管理页（资料、密码、已连接设备等）。 */
+private const val FXA_MANAGE_URL = "https://accounts.firefox.com/settings"
 
 /** 设置 → 数据 → Firefox帐户同步。未登录时直接进入内嵌的 Mozilla 账号登录页（页面内 WebView，回调由 [FxaSync.interceptRedirect] 截获）。 */
 @Composable
@@ -127,6 +137,8 @@ fun FxaScreen(
     var sheetOpen by remember { mutableStateOf(false) }
     var sheetCat by remember { mutableStateOf(FxaSync.Category.Bookmarks) }
     val listState = rememberListSheetState()
+    // 书签分组的展开状态：每次打开 sheet 重置（默认折叠）
+    var expanded by remember { mutableStateOf(emptyMap<String, Boolean>()) }
     // 打开密码列表（站点 + 用户名）期间禁止截屏 / 录屏，与「密码」页一致
     val secure = sheetOpen && sheetCat == FxaSync.Category.Passwords
     DisposableEffect(secure) {
@@ -134,6 +146,16 @@ fun FxaScreen(
         window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         onDispose { window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }
     }
+    // 帐户管理页与登录页共用内嵌视图；关掉后回到本页，并刷新可能在网页里改过的设备列表
+    val managing = loginUrl == FXA_MANAGE_URL
+    fun closeManage() {
+        loginUrl = null
+        FxaSync.refreshDevices()
+        FxaSync.refreshSynced()
+    }
+    val handleBack = { if (managing) closeManage() else onBack() }
+    // 后注册的优先：网页能后退时先后退，退到头再关管理页
+    BackHandler(enabled = managing) { closeManage() }
     BackHandler(enabled = loginUrl != null && webCanBack) { if (useGecko) geckoLogin?.goBack() else webView?.goBack() }
 
     CompositionLocalProvider(LocalLiquidBackdrop provides liquid) {
@@ -146,8 +168,8 @@ fun FxaScreen(
                     backdrop = backdrop,
                     glass = glass,
                     scrollBehavior = scrollBehavior,
-                    onBack = onBack,
-                    backButton = { LiquidGlassBackButton(backdrop = liquid, surfaceVisible = topScrolled, onClick = onBack) },
+                    onBack = handleBack,
+                    backButton = { LiquidGlassBackButton(backdrop = liquid, surfaceVisible = topScrolled, onClick = handleBack) },
                 )
             },
         ) { innerPadding ->
@@ -166,6 +188,11 @@ fun FxaScreen(
                         .padding(top = innerPadding.calculateTopPadding()),
                     factory = { ctx ->
                         FxaGeckoLogin(ctx, url, surface.toArgb()) { webCanBack = it }.also { geckoLogin = it }.hostView
+                    },
+                    onRelease = {
+                        geckoLogin?.close()
+                        geckoLogin = null
+                        webCanBack = false
                     },
                 )
                 return@Scaffold
@@ -198,6 +225,11 @@ fun FxaScreen(
                             loadUrl(url)
                         }
                     },
+                    onRelease = {
+                        it.destroy()
+                        if (webView === it) webView = null
+                        webCanBack = false
+                    },
                 )
                 return@Scaffold
             }
@@ -229,7 +261,7 @@ fun FxaScreen(
                                     title = ui.displayName?.takeIf { it.isNotBlank() } ?: ui.email.ifBlank { tr("已登录") },
                                     summary = ui.email.takeIf { it.isNotBlank() && ui.displayName != null },
                                     startAction = { FxaAvatar(ui.avatarUrl) },
-                                    onClick = {},
+                                    onClick = { loginUrl = FXA_MANAGE_URL },
                                 )
                                 // ② 立即同步（蓝底）/ 退出登录（红字，底色随高级材质）左右并排
                                 Row(
@@ -313,20 +345,26 @@ fun FxaScreen(
                 if (ui is FxaUi.SignedIn) {
                     item { SmallTitle(text = tr("已同步的内容")) }
                     item {
-                        Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp), insideMargin = PaddingValues(0.dp)) {
-                            FxaSync.Category.entries.forEach { cat ->
-                                val g = FxaSync.synced[cat]
-                                val canOpen = g != null && g.count > 0
-                                ArrowPreference(
-                                    title = cat.label,
-                                    summary = when {
-                                        g == null -> tr("读取中…")
-                                        g.count == 0 -> tr("暂无")
-                                        else -> tr("共 {0} 项，点击查看", g.count)
-                                    },
-                                    enabled = canOpen,
-                                    onClick = { listState.reset(); sheetCat = cat; sheetOpen = true },
-                                )
+                        // 两列宫格卡片；行高取两张卡片中较高者，保证左右对齐
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            FxaSync.Category.entries.chunked(2).forEach { row ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    row.forEach { cat ->
+                                        FxaSyncedCard(
+                                            category = cat,
+                                            count = FxaSync.synced[cat]?.count,
+                                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                                            onClick = { listState.reset(); expanded = emptyMap(); sheetCat = cat; sheetOpen = true },
+                                        )
+                                    }
+                                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                                }
                             }
                         }
                     }
@@ -393,6 +431,14 @@ fun FxaScreen(
             val cat = sheetCat
             // 本次打开期间缓存已读出的条目（搜索 / 加载更多不重复读）；sheet 关闭后随 remember 的 key 变化丢弃
             val cache = remember(sheetOpen, sheetCat) { arrayOfNulls<List<FxaSync.SyncedItem>>(1) }
+            // 「其他设备的标签页」按设备分栏：最近用过标签的设备排在前面
+            val tabsSheet = cat == FxaSync.Category.Tabs
+            val remoteDevices = FxaSync.remoteDevices
+            val devices = remember(remoteDevices) {
+                remoteDevices.filter { it.tabs.isNotEmpty() }
+                    .sortedByDescending { d -> d.tabs.maxOf { it.lastUsed } }
+            }
+            LaunchedEffect(sheetOpen, tabsSheet) { if (sheetOpen && tabsSheet) FxaSync.reloadRemoteTabs() }
             SearchableListSheet<FxaSync.SyncedItem>(
                 show = sheetOpen,
                 title = cat.label,
@@ -401,30 +447,97 @@ fun FxaScreen(
                 onDismiss = { sheetOpen = false },
                 searchHint = tr("搜索{0}", cat.label),
                 emptyText = tr("暂无"),
-                reloadKey = cat,
+                reloadKey = when {
+                    tabsSheet -> devices to listState.tabKey
+                    cat == FxaSync.Category.Bookmarks -> cat to expanded
+                    else -> cat
+                },
+                // 书签展开 / 收起时靠稳定 key 保持滚动位置
+                key = if (cat == FxaSync.Category.Bookmarks) {
+                    { it.key ?: "x-${System.identityHashCode(it)}" }
+                } else null,
+                collapsibleSearch = tabsSheet || cat == FxaSync.Category.History,
+                tabs = if (tabsSheet) {
+                    devices.mapIndexed { i, d -> d.id to d.name.ifBlank { tr("设备 {0}", i + 1) } }
+                } else emptyList(),
                 load = { q, limit ->
-                    if (cat == FxaSync.Category.Passwords) {
+                    if (cat == FxaSync.Category.Bookmarks) {
+                        val rows = fxaBookmarkRows(context, q, expanded)
+                        ListPage(rows, rows.size) // LazyColumn 本身按需绘制，树不分页
+                    } else if (cat == FxaSync.Category.Passwords) {
                         FxaSync.passwordsPage(q, limit)
                     } else {
-                        val all = cache[0] ?: FxaSync.loadItems(cat).also { cache[0] = it }
+                        val all = if (tabsSheet) {
+                            val device = devices.firstOrNull { it.id == listState.tabKey } ?: devices.firstOrNull()
+                            device?.tabs.orEmpty()
+                                .sortedByDescending { it.lastUsed }
+                                .map { FxaSync.SyncedItem(it.title.ifBlank { it.url }, it.url, it.url) }
+                        } else {
+                            cache[0] ?: FxaSync.loadItems(cat).also { cache[0] = it }
+                        }
                         filterPage(all, q, limit) { e, query ->
                             e.title.lowercase().contains(query) || (e.summary?.lowercase()?.contains(query) == true)
                         }
                     }
                 },
             ) { entry ->
-                ListSheetRow(
-                    title = entry.title,
-                    summary = entry.summary,
-                    onClick = {
-                        entry.url?.let {
-                            sheetOpen = false
-                            onOpenUrl(it)
-                        }
+                FxaSyncedRow(
+                    entry = entry,
+                    onToggle = { folder -> expanded = expanded + (folder.path to !folder.open) },
+                    onOpen = {
+                        sheetOpen = false
+                        onOpenUrl(it)
                     },
                 )
             }
         }
+    }
+}
+
+/** 「已同步的内容」宫格卡片：图标、分类名、条数。[count] 为 null 表示仍在读取；没有内容时置灰且不可点。 */
+@Composable
+private fun FxaSyncedCard(
+    category: FxaSync.Category,
+    count: Int?,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val canOpen = count != null && count > 0
+    val (icon, tint) = when (category) {
+        FxaSync.Category.Bookmarks -> AppIcons.Bookmark to Color(0xFFFF6B00)
+        FxaSync.Category.History -> AppIcons.History to Color(0xFF1FCC3A)
+        FxaSync.Category.Tabs -> AppIcons.Tabs to Color(0xFF3482FF)
+        FxaSync.Category.Passwords -> AppIcons.Lock to Color(0xFF8C9DB0)
+    }
+    Card(
+        modifier = modifier,
+        insideMargin = PaddingValues(16.dp),
+        showIndication = canOpen,
+        onClick = if (canOpen) onClick else null,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (canOpen) tint else tint.copy(alpha = 0.4f),
+            modifier = Modifier.size(28.dp),
+        )
+        Text(
+            text = category.label,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (canOpen) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.padding(top = 16.dp),
+        )
+        Text(
+            text = when {
+                count == null -> tr("读取中…")
+                count == 0 -> tr("暂无")
+                else -> tr("共 {0} 项", count)
+            },
+            fontSize = 13.sp,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.padding(top = 2.dp),
+        )
     }
 }
 
