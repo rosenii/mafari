@@ -207,7 +207,7 @@ internal class TabRestore(private val tab: BrowserTab) {
                     .onFailure { Diag.log("tabs: save state failed: ${it.message}") }
             }
         }
-        runCatching { (g.view.parent as? ViewGroup)?.removeView(g.view) }
+        runCatching { (g.hostView.parent as? ViewGroup)?.removeView(g.hostView) }
         runCatching { g.destroy() }
         tab.geckoEngine = null
         // 变回「待恢复」：回过主页的（页面被盖住）仍是被盖住；正显示页面的退到「卡片显示域名」的状态

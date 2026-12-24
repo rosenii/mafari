@@ -253,16 +253,19 @@ class BrowserTab(
 
     /** 长按图片 */
     /** (图片地址, 图片所在链接的地址；不在链接里为空串) */
-    var onLongPressImage: ((String, String) -> Unit)? = null
+    var onLongPressImage: ((String, String, String) -> Unit)? = null
 
     /**
      * 长按到图片的统一分发。链接里的内嵌图（data: / blob:，如谷歌搜索结果标题行的网站图标）
      * 只是链接的装饰，用户按的是链接：给完整的链接菜单。
      */
-    internal fun dispatchImageLongPress(src: String, link: String?) {
+    internal fun dispatchImageLongPress(src: String, link: String?, linkText: String? = null) {
         val href = link?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }.orEmpty()
         val inline = src.startsWith("data:", true) || src.startsWith("blob:", true)
-        if (href.isNotEmpty() && inline) onLongPressLink?.invoke(href) else onLongPressImage?.invoke(src, href)
+        if (href.isNotEmpty() && inline) onLongPressLink?.invoke(href) else {
+            val text = linkText.orEmpty().replace(Regex("\\s+"), " ").trim()
+            onLongPressImage?.invoke(src, href, text)
+        }
     }
 
     /** 长按普通元素：由页面内 JS 判定为广告浮层后回调 */
@@ -460,7 +463,7 @@ class BrowserTab(
      * 所以只应该对「要显示的」标签读它；后台标签要做的事（关闭 / 延迟投递）不要碰它，见 [mainHandler]。
      */
     val contentView: View
-        get() = if (isGecko) (ensureGecko()?.view ?: placeholderView) else webView
+        get() = if (isGecko) (ensureGecko()?.hostView ?: placeholderView) else webView
 
     /** 本标签用的是 Gecko 内核（和引擎此刻是否已创建无关） */
     val isGecko: Boolean get() = engineKind == EngineKind.GECKO
@@ -1828,7 +1831,7 @@ class BrowserTab(
         if (isGecko) {
             // 引擎从没建过（延迟创建的后台标签）就没有东西要销毁
             geckoEngine?.let { g ->
-                runCatching { (g.view.parent as? ViewGroup)?.removeView(g.view) }
+                runCatching { (g.hostView.parent as? ViewGroup)?.removeView(g.hostView) }
                 runCatching { g.destroy() }
             }
             geckoEngine = null
@@ -1860,7 +1863,7 @@ class BrowserTab(
     private fun destroyWhenDetached(attempt: Int) {
         if (destroyed) return
         // 不能读 contentView：没有引擎的 Gecko 标签（延迟创建 / 已回收）会为了关它先建一个引擎
-        val v: View? = if (isGecko) geckoEngine?.view else webView
+        val v: View? = if (isGecko) geckoEngine?.hostView else webView
         // 没有引擎 / 视图已不在窗口里 → 直接销毁；等了约 250ms 还没摘下来也强制销毁（destroyNow 会先把视图摘掉）。
         // 判断用 isAttachedToWindow 而不是 parent：切走的标签，Compose 的 AndroidView 容器被释放后，视图仍是容器的子视图（parent 非空），
         // 但已经不在窗口里了

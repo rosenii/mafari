@@ -23,7 +23,10 @@ import org.mozilla.geckoview.GeckoView
 internal class FxaGeckoLogin(context: Context, url: String, backgroundColor: Int, canBackChanged: (Boolean) -> Unit) {
     private val session: GeckoSession = newGeckoSession(privateMode = true)
 
-    val view: GeckoView = GeckoView(context)
+    private val view: GeckoView = GeckoView(context)
+
+    /** 给共用界面代码用：类型是 View，避免无内核包里校验 GeckoView 失败（见 GeckoTabEngine.hostView） */
+    val hostView: android.view.View get() = view
 
     init {
         session.navigationDelegate = object : GeckoSession.NavigationDelegate {

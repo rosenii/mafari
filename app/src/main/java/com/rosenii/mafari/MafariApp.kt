@@ -27,6 +27,11 @@ class MafariApp : Application() {
             runCatching { java.io.File("/proc/self/cmdline").readText().trimEnd('\u0000') }.getOrDefault(packageName)
         }
 
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(base)
+        com.rosenii.mafari.util.EarlyCrashLog.install(base)
+    }
+
     override fun onCreate() {
         super.onCreate()
         com.rosenii.mafari.i18n.I18n.init(this)

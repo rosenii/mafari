@@ -422,7 +422,8 @@ fun BrowserScreen(
             linkUrl = link
             sheet = Sheet.Link
         }
-        tab.onLongPressImage = { url, link ->
+        tab.onLongPressImage = { url, link, text ->
+            ui.imageLinkText = text
             imageUrl = url
             imageLinkUrl = link
             sheet = Sheet.Image

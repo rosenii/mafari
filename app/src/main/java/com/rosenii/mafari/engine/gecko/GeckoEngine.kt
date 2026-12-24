@@ -141,6 +141,12 @@ class GeckoTabEngine(
     // 渲染后端必须在 view 还没挂 session 时选好（open() 之后再 setViewBackend 会重建内部 View，Surface 生命周期会错位）
     // SurfaceView 是 GeckoView 的默认后端：不要再显式 setViewBackend(SURFACE_VIEW)，它会 removeView / 重建 / addView 内部视图，
     // 只有选了 TextureView 才需要切换。
+    /**
+     * 共用代码（lite / sync_lite 也会编译、加载）只能用它，不能直接用 [view]：那些包里没有 GeckoView 类，
+     * Android 13 以下的类校验器一旦要判断「GeckoView 是不是 View」就抛 VerifyError，整个类无法加载。
+     */
+    val hostView: android.view.View get() = view
+
     val view: GeckoView = GeckoView(context).apply {
         if (usesTexture) runCatching { setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW) }
     }
