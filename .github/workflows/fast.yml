@@ -1,0 +1,104 @@
+name: Fast sync_lite
+
+on:
+  push:
+    branches: [ fast ]
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: "debug 更快（不跑 R8）；release 用于最终确认"
+        type: choice
+        options: [ debug, release ]
+        default: debug
+
+permissions:
+  contents: read
+
+# 连续推送时只保留最新一次构建
+concurrency:
+  group: fast-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sync_lite:
+    runs-on: ubuntu-latest
+    env:
+      BUILD_TYPE: ${{ inputs.build_type || 'debug' }}
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Sync miuix
+        run: bash tools/miuix-sync.sh
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+          # 非默认分支默认只读缓存，这里打开写入，第二次起明显更快
+          cache-read-only: false
+
+      - name: Cache Android SDK packages
+        uses: actions/cache@v5
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/platforms/android-37.2
+            ${{ env.ANDROID_HOME }}/build-tools/36.0.0
+            ${{ env.ANDROID_HOME }}/platform-tools
+          key: android-sdk-${{ runner.os }}-37.0-36.0.0
+
+      - name: Install Android SDK packages
+        run: |
+          if [ -d "$ANDROID_HOME/platforms/android-37.2" ] && [ -d "$ANDROID_HOME/build-tools/36.0.0" ]; then exit 0; fi
+          SDKMANAGER=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          yes | "$SDKMANAGER" "platform-tools" "platforms;android-37.2" "build-tools;36.0.0" 2>&1 | tail -5 || true
+
+      - name: Remove stale solid3d icon resources
+        run: find app/src -iname '*solid3d*' -print -delete
+
+      - name: Prepare keystore
+        if: env.KEYSTORE_BASE64 != ''
+        run: echo "$KEYSTORE_BASE64" | base64 -d > mafari-release.jks
+
+      - name: Build sync_lite
+        run: |
+          if [ "$BUILD_TYPE" = "release" ]; then
+            if [ -f mafari-release.jks ]; then
+              export MAFARI_KEYSTORE=mafari-release.jks MAFARI_STORE_PASS="$STORE_PASSWORD"
+              export MAFARI_KEY_ALIAS="$KEY_ALIAS" MAFARI_KEY_PASS="$KEY_PASSWORD"
+            else
+              echo "::error::release 构建需要 KEYSTORE_BASE64"; exit 1
+            fi
+            bash ./gradlew :app:assembleLiteSyncArm64Release --stacktrace
+          else
+            bash ./gradlew :app:assembleLiteSyncArm64Debug --stacktrace
+          fi
+
+      - name: Collect APK
+        run: |
+          set -e
+          mkdir -p dist
+          SRC=$(ls app/build/outputs/apk/liteSyncArm64/$BUILD_TYPE/*.apk | head -1)
+          OUT="dist/Mafari-${GITHUB_SHA::7}-$BUILD_TYPE-sync_lite-arm64.apk"
+          cp "$SRC" "$OUT"
+          # debug 包也改用正式密钥签名：签名固定，可以直接覆盖安装、保留数据
+          if [ "$BUILD_TYPE" = "debug" ] && [ -f mafari-release.jks ]; then
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks mafari-release.jks \
+              --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD "$OUT"
+            rm -f "$OUT.idsig"
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/*.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 3
