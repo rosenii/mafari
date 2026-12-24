@@ -71,7 +71,7 @@ fun GeckoDebugScreen(onBack: () -> Unit, blurEnabled: Boolean = true) {
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 PageGlassTopBar(
-                    title = tr("Gecko 调试"),
+                    title = tr("实验性与调试"),
                     backdrop = backdrop,
                     glass = glass,
                     scrollBehavior = scrollBehavior,

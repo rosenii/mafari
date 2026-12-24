@@ -795,9 +795,9 @@ fun SettingsScreen(
                                 )
                             }
                             EngineRow(visible = settings.geckoMode) {
-                                SettingsAnchor("Gecko 调试") {
+                                SettingsAnchor("实验性与调试") {
                                     SettingsRow(
-                                        title = tr("Gecko 调试"),
+                                        title = tr("实验性与调试"),
                                         startAction = settingsIcon(MiuixIcons.Symbol.Install.toImageVector(), IconGray),
                                         summary = tr("渲染信息 · 沉浸模式 · 系统字体"),
                                         onClick = onOpenGeckoDebug,
@@ -805,9 +805,9 @@ fun SettingsScreen(
                                 }
                             }
                             EngineRow(visible = !settings.geckoMode) {
-                                SettingsAnchor("WebView 调试") {
+                                SettingsAnchor("实验性与调试") {
                                     SettingsRow(
-                                        title = tr("WebView 调试"),
+                                        title = tr("实验性与调试"),
                                         startAction = settingsIcon(MiuixIcons.Symbol.Install.toImageVector(), IconGray),
                                         summary = tr("内核信息 · 运行日志 · 远程调试"),
                                         onClick = onOpenWebViewDebug,

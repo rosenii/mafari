@@ -1049,7 +1049,7 @@ JavaScript 会在页面加载完成后执行	JavaScript runs after the page fini
 密码双向同步（含删除和修改，冲突时以密码修改时间较新者为准）：本机密码仍只存放在「设置 → 隐私与安全 → 密码」的加密库里，	Passwords sync both ways (including deletions and edits; on conflict the one with the newer password-change time wins): passwords on this device are still kept only in the encrypted store under "Settings → Privacy & security → Passwords", 
 这里只列出站点和用户名，不显示密码；备注仅保存在本机，不会同步。退出登录会清空同步用的中转库，本机密码不受影响。	only sites and usernames are listed here and passwords aren't shown; notes stay on this device and aren't synced. Signing out clears the relay store used for syncing; passwords on this device are not affected.
 Firefox 帐户头像	Firefox account avatar
-Gecko 调试	Gecko debug
+实验性与调试	Experimental & debugging
 渲染信息	Rendering info
 滚动与渲染	Scrolling & rendering
 原生沉浸	Native immersive
@@ -1637,7 +1637,6 @@ WebView（系统）	WebView (system)
 脚本管理	Script management
 用户脚本 / 油猴脚本	Userscripts / Tampermonkey scripts
 渲染信息 · 沉浸模式 · 系统字体	Rendering · Immersive · System font
-WebView 调试	WebView debug
 内核信息 · 运行日志 · 远程调试	Engine info · Logs · Remote debugging
 数据	Data
 加密备份导出 · 从备份恢复	Encrypted export · Restore from backup
@@ -1687,7 +1686,7 @@ CSV 导入 · 加密存储 · 自动填充	CSV import · Encrypted storage · Au
 更多分享方式	More ways to share
 内核信息	Engine info
 日志	Logs
-记录启动、标签、去广告等运行信息到 Android/media/<包名>/diag.txt；每条都是一次文件写入，排查完请关闭。与 Gecko 调试共用同一开关	Records startup, tab, ad-block and other runtime info to Android/media/<package>/diag.txt; every entry is a file write, so turn it off after troubleshooting. Shares the same switch with Gecko debug
+记录启动、标签、去广告等运行信息到 Android/media/<包名>/diag.txt；每条都是一次文件写入，排查完请关闭。与 Gecko 内核的「实验性与调试」共用同一开关	Records startup, tab, ad-block and other runtime info to Android/media/<package>/diag.txt; every entry is a file write, so turn it off after troubleshooting. Shares the same switch with “Experimental & debugging” on the Gecko engine
 控制台日志	Console log
 把网页 console 输出和 JavaScript 报错写进运行日志（需开启运行日志）	Writes the page's console output and JavaScript errors into the run log (requires the run log to be on)
 页面加载日志	Page load log

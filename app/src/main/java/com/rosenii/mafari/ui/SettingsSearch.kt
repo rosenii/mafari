@@ -259,16 +259,16 @@ internal fun buildSettingsIndex(
         "媒体嗅探与播放", actions.mediaSniff,
         "默认倍速", "左侧长按 / 双击倍速", "右侧长按 / 双击倍速", "水平滑动灵敏度", "垂直滑动灵敏度",
     )
-    row("Gecko 调试", gecko)
+    row("实验性与调试", gecko)
     sub(
-        "Gecko 调试", actions.geckoDebug,
+        "实验性与调试", actions.geckoDebug,
         "默认字体使用系统字体", "渲染方式", "网页缩放", "请求高刷新率", "进程隔离", "渲染性能叠层", "运行日志",
         "USB 远程调试", "允许 about:config",
         visible = gecko,
     )
-    row("WebView 调试", !gecko)
+    row("实验性与调试", !gecko)
     sub(
-        "WebView 调试", actions.webViewDebug,
+        "实验性与调试", actions.webViewDebug,
         "网页缩放", "记录页面性能", "清空性能记录", "预连接", "运行日志", "控制台日志", "页面加载日志", "复制日志路径",
         "清空日志", "USB 远程调试", "网页缓存上限", "清除 WebView 网页缓存",
         visible = !gecko,

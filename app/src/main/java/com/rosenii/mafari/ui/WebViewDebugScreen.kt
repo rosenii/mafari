@@ -86,7 +86,7 @@ fun WebViewDebugScreen(onBack: () -> Unit, blurEnabled: Boolean = true) {
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 PageGlassTopBar(
-                    title = tr("WebView 调试"),
+                    title = tr("实验性与调试"),
                     backdrop = backdrop,
                     glass = glass,
                     scrollBehavior = scrollBehavior,
@@ -192,7 +192,7 @@ fun WebViewDebugScreen(onBack: () -> Unit, blurEnabled: Boolean = true) {
                         WebViewDebugGroup {
                             AppSwitchPreference(
                                 title = tr("运行日志"),
-                                summary = tr("记录启动、标签、去广告等运行信息到 Android/media/<包名>/diag.txt；每条都是一次文件写入，排查完请关闭。与 Gecko 调试共用同一开关"),
+                                summary = tr("记录启动、标签、去广告等运行信息到 Android/media/<包名>/diag.txt；每条都是一次文件写入，排查完请关闭。与 Gecko 内核的「实验性与调试」共用同一开关"),
                                 checked = Diag.enabledState,
                                 onCheckedChange = {
                                     Diag.setPersisted(context, it)
