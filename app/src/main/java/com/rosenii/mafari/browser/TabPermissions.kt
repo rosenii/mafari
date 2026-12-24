@@ -76,7 +76,7 @@ internal fun BrowserTab.handleFpExemptRequest(origin: WebOrigin) {
     if (!AdBlock.fingerprintActive) return
     if (AdBlock.isFingerprintExempt(origin.host)) return
     // 只接受「当前正在显示的页面」发来的请求
-    val current = WebOrigin.parse(webView.url) ?: return
+    val current = WebOrigin.parse(com.rosenii.mafari.net.ech.EchLocal.toReal(webView.url)) ?: return
     if (current != origin) return
     if (promptBusy()) return
     val now = android.os.SystemClock.elapsedRealtime()

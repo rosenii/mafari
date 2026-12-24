@@ -69,3 +69,9 @@
 -keep class com.rosenii.mafari.books.data.legado.LegadoSymmetricCrypto { public *; }
 -keep class com.rosenii.mafari.books.data.legado.LegadoBook { public *; }
 -keep class com.rosenii.mafari.books.data.legado.LegadoChapter { public *; }
+
+# ECH 本地代理：Conscrypt 走 JNI，策略方法靠反射读取
+-keep class org.conscrypt.** { *; }
+-dontwarn org.conscrypt.**
+-keep class com.rosenii.mafari.net.ech.EchProxy$PolicyTrustManager { *; }
+-dontwarn org.bouncycastle.**

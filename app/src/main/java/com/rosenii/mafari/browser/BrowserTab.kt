@@ -1598,7 +1598,7 @@ class BrowserTab(
         }
         installDesktopScript(enabled)
         applyUserAgent()
-        val target = webView.url ?: url
+        val target = com.rosenii.mafari.net.ech.EchLocal.toReal(webView.url) ?: url
         if (target.isNotBlank() && !target.startsWith("about:")) {
             fpInjector?.prepare(target)
             webView.loadUrl(target)
