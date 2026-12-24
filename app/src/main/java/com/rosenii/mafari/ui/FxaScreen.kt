@@ -322,26 +322,7 @@ fun FxaScreen(
                         FxaHintText(tr("同步状态：{0}\n上次成功同步：{1}", status, last))
                     }
                 }
-                // ⑤ 同步高级选项
-                if (ui is FxaUi.SignedIn) {
-                    item { SmallTitle(text = tr("同步高级选项")) }
-                    item {
-                        Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp), insideMargin = PaddingValues(0.dp)) {
-                            AppSwitchPreference(
-                                title = tr("标签列表显示其他设备的标签页"),
-                                summary = tr("在标签列表顶部显示「来自其他设备的标签页」框；长按该框选「不再显示」后可在这里重新打开。"),
-                                checked = !appSettings.syncedTabsBannerHidden,
-                                onCheckedChange = { appSettings.updateSyncedTabsBannerHidden(!it) },
-                            )
-                            AppSwitchPreference(
-                                title = tr("绝对双向同步"),
-                                summary = tr("开启后，如在本地误删书签会有云端遗失的风险，请备份后谨慎开启。"),
-                                checked = FxaSync.absoluteSync,
-                                onCheckedChange = { FxaSync.updateAbsoluteSync(it) },
-                            )
-                        }
-                    }
-                }
+                // ⑤ 已同步的内容
                 if (ui is FxaUi.SignedIn) {
                     item { SmallTitle(text = tr("已同步的内容")) }
                     item {
@@ -368,6 +349,28 @@ fun FxaScreen(
                             }
                         }
                     }
+                }
+                // ⑥ 同步高级选项
+                if (ui is FxaUi.SignedIn) {
+                    item { SmallTitle(text = tr("同步高级选项")) }
+                    item {
+                        Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp), insideMargin = PaddingValues(0.dp)) {
+                            AppSwitchPreference(
+                                title = tr("标签列表显示其他设备的标签页"),
+                                summary = tr("在标签列表顶部显示「来自其他设备的标签页」框；长按该框选「不再显示」后可在这里重新打开。"),
+                                checked = !appSettings.syncedTabsBannerHidden,
+                                onCheckedChange = { appSettings.updateSyncedTabsBannerHidden(!it) },
+                            )
+                            AppSwitchPreference(
+                                title = tr("绝对双向同步"),
+                                summary = tr("开启后，如在本地误删书签会有云端遗失的风险，请备份后谨慎开启。"),
+                                checked = FxaSync.absoluteSync,
+                                onCheckedChange = { FxaSync.updateAbsoluteSync(it) },
+                            )
+                        }
+                    }
+                }
+                if (ui is FxaUi.SignedIn) {
                     if (FxaSync.receivedTabs.isNotEmpty()) {
                         item { SmallTitle(text = tr("收到的标签页")) }
                         item {
@@ -480,7 +483,7 @@ fun FxaScreen(
                             val device = devices.firstOrNull { it.id == listState.tabKey } ?: devices.firstOrNull()
                             device?.tabs.orEmpty()
                                 .sortedByDescending { it.lastUsed }
-                                .map { FxaSync.SyncedItem(it.title.ifBlank { it.url }, it.url, it.url) }
+                                .map { FxaSync.SyncedItem(it.title.ifBlank { it.url }, it.url, it.url, iconUrl = it.url) }
                         } else {
                             cache[0] ?: FxaSync.loadItems(cat).also { cache[0] = it }
                         }
