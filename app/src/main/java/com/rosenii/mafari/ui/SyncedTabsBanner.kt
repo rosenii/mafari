@@ -15,6 +15,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.border
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -53,10 +58,17 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 /** 展开后最多直接列出多少个，其余提示去 Firefox 账户同步中心查看。 */
 internal const val SYNCED_TABS_PREVIEW_LIMIT = 10
 
-internal class SyncedTabItem(val title: String, val url: String)
+internal class SyncedTabItem(
+    val title: String,
+    val url: String,
+    /** 来自哪台设备 */
+    val deviceName: String,
+    /** 标签最近一次使用时间（毫秒）；同步数据里没有「打开时间」 */
+    val lastUsed: Long,
+)
 
 /**
- * 其他设备的标签页（仅 http / https、按网址去重、保持设备顺序）。
+ * 其他设备的标签页（仅 http / https、按网址去重、最近使用的在前）。
  * 普通 lite（没有 Firefox 同步）/ 未登录 / 没有其他设备的标签页时返回空列表，调用方据此隐藏整个框。
  * 读取的是 Compose 状态，同步完成后会自动重组。
  */
@@ -69,16 +81,17 @@ internal fun syncedTabsFromOtherDevices(
     if (FxaSync.ui !is FxaUi.SignedIn) return emptyList()
     if (!ignoreDismissed && settings.syncedTabsBannerHidden) return emptyList()
     val dismissed = if (ignoreDismissed) emptySet() else settings.dismissedSyncedTabs
-    val seen = HashSet<String>()
     val out = ArrayList<SyncedTabItem>()
     for (device in FxaSync.remoteDevices) {
+        val name = device.name.ifBlank { tr("未知设备") }
         for (t in device.tabs) {
             if (!t.url.startsWith("http", ignoreCase = true)) continue
             if (t.url in dismissed) continue
-            if (seen.add(t.url)) out += SyncedTabItem(t.title.ifBlank { t.url }, t.url)
+            out += SyncedTabItem(t.title.ifBlank { t.url }, t.url, name, t.lastUsed)
         }
     }
-    return out
+    // 先排序再去重：同一网址在多台设备上时，保留最近用过的那台
+    return out.sortedByDescending { it.lastUsed }.distinctBy { it.url }
 }
 
 /** 重新读取其他设备的标签页（本地同步库，不联网）；没有同步的安装包什么都不做。 */
@@ -196,6 +209,8 @@ internal fun SyncedTabsBanner(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+                        Spacer(Modifier.width(10.dp))
+                        DeviceCapsule(item.deviceName, blurBackdrop, Modifier.width(88.dp))
                     }
                 }
                 if (rest > 0) {
@@ -211,5 +226,46 @@ internal fun SyncedTabsBanner(
                 }
             }
         }
+    }
+}
+
+/** 设备名玻璃胶囊：宽度由 [modifier] 限定，名字放不下时横向滚动。 */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun DeviceCapsule(name: String, blurBackdrop: LayerBackdrop?, modifier: Modifier = Modifier) {
+    val dark = isAppDarkTheme()
+    val shape = RoundedCornerShape(percent = 50)
+    Box(
+        modifier = modifier
+            .height(24.dp)
+            .clip(shape)
+            .then(
+                if (blurBackdrop != null) {
+                    Modifier.glassPanel(
+                        backdrop = blurBackdrop,
+                        shape = GlassShape(0.dp),
+                        style = GlassLook.style(dark),
+                        material = GlassLook.material(dark),
+                        stroke = GlassEdgeStrokes.forTheme(dark),
+                        shading = GlassLook.shading(),
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            // 叠一层淡色和细描边，让胶囊在同材质的外框上也看得清
+            .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+            .border(0.5.dp, Color.White.copy(alpha = if (dark) 0.18f else 0.6f), shape)
+            .padding(horizontal = 9.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = name,
+            fontSize = 11.sp,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
+        )
     }
 }

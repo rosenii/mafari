@@ -54,7 +54,13 @@ internal class PVisit(val url: String, val title: String, val time: Long)
 /** [lastUsed]：该标签最近一次使用的时间（毫秒）。 */
 internal class RemoteTab(val title: String, val url: String, val lastUsed: Long)
 /** [name] 取不到设备列表（如离线冷启动）时为空串。 */
-internal class RemoteDevice(val id: String, val name: String, val tabs: List<RemoteTab>)
+internal class RemoteDevice(
+    val id: String,
+    val name: String,
+    val tabs: List<RemoteTab>,
+    /** 该设备是否接受「远程关闭标签页」指令 */
+    val canClose: Boolean = false,
+)
 
 /**
  * Rust logins 库里的一条登录（Firefox 同步的 `passwords` 集合）。与 [PasswordEntry] 的差别：
@@ -313,7 +319,10 @@ internal object FxaApi {
             override fun onEvents(events: List<AccountEvent>) {
                 events.filterIsInstance<AccountEvent.DeviceCommandIncoming>()
                     .map { it.command }.filterIsInstance<DeviceCommandIncoming.TabReceived>()
-                    .forEach { cmd -> cmd.entries.forEach { l.onTabReceived(cmd.from?.displayName ?: tr("其他设备"), it.title, it.url) } }
+                    .forEach { cmd ->
+                        // entries 是这个标签页的浏览历史，最后一条才是发过来的页面
+                        cmd.entries.lastOrNull()?.let { l.onTabReceived(cmd.from?.displayName ?: tr("其他设备"), it.title, it.url) }
+                    }
             }
         }, owner, false)
     }
@@ -502,45 +511,67 @@ internal object FxaApi {
     suspend fun remoteTabs(): List<RemoteDevice> {
         val constellation = manager.authenticatedAccount()?.deviceConstellation()
         if (constellation != null && constellation.state() == null) runCatching { constellation.refreshDevices() }
-        val names = constellation?.state()?.otherDevices?.associate { it.id to it.displayName }
+        val names = constellation?.state()?.let { visibleDevices(it) }?.associate { it.id to it.displayName }
         val alive = names?.keys
+        val closable = constellation?.state()?.otherDevices.orEmpty()
+            .filter { DeviceCapability.CLOSE_TABS in it.capabilities }.mapTo(HashSet()) { it.id }
         return tabs.getAll().entries.filter { alive == null || it.key.id in alive }.map { (client, ts) ->
             RemoteDevice(client.id, names?.get(client.id).orEmpty(), ts.mapNotNull { t ->
                 val e = t.history.getOrNull(t.active) ?: t.history.lastOrNull() ?: return@mapNotNull null
                 RemoteTab(e.title.ifBlank { e.url }, e.url, t.lastUsed)
-            })
+            }, canClose = client.id in closable)
         }
+    }
+
+    /** 主动拉取发给本机的指令（没有接推送）；收到的标签页经账号事件回调给 [Listener.onTabReceived]。 */
+    suspend fun pollCommands() {
+        manager.authenticatedAccount()?.deviceConstellation()?.pollForCommands()
+    }
+
+    /** 让 [deviceId] 关闭这个网址的标签页。云端的标签记录归对方设备所有，只能请它自己关。 */
+    suspend fun closeTab(deviceId: String, url: String): Boolean {
+        val c = manager.authenticatedAccount()?.deviceConstellation() ?: return false
+        return c.sendCommandToDevice(deviceId, DeviceCommandOutgoing.CloseTab(listOf(url)))
+    }
+
+    /**
+     * 掉登录后反复登录，每次都会在帐户里多注册一台「Mafari (型号)」。这里只做显示过滤，不删服务器记录：
+     *  - 与本机同名的其他记录视为本机的旧登录，不显示；
+     *  - 其余同名的 Mafari 记录只保留最近活跃的一条。
+     * 其他客户端（Firefox 等）原样保留。
+     */
+    private fun visibleDevices(state: ConstellationState): List<Device> {
+        val self = state.currentDevice?.displayName
+        val (mafari, others) = state.otherDevices.partition { it.displayName.startsWith("Mafari (") }
+        return others + mafari.filter { it.displayName != self }
+            .sortedByDescending { it.lastAccessTime ?: 0L }
+            .distinctBy { it.displayName }
     }
 
     suspend fun devices(): List<PDevice> {
         val c = manager.authenticatedAccount()?.deviceConstellation() ?: return emptyList()
         c.refreshDevices()
         c.pollForCommands()
-        return c.state()?.otherDevices.orEmpty()
+        return c.state()?.let { visibleDevices(it) }.orEmpty()
             .filter { DeviceCapability.SEND_TAB in it.capabilities }
             .map { PDevice(it.id, it.displayName) }
     }
 
     suspend fun sendTab(deviceId: String, title: String, url: String): Boolean {
-        val c = manager.authenticatedAccount()?.deviceConstellation() ?: return false
-        return c.sendCommandToDevice(deviceId, newSendTab(title, url))
-    }
-
-    /** SendTab 新版多了 privacy 参数：按构造函数的参数类型补默认值，不写死签名。 */
-    private fun newSendTab(title: String, url: String): DeviceCommandOutgoing {
-        val ctor = DeviceCommandOutgoing.SendTab::class.java.constructors
-            .filter { c -> c.parameterTypes.none { it.name.contains("DefaultConstructorMarker") } }
-            .maxByOrNull { it.parameterTypes.size } ?: error(tr("SendTab 构造函数不可用"))
-        val args = ctor.parameterTypes.mapIndexed { i, t ->
-            when {
-                i == 0 -> title
-                i == 1 -> url
-                t == java.lang.Boolean.TYPE -> false
-                t.isEnum -> t.enumConstants.let { all -> all.firstOrNull { e -> val n = e.toString().uppercase(); n.contains("NORMAL") || n.contains("PUBLIC") || n.contains("NONE") } ?: all.first() }
-                else -> null
-            }
+        val c = manager.authenticatedAccount()?.deviceConstellation()
+        if (c == null) {
+            FxaDiag.add("发送标签页失败：没有已登录的账号")
+            return false
         }
-        return ctor.newInstance(*args.toTypedArray()) as DeviceCommandOutgoing
+        // 直接调用构造函数，不走反射：反射创建时 R8 看不到调用，release 包里会把构造函数裁掉
+        val ok = try {
+            c.sendCommandToDevice(deviceId, DeviceCommandOutgoing.SendTab(title, url, TabPrivacy.Normal))
+        } catch (t: Throwable) {
+            FxaDiag.add("发送标签页异常 ${t.javaClass.simpleName}: ${t.message}")
+            throw t
+        }
+        if (!ok) FxaDiag.add("发送标签页失败：SDK 返回 false")
+        return ok
     }
 
     private object FxaEntry : FxAEntryPoint {

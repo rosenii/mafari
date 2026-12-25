@@ -126,6 +126,7 @@ fun BrowserScreen(
             if (EngineSupport.SYNC_BUNDLED) FxaSync.localTabs = { it.tabs.filter { t -> !t.incognito }.map { t -> t.title to t.url } }
         }
     }
+    remember { com.rosenii.mafari.browser.ReceivedTabSources.load(context) }
     // 标签列表落盘（tabs 表，见 TabDb）：标签增减 / 换页 / 标题 / 顺序 / 切换变化时才触发，
     // 每次保存后至少隔 0.8 秒再处理下一次（snapshotFlow 自带合并，只取最新）；退到后台时 MainActivity 会立刻再存一次
     LaunchedEffect(state) {
@@ -134,6 +135,28 @@ fun BrowserScreen(
             // 火狐同步：标签开 / 关 / 换页后，把标签页同步到云端（内部会防抖、去重，没登录时直接返回）
             if (EngineSupport.SYNC_BUNDLED) FxaSync.onLocalTabsChanged()
             kotlinx.coroutines.delay(800)
+        }
+    }
+    // 其他设备发来的标签页：直接新建标签打开并提示。冷启动时先到的也留在列表里，这里一并处理
+    if (EngineSupport.SYNC_BUNDLED) LaunchedEffect(state) {
+        val handled = HashSet<FxaSync.Incoming>() // 打不开的留在帐户页「收到的标签页」里，不反复重试
+        androidx.compose.runtime.snapshotFlow { FxaSync.receivedTabs }.collect { list ->
+            for (t in list) {
+                if (!handled.add(t)) continue
+                if (!t.url.startsWith("http://", true) && !t.url.startsWith("https://", true)) continue
+                val before = state.tabs.size
+                state.newTab(t.url, incognito = false)
+                val message = if (state.tabs.size > before) {
+                    state.tabs.getOrNull(state.activeIndex)?.let {
+                        com.rosenii.mafari.browser.ReceivedTabSources.put(context, it.dbKey, t.from)
+                    }
+                    FxaSync.dismissReceived(t)
+                    tr("已打开来自「{0}」的标签页", t.from)
+                } else {
+                    tr("收到来自「{0}」的标签页，但无法新建标签", t.from)
+                }
+                android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+            }
         }
     }
     // WebView 拓展的 tabs / scripting 要操作真实标签：界面建好后把标签桥接接到拓展系统上，界面销毁时摘掉。

@@ -2785,3 +2785,20 @@ ECH 域名列表	ECH domain list
 列表为空，当前不对任何网站生效	The list is empty, so no sites are affected
 安全 DNS 与 ECH 仅对列表内网站生效	Secure DNS and ECH apply only to listed sites
 设备 {0}	Device {0}
+已删除，同步后云端生效	Deleted. The cloud updates after sync.
+数据库不可用	Database unavailable
+该设备不支持远程关闭标签页	This device doesn't support closing tabs remotely
+已发送关闭指令	Close request sent
+删除失败：{0}	Delete failed: {0}
+关闭标签页	Close tab
+将让「{0}」关闭标签页「{1}」，对方联网同步后生效。	"{0}" will be asked to close the tab "{1}". It takes effect once that device is online and syncs.
+将从本机和 Firefox 云端删除「{0}」，其他设备同步后也会删除，此操作无法撤销。	"{0}" will be deleted from this device and Firefox cloud, and from your other devices after they sync. This can't be undone.
+在「已同步的内容」里手动删除的条目，会同时从本机和云端删除。	Items you delete under "Synced content" are removed from both this device and the cloud.
+未知设备	Unknown device
+近 7 天	Last 7 days
+已发送到 {0} 台设备	Sent to {0} devices
+已发送到 {0}/{1} 台设备	Sent to {0}/{1} devices
+发送	Send
+发送（{0}）	Send ({0})
+已打开来自「{0}」的标签页	Opened a tab from "{0}"
+收到来自「{0}」的标签页，但无法新建标签	Received a tab from "{0}" but couldn't open a new tab

@@ -61,6 +61,14 @@ fun shareUrlSystem(context: Context, url: String, title: String = "") {
                         .putExtra(SendTabActivity.EXTRA_TITLE, title)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+                    // Android 15 起创建方要显式授权，否则从分享面板点了可能被后台启动限制静默拦掉
+                    if (android.os.Build.VERSION.SDK_INT >= 35) {
+                        android.app.ActivityOptions.makeBasic()
+                            .setPendingIntentCreatorBackgroundActivityStartMode(
+                                android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED,
+                            )
+                            .toBundle()
+                    } else null,
                 )
                 val action = android.service.chooser.ChooserAction.Builder(
                     android.graphics.drawable.Icon.createWithResource(context, R.drawable.ic_send_device),

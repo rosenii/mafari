@@ -137,6 +137,9 @@ fun FxaScreen(
     var sheetOpen by remember { mutableStateOf(false) }
     var sheetCat by remember { mutableStateOf(FxaSync.Category.Bookmarks) }
     val listState = rememberListSheetState()
+    // 待确认删除的条目；confirmDelete 单独控制显隐，弹窗收起动画期间内容不消失
+    var pendingDelete by remember { mutableStateOf<Triple<FxaSync.Category, FxaSync.SyncedItem, com.rosenii.mafari.sync.fxa.RemoteDevice?>?>(null) }
+    var confirmDelete by remember { mutableStateOf(false) }
     // 书签分组的展开状态：每次打开 sheet 重置（默认折叠）
     var expanded by remember { mutableStateOf(emptyMap<String, Boolean>()) }
     // 打开密码列表（站点 + 用户名）期间禁止截屏 / 录屏，与「密码」页一致
@@ -425,7 +428,8 @@ fun FxaScreen(
                             tr("书签和历史的删除、重命名暂不互相同步，推送的历史访问时间会记为同步时刻。\n") +
                             (if (FxaSync.absoluteSync) tr("「绝对双向同步」已开启：书签、历史记录的删除会在本机和云端之间互相传递，密码本就双向同步（刚开启的第一轮只记录状态，不会删除）；重命名、移动仍不同步。\n") else "") +
                             tr("密码双向同步（含删除和修改，冲突时以密码修改时间较新者为准）：本机密码仍只存放在「设置 → 隐私与安全 → 密码」的加密库里，") +
-                            tr("这里只列出站点和用户名，不显示密码；备注仅保存在本机，不会同步。退出登录会清空同步用的中转库，本机密码不受影响。"),
+                            tr("这里只列出站点和用户名，不显示密码；备注仅保存在本机，不会同步。退出登录会清空同步用的中转库，本机密码不受影响。") +
+                            "\n" + tr("在「已同步的内容」里手动删除的条目，会同时从本机和云端删除。"),
                     )
                 }
             }
@@ -438,7 +442,8 @@ fun FxaScreen(
                 FxaSync.Category.History -> FxaSync.historyStamp
                 else -> 0
             }
-            val cache = remember(sheetOpen, sheetCat, stamp) { arrayOfNulls<List<FxaSync.SyncedItem>>(1) }
+            val deleteStamp = FxaSync.deleteStamp
+            val cache = remember(sheetOpen, sheetCat, stamp, deleteStamp) { arrayOfNulls<List<FxaSync.SyncedItem>>(1) }
             // 「其他设备的标签页」按设备分栏：最近用过标签的设备排在前面
             val tabsSheet = cat == FxaSync.Category.Tabs
             val remoteDevices = FxaSync.remoteDevices
@@ -451,6 +456,7 @@ fun FxaScreen(
             LaunchedEffect(sheetOpen, cat) {
                 if (sheetOpen && (cat == FxaSync.Category.Bookmarks || cat == FxaSync.Category.History)) FxaSync.reloadRemoteTabs()
             }
+            val historySheet = cat == FxaSync.Category.History
             SearchableListSheet<FxaSync.SyncedItem>(
                 show = sheetOpen,
                 title = cat.label,
@@ -461,8 +467,9 @@ fun FxaScreen(
                 emptyText = tr("暂无"),
                 reloadKey = when {
                     tabsSheet -> devices to listState.tabKey
-                    cat == FxaSync.Category.Bookmarks -> Triple(cat, expanded, stamp)
-                    else -> cat to stamp
+                    cat == FxaSync.Category.Bookmarks -> Triple(cat, expanded, stamp to deleteStamp)
+                    historySheet -> Triple(cat, stamp to deleteStamp, listState.tabKey)
+                    else -> Triple(cat, stamp, deleteStamp)
                 },
                 // 书签展开 / 收起时靠稳定 key 保持滚动位置
                 key = if (cat == FxaSync.Category.Bookmarks) {
@@ -471,6 +478,8 @@ fun FxaScreen(
                 collapsibleSearch = tabsSheet || cat == FxaSync.Category.History,
                 tabs = if (tabsSheet) {
                     devices.mapIndexed { i, d -> d.id to d.name.ifBlank { tr("设备 {0}", i + 1) } }
+                } else if (historySheet) {
+                    HistoryPeriod.entries.map { it.name to it.label }
                 } else emptyList(),
                 load = { q, limit ->
                     if (cat == FxaSync.Category.Bookmarks) {
@@ -485,7 +494,12 @@ fun FxaScreen(
                                 .sortedByDescending { it.lastUsed }
                                 .map { FxaSync.SyncedItem(it.title.ifBlank { it.url }, it.url, it.url, iconUrl = it.url) }
                         } else {
-                            cache[0] ?: FxaSync.loadItems(cat).also { cache[0] = it }
+                            val loaded = cache[0] ?: FxaSync.loadItems(cat).also { cache[0] = it }
+                            if (historySheet) {
+                                val period = HistoryPeriod.entries.firstOrNull { it.name == listState.tabKey } ?: HistoryPeriod.Today
+                                val now = System.currentTimeMillis()
+                                loaded.filter { HistoryPeriod.of(it.time, now) == period }
+                            } else loaded
                         }
                         filterPage(all, q, limit) { e, query ->
                             e.title.lowercase().contains(query) || (e.summary?.lowercase()?.contains(query) == true)
@@ -500,8 +514,80 @@ fun FxaScreen(
                         sheetOpen = false
                         onOpenUrl(it)
                     },
+                    onDelete = {
+                        val device = if (tabsSheet) {
+                            devices.firstOrNull { it.id == listState.tabKey } ?: devices.firstOrNull()
+                        } else null
+                        pendingDelete = Triple(cat, entry, device)
+                        confirmDelete = true
+                    },
                 )
             }
+            AppGlassDialog(
+                show = confirmDelete,
+                title = if (pendingDelete?.first == FxaSync.Category.Tabs) tr("关闭标签页") else tr("删除"),
+                backdrop = bd,
+                onDismissRequest = { confirmDelete = false },
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    pendingDelete?.let { (c, item, device) ->
+                        Text(
+                            text = if (c == FxaSync.Category.Tabs) {
+                                tr("将让「{0}」关闭标签页「{1}」，对方联网同步后生效。", device?.name.orEmpty(), item.title)
+                            } else {
+                                tr("将从本机和 Firefox 云端删除「{0}」，其他设备同步后也会删除，此操作无法撤销。", item.title)
+                            },
+                            fontSize = 14.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        LiquidGlassPillButton(
+                            text = tr("取消"),
+                            onClick = { confirmDelete = false },
+                            backdrop = liquid,
+                            modifier = Modifier.weight(1f),
+                        )
+                        LiquidGlassPillButton(
+                            text = if (pendingDelete?.first == FxaSync.Category.Tabs) tr("关闭") else tr("删除"),
+                            onClick = {
+                                // 动画期间再点一次不重复执行
+                                if (confirmDelete) pendingDelete?.let { (c, item, device) ->
+                                    val app = context.applicationContext
+                                    FxaSync.deleteSynced(c, item, device) { Toast.makeText(app, it, Toast.LENGTH_SHORT).show() }
+                                }
+                                confirmDelete = false
+                            },
+                            backdrop = liquid,
+                            modifier = Modifier.weight(1f),
+                            role = LiquidRole.Destructive,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 历史记录弹窗的时间分栏，按本地时区的自然日划分，互不重叠。 */
+private enum class HistoryPeriod(val label: String) {
+    Today(tr("今天")), Yesterday(tr("昨天")), Week(tr("近 7 天")), Older(tr("更早"));
+
+    companion object {
+        fun of(time: Long, now: Long): HistoryPeriod {
+            val day = java.util.Calendar.getInstance().apply {
+                timeInMillis = now
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }
+            if (time >= day.timeInMillis) return Today
+            day.add(java.util.Calendar.DAY_OF_MONTH, -1)
+            if (time >= day.timeInMillis) return Yesterday
+            day.add(java.util.Calendar.DAY_OF_MONTH, -5) // 含今天共 7 天
+            return if (time >= day.timeInMillis) Week else Older
         }
     }
 }

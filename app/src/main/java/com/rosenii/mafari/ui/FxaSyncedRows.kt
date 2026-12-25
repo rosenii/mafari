@@ -7,6 +7,13 @@ package com.rosenii.mafari.ui
 
 import android.content.Context
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import com.rosenii.mafari.i18n.tr
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -88,6 +95,7 @@ internal fun FxaSyncedRow(
     entry: FxaSync.SyncedItem,
     onToggle: (FxaSync.SyncedFolder) -> Unit,
     onOpen: (String) -> Unit,
+    onDelete: () -> Unit,
 ) {
     val folder = entry.folder
     if (folder != null) {
@@ -142,6 +150,17 @@ internal fun FxaSyncedRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+            Box(
+                modifier = Modifier.padding(start = 6.dp).size(36.dp).squircleClip(10.dp).clickable(onClick = onDelete),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = MiuixIcons.Symbol.Delete.toImageVector(),
+                    contentDescription = tr("删除"),
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
     }

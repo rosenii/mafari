@@ -33,6 +33,7 @@
 # Firefox 账号 / Sync（application-services：UniFFI + JNA 靠反射加载）
 -keep class mozilla.appservices.** { *; }
 -keep class mozilla.components.service.fxa.** { *; }
+-keep class mozilla.components.concept.sync.** { *; }
 -keep class mozilla.components.browser.storage.sync.** { *; }
 -keep class mozilla.components.concept.fetch.** { *; }
 -keep class mozilla.components.lib.fetch.** { *; }

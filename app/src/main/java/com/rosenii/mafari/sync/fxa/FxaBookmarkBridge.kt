@@ -61,6 +61,36 @@ internal object FxaBookmarkBridge {
     private fun localId(f: Favorite) =
         if (isPulled(f.group)) "P:" + key(f.group, f.url) else key(norm(f.group), f.url)
 
+    /** 手动删除一条同步下来的书签：先删云端（同分组同网址的全部节点），成功后再删本机。 */
+    suspend fun delete(context: Context, favoriteId: String) {
+        val store = checkNotNull(FavoritesStore.current)
+        val target = withContext(Dispatchers.Main) { store.items.firstOrNull { it.id.toString() == favoriteId } } ?: return
+        val wanted = key(target.group, target.url)
+        val tree = checkNotNull(FxaApi.bookmarkTree())
+        val guids = ArrayList<String>()
+        // 分组路径的拼法与 reconcile 的「拉」一致
+        fun walk(node: PNode, path: String) {
+            if (node.isFolder) {
+                val title = rootNames[node.guid] ?: node.title
+                val next = when {
+                    node.guid == ROOT -> path
+                    path.isEmpty() -> "$PULL_ROOT/$title"
+                    else -> "$path/$title"
+                }
+                node.children.forEach { walk(it, next) }
+            } else {
+                val url = node.url ?: return
+                if (key(path.ifEmpty { PULL_ROOT }, url) == wanted) guids += node.guid
+            }
+        }
+        walk(tree, "")
+        guids.forEach { FxaApi.deleteBookmark(it) }
+        withContext(Dispatchers.Main) {
+            store.items.removeAll(store.items.filter { key(it.group, it.url) == wanted }.toSet())
+            store.commitSyncChanges()
+        }
+    }
+
     suspend fun reconcile(context: Context, followUp: () -> Unit = FxaSync::syncFollowUp) {
         val store = FavoritesStore.current ?: return // 界面没起来就不动书签库
         val tree = FxaApi.bookmarkTree() ?: return

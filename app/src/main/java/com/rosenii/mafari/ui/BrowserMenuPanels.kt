@@ -842,6 +842,14 @@ internal fun TabCard(
                 }
             }
             Spacer(Modifier.weight(1f))
+            // 其他设备发来的标签页：网址上方标出来源设备
+            com.rosenii.mafari.browser.ReceivedTabSources.of(item.dbKey)?.let { device ->
+                DeviceCapsule(
+                    name = tr("来自 {0}", device),
+                    blurBackdrop = blurBackdrop,
+                    modifier = Modifier.padding(start = 10.dp, end = 10.dp).widthIn(max = 150.dp),
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,

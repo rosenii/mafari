@@ -8,7 +8,9 @@ package com.rosenii.mafari.sync.fxa
 import com.rosenii.mafari.i18n.tr
 
 import com.rosenii.mafari.data.AppDatabase
+import com.rosenii.mafari.appContainer
 import com.rosenii.mafari.data.FavoritesStore
+import com.rosenii.mafari.data.HistoryDao
 import com.rosenii.mafari.data.PasswordDb
 import com.rosenii.mafari.engine.gecko.await
 import com.rosenii.mafari.ui.ListPage
@@ -68,6 +70,8 @@ internal object FxaSync {
     private const val K_ABSOLUTE = "absolute_sync"
     /** 上次已知是登录状态（账号管理器 onReady / 登录成功时写入，退出时清除）：冷启动后台预热据此判断要不要初始化，没登录过的用户零开销 */
     private const val K_SIGNED_IN = "signed_in"
+    /** 已发出关闭指令、对方还没同步回来的标签页（设备 id + 网址） */
+    private const val K_CLOSED_TABS = "closed_tabs"
     private const val AUTO_RETRY_GAP_MS = 10 * 60_000L
 
     var autoMode: Int by mutableIntStateOf(0)
@@ -98,6 +102,7 @@ internal object FxaSync {
 
     // ---------------------------------------------------------------- 即时同步：标签页 + 书签 + 历史记录（不含密码）
     private const val TABS_POLL_MS = 3 * 60_000L
+    private const val RECEIVE_POLL_MS = 30_000L
     private const val TABS_PUSH_DEBOUNCE_MS = 3_000L
     private const val TABS_MIN_GAP_MS = 15_000L
     @Volatile private var lastTabsSync = 0L
@@ -186,8 +191,87 @@ internal object FxaSync {
     }
 
     private suspend fun refreshRemoteTabs() {
-        runCatching { remoteDevices = FxaApi.remoteTabs() }
+        runCatching { remoteDevices = visibleRemoteTabs() }
         runCatching { putCount(Category.Tabs, remoteDevices.sumOf { it.tabs.size }) }
+    }
+
+    private fun closedKey(deviceId: String, url: String) = deviceId + "\u0000" + url
+
+    /** 其他设备的标签页，去掉已请求关闭的；对方同步后记录里没有了，就同时丢掉本地标记。 */
+    private suspend fun visibleRemoteTabs(): List<RemoteDevice> {
+        val raw = FxaApi.remoteTabs()
+        val closed = prefs().getStringSet(K_CLOSED_TABS, emptySet()).orEmpty()
+        if (closed.isEmpty()) return raw
+        val present = raw.flatMapTo(HashSet()) { d -> d.tabs.map { closedKey(d.id, it.url) } }
+        val devicesSeen = raw.mapTo(HashSet()) { it.id }
+        val keep = closed.filterTo(HashSet()) { it.substringBefore('\u0000') !in devicesSeen || it in present }
+        if (keep.size != closed.size) prefs().edit().putStringSet(K_CLOSED_TABS, keep).apply()
+        return raw.map { d ->
+            RemoteDevice(d.id, d.name, d.tabs.filter { closedKey(d.id, it.url) !in keep }, d.canClose)
+        }
+    }
+
+    /** 手动删除后 +1：打开着的列表据此重新读取。 */
+    var deleteStamp by mutableIntStateOf(0)
+        private set
+
+    /**
+     * 删除「已同步的内容」里的一条，本机和云端一起删。标签页要传它所在的 [device]。
+     * 在本对象的协程里执行（离开页面不会中断），[onDone] 在主线程回调结果文案。
+     */
+    fun deleteSynced(cat: Category, item: SyncedItem, device: RemoteDevice?, onDone: (String) -> Unit) {
+        scope.launch {
+            val message = runCatching {
+                when (cat) {
+                    Category.Bookmarks -> {
+                        mergeLock.withLock { FxaBookmarkBridge.delete(appContext, item.key!!.removePrefix("b-")) }
+                        syncTabs()
+                        tr("已删除，同步后云端生效")
+                    }
+                    Category.History -> {
+                        val url = item.url!!
+                        mergeLock.withLock {
+                            val db = checkNotNull(AppDatabase.get(appContext)) { tr("数据库不可用") }
+                            FxaApi.deleteHistory(url)
+                            HistoryDao.delete(db, url)
+                        }
+                        appContext.appContainer.history.remove(url) // 刷新首页 / 历史页的缓存
+                        syncTabs()
+                        tr("已删除，同步后云端生效")
+                    }
+                    Category.Passwords -> {
+                        mergeLock.withLock {
+                            val db = checkNotNull(AppDatabase.get(appContext)) { tr("数据库不可用") }
+                            PasswordDb.delete(db, item.key!!) // 留墓碑：下面没删成时，下次对账会补删
+                            FxaApi.loginDelete(item.key)
+                        }
+                        syncNow() // 即时同步不含密码
+                        tr("已删除，同步后云端生效")
+                    }
+                    Category.Tabs -> {
+                        val d = device!!
+                        val url = item.url!!
+                        if (!d.canClose) {
+                            tr("该设备不支持远程关闭标签页")
+                        } else {
+                            check(FxaApi.closeTab(d.id, url)) { tr("发送失败") }
+                            val closed = prefs().getStringSet(K_CLOSED_TABS, emptySet()).orEmpty()
+                            prefs().edit().putStringSet(K_CLOSED_TABS, HashSet(closed + closedKey(d.id, url))).apply()
+                            refreshRemoteTabs()
+                            tr("已发送关闭指令")
+                        }
+                    }
+                }
+            }.getOrElse { tr("删除失败：{0}", it.message ?: tr("未知错误")) }
+            refreshSynced()
+            deleteStamp++
+            withContext(Dispatchers.Main) { onDone(message) }
+        }
+    }
+
+    private suspend fun pollReceivedTabs() {
+        if (ui !is FxaUi.SignedIn) return
+        runCatching { FxaApi.pollCommands() }.onFailure { FxaDiag.add("拉取收到的标签页失败 ${it.javaClass.simpleName}: ${it.message}") }
     }
 
     private fun autoDue(): Boolean {
@@ -222,6 +306,8 @@ internal object FxaSync {
         val level: Int = 0,
         /** 非 null 表示这一行是书签分组 */
         val folder: SyncedFolder? = null,
+        /** 访问时间（毫秒），历史记录按时间分栏用 */
+        val time: Long = 0L,
     )
 
     class SyncedFolder(val path: String, val folderCount: Int, val bookmarkCount: Int, val open: Boolean)
@@ -266,6 +352,13 @@ internal object FxaSync {
                 kotlinx.coroutines.delay(60_000)
             }
         }
+        // 接收其他设备发来的标签页：没有接推送，前台时定时拉取
+        scope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(RECEIVE_POLL_MS)
+                if (isForeground()) pollReceivedTabs()
+            }
+        }
         initJob = scope.launch {
             // 偏好先读（很快），界面上的「自动同步」/「上次同步」随即就位
             runCatching {
@@ -285,7 +378,10 @@ internal object FxaSync {
                 withContext(Dispatchers.Main) {
                     androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(
                         androidx.lifecycle.LifecycleEventObserver { _, event ->
-                            if (event == androidx.lifecycle.Lifecycle.Event.ON_START) syncTabsIfStale()
+                            if (event == androidx.lifecycle.Lifecycle.Event.ON_START) {
+                                syncTabsIfStale()
+                                scope.launch { pollReceivedTabs() } // 切回前台立即收一次
+                            }
                         },
                     )
                 }
@@ -454,7 +550,7 @@ internal object FxaSync {
                 putCount(Category.Bookmarks, list.size)
                 bookmarksStamp = list.map { Triple(it.name, it.url, it.group) }.hashCode()
             }
-            runCatching { putCount(Category.Tabs, FxaApi.remoteTabs().sumOf { it.tabs.size }) }
+            runCatching { putCount(Category.Tabs, visibleRemoteTabs().sumOf { it.tabs.size }) }
             runCatching {
                 AppDatabase.get(appContext)?.let { putCount(Category.Passwords, PasswordDb.count(it, syncedOnly = true)) }
             }
@@ -470,7 +566,7 @@ internal object FxaSync {
     suspend fun loadItems(cat: Category): List<SyncedItem> = withContext(Dispatchers.IO) {
         when (cat) {
             Category.Bookmarks -> emptyList() // 书签按分组树显示，见 fxaBookmarkRows
-            Category.History -> remoteHistory().map { SyncedItem(it.title.ifBlank { it.url }, it.url, it.url, iconUrl = it.url) }
+            Category.History -> remoteHistory().map { SyncedItem(it.title.ifBlank { it.url }, it.url, it.url, iconUrl = it.url, time = it.time) }
             Category.Tabs -> FxaApi.remoteTabs().flatMap { it.tabs }.map { SyncedItem(it.title.ifBlank { it.url }, it.url, it.url) }
             Category.Passwords -> emptyList()
         }
@@ -487,6 +583,7 @@ internal object FxaSync {
                         it.username.ifBlank { tr("（无用户名）") },
                         null,
                         iconUrl = if ("://" in it.origin) it.origin else "https://${it.origin}",
+                        key = it.guid,
                     )
                 },
             PasswordDb.count(db, query, syncedOnly = true),
@@ -506,6 +603,13 @@ internal object FxaSync {
             val ok = runCatching { FxaApi.sendTab(device.id, title, url) }.getOrDefault(false)
             lastMessage = if (ok) tr("已发送到 {0}", device.name) else tr("发送失败")
             onResult?.invoke(ok)
+        }
+    }
+
+    /** 发给列出的每一台设备；[onResult] 在后台线程回调成功台数。 */
+    fun sendTabToAll(devices: List<PDevice>, title: String, url: String, onResult: (Int) -> Unit) {
+        scope.launch {
+            onResult(devices.count { runCatching { FxaApi.sendTab(it.id, title, url) }.getOrDefault(false) })
         }
     }
 
@@ -533,7 +637,7 @@ internal object FxaSync {
             synced = emptyMap()
             remoteDevices = emptyList()
             lastSuccess = 0L
-            runCatching { prefs().edit().remove(K_LAST_OK).apply() }
+            runCatching { prefs().edit().remove(K_LAST_OK).remove(K_CLOSED_TABS).apply() }
             FxaBookmarkBridge.resetBaseline(appContext)
             FxaHistoryBridge.resetBaseline(appContext)
             scope.launch { runCatching { FxaPasswordBridge.onLoggedOut(appContext) } }
@@ -563,7 +667,7 @@ internal object FxaSync {
             runCatching { prefs().edit().putLong(K_LAST_OK, lastSuccess).apply() }
             scope.launch {
                 // 合并失败不再静默：同步完成但本地合并出错时，如实告诉用户
-                val pw = runCatching { FxaPasswordBridge.reconcile(appContext) }
+                val pw = runCatching { mergeLock.withLock { FxaPasswordBridge.reconcile(appContext) } }
                 val merged = mergeLock.withLock {
                     listOf(
                         tr("书签") to runCatching { FxaBookmarkBridge.reconcile(appContext) },
