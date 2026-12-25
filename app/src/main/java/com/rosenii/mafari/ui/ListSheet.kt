@@ -110,7 +110,7 @@ suspend fun <T> filterPage(all: List<T>, query: String, limit: Int, matches: (T,
  * @param row 每一行的内容，通常用 [ListSheetRow]
  */
 @Composable
-fun <T> SearchableListSheet(
+internal fun <T> SearchableListSheet(
     show: Boolean,
     title: String,
     state: ListSheetState,
