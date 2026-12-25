@@ -5,6 +5,10 @@
 
 package com.rosenii.mafari.engine.gecko
 
+import com.rosenii.mafari.engine.EngineSupport
+import com.rosenii.mafari.data.BLUR_OFF
+import com.rosenii.mafari.data.AppSettings
+import android.widget.Toast
 import com.rosenii.mafari.i18n.tr
 
 import com.rosenii.mafari.BuildConfig
@@ -113,6 +117,18 @@ object GeckoDebug {
     fun updateRenderBackend(v: Int) {
         renderBackend = if (v == RENDER_TEXTURE) RENDER_TEXTURE else RENDER_SURFACE
         save { putInt("render_backend", renderBackend) }
+    }
+
+    /**
+     * 高级材质不是「纯色」且用 Gecko 内核时改用 TextureView（只有它能被毛玻璃采样），实际发生切换才提示。
+     * 只在用户改材质 / 切内核时调用：之后手动改回 SurfaceView 会保留。
+     */
+    fun useTextureForMaterial(context: Context, settings: AppSettings) {
+        if (!EngineSupport.GECKO_BUNDLED || !settings.geckoMode || settings.blurMode == BLUR_OFF) return
+        load(context)
+        if (renderBackend == RENDER_TEXTURE) return
+        updateRenderBackend(RENDER_TEXTURE)
+        Toast.makeText(context, tr("已改用 TextureView（新标签页生效）。网页卡顿可到「设置 → 高级 → Gecko 调试」改回 SurfaceView"), Toast.LENGTH_LONG).show()
     }
 
     fun updateIsolatedProcess(v: Boolean) {

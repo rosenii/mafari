@@ -190,9 +190,31 @@ internal object FxaSync {
         }
     }
 
+    /**
+     * 打开标签列表弹窗时调用：先显示本地同步库里的内容，再立即联网同步（不受 [TABS_MIN_GAP_MS] 限制）。
+     * 结果写进 [remoteDevices]，弹窗与 Firefox 账户同步页共用这一份数据。
+     */
+    fun refreshRemoteTabsNow() {
+        scope.launch {
+            withTimeoutOrNull(8_000) { initJob?.join() }
+            withTimeoutOrNull(6_000) { while (ui is FxaUi.Loading) kotlinx.coroutines.delay(100) }
+            if (ui !is FxaUi.SignedIn) return@launch
+            refreshRemoteTabs()
+            syncTabs()
+        }
+    }
+
+    /** 串行读取，避免较早的一次读取后返回、盖掉较新的结果 */
+    private val remoteTabsLock = Mutex()
+
+    /** [remoteDevices] 和「其他设备的标签页」条数只在这里更新，各处界面内容一致。 */
     private suspend fun refreshRemoteTabs() {
-        runCatching { remoteDevices = visibleRemoteTabs() }
-        runCatching { putCount(Category.Tabs, remoteDevices.sumOf { it.tabs.size }) }
+        remoteTabsLock.withLock {
+            runCatching {
+                remoteDevices = visibleRemoteTabs()
+                putCount(Category.Tabs, remoteDevices.sumOf { it.tabs.size })
+            }
+        }
     }
 
     private fun closedKey(deviceId: String, url: String) = deviceId + "\u0000" + url
@@ -550,7 +572,7 @@ internal object FxaSync {
                 putCount(Category.Bookmarks, list.size)
                 bookmarksStamp = list.map { Triple(it.name, it.url, it.group) }.hashCode()
             }
-            runCatching { putCount(Category.Tabs, visibleRemoteTabs().sumOf { it.tabs.size }) }
+            refreshRemoteTabs()
             runCatching {
                 AppDatabase.get(appContext)?.let { putCount(Category.Passwords, PasswordDb.count(it, syncedOnly = true)) }
             }
@@ -650,6 +672,8 @@ internal object FxaSync {
                 // 即时同步：合并书签 / 历史并刷新列表；不动「上次同步」时间 / 提示语，不碰密码
                 tabsOnly = false
                 scope.launch {
+                    // 标签页先上屏，不必等下面耗时的书签 / 历史合并
+                    refreshRemoteTabs()
                     mergeLock.withLock {
                         runCatching { FxaBookmarkBridge.reconcile(appContext, FxaSync::quickFollowUp) }
                         runCatching { FxaHistoryBridge.reconcile(appContext, FxaSync::quickFollowUp) }

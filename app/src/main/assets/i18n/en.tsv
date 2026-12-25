@@ -2802,3 +2802,4 @@ ECH 域名列表	ECH domain list
 发送（{0}）	Send ({0})
 已打开来自「{0}」的标签页	Opened a tab from "{0}"
 收到来自「{0}」的标签页，但无法新建标签	Received a tab from "{0}" but couldn't open a new tab
+已改用 TextureView（新标签页生效）。网页卡顿可到「设置 → 高级 → Gecko 调试」改回 SurfaceView	Switched to TextureView (new tabs). If pages lag, change back to SurfaceView in Settings → Advanced → Gecko debug

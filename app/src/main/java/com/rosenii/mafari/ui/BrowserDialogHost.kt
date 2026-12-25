@@ -825,6 +825,9 @@ BrowserChunk {
                 onDismiss = { showShareDialog = false },
             )
 
+            // 系统分享面板「发送到设备」
+            SendTabSheet(backdrop = if (glassAvailable && settings.blurEnabled) glassBackdrop else null)
+
             FindDialog(
                 show = showFind,
                 backdrop = if (glassAvailable) glassBackdrop else null,

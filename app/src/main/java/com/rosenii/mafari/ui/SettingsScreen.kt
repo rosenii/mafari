@@ -411,7 +411,11 @@ fun SettingsScreen(
                                         startAction = settingsIcon(MiuixIcons.Symbol.Background.toImageVector(), IconPurple),
                                         items = listOf(tr("柔光玻璃"), tr("磨砂"), tr("液态玻璃"), tr("纯色")),
                                         selectedIndex = blurModes.indexOf(settings.blurMode).coerceAtLeast(0),
-                                        onSelectedIndexChange = { settings.updateBlurMode(blurModes[it]) },
+                                        onSelectedIndexChange = {
+                                            val changed = blurModes[it] != settings.blurMode
+                                            settings.updateBlurMode(blurModes[it])
+                                            if (changed) GeckoDebug.useTextureForMaterial(context, settings)
+                                        },
                                     )
                                 }
                             }
@@ -720,6 +724,7 @@ fun SettingsScreen(
                                                     settings.suspendForGecko()
                                                     // 关掉 WebView 拓展的后台页（隐藏 WebView），WebView 侧不再常驻
                                                     com.rosenii.mafari.StartupCoordinator.onEngineSwitchedToGecko(context)
+                                                    GeckoDebug.useTextureForMaterial(context, settings)
                                                 } else {
                                                     settings.resumeFromGecko()
                                                     // 补做 Gecko 默认时跳过的 WebView 侧工作（去广告编译、拓展后台页）

@@ -100,6 +100,11 @@ internal fun syncedTabsReload() {
     if (EngineSupport.SYNC_BUNDLED) FxaSync.reloadRemoteTabs()
 }
 
+/** 立即联网同步其他设备的标签页（打开标签列表弹窗时）；没有同步的安装包什么都不做。 */
+internal fun syncedTabsRefreshNow() {
+    if (EngineSupport.SYNC_BUNDLED) FxaSync.refreshRemoteTabsNow()
+}
+
 /**
  * 标签列表顶部的「xx 个来自其他设备的标签页」圆角框。
  * 放在标签列表（LazyColumn）的第一项里，随列表一起滚动，所以不改变 sheet 头部，

@@ -74,6 +74,10 @@ internal fun BrowserUiState.BrowserSheetHost(
         LaunchedEffect(activeSheet) {
             if (activeSheet != Sheet.None) sheetHostActive = true
         }
+        // 每次打开标签列表弹窗都立即刷新「其他设备的标签页」
+        LaunchedEffect(activeSheet == Sheet.Tabs) {
+            if (activeSheet == Sheet.Tabs) syncedTabsRefreshNow()
+        }
 BrowserChunk {
             AppBottomSheet(
                 show = activeSheet != Sheet.None,

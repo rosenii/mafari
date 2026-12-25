@@ -640,6 +640,7 @@ private fun ColumnScope.WelcomeStep(bd: Backdrop?) {
 /** 高级材质四选一：点选立即生效（写入 settings.blurMode），后面所有步骤都按它显示。 */
 @Composable
 private fun MaterialStep(settings: AppSettings, bd: Backdrop?) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val options = listOf(
         Triple(BLUR_MIUIX, tr("柔光玻璃"), tr("带折射和边缘高光的通透玻璃，更像真玻璃")),
         Triple(BLUR_FROST, tr("磨砂"), tr("半透明磨砂质感，柔和稳定，不做折射")),
@@ -653,7 +654,11 @@ private fun MaterialStep(settings: AppSettings, bd: Backdrop?) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { settings.updateBlurMode(mode) }
+                    .clickable {
+                        val changed = mode != settings.blurMode
+                        settings.updateBlurMode(mode)
+                        if (changed) com.rosenii.mafari.engine.gecko.GeckoDebug.useTextureForMaterial(context, settings)
+                    }
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
