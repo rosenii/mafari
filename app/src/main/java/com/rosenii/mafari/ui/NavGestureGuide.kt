@@ -38,9 +38,25 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantBackdrop
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.glass.GlassTabRow
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import top.yukonga.miuix.kmp.blur.Backdrop
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.RectangleShape
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.blur.BlendColorEntry
+import top.yukonga.miuix.kmp.blur.BlurDefaults
+import top.yukonga.miuix.kmp.blur.ProgressiveBlur
+import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
 import com.rosenii.mafari.BuildConfig
 import com.rosenii.mafari.data.AppSettings
 import com.rosenii.mafari.data.BAR_POS_BOTTOM
@@ -90,6 +106,7 @@ internal fun NavGestureGuideHost(settings: AppSettings, blocked: Boolean) {
     NavGestureGuide(
         style = style,
         initialHidden = settings.gestureGuideHidden,
+        blurEnabled = settings.blurEnabled,
         onSelect = { shown = it },
         onDismiss = { hide ->
             settings.markGestureGuideSeen(BuildConfig.VERSION_CODE, hide)
@@ -99,49 +116,130 @@ internal fun NavGestureGuideHost(settings: AppSettings, blocked: Boolean) {
 }
 
 @Composable
-private fun NavGestureGuide(style: Int, initialHidden: Boolean, onSelect: (Int) -> Unit, onDismiss: (Boolean) -> Unit) {
+private fun NavGestureGuide(
+    style: Int,
+    initialHidden: Boolean,
+    blurEnabled: Boolean,
+    onSelect: (Int) -> Unit,
+    onDismiss: (Boolean) -> Unit,
+) {
     var dontShow by rememberSaveable { mutableStateOf(initialHidden) }
     BackHandler { onDismiss(dontShow) }
     val colors = MiuixTheme.colorScheme
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.surface)
-            // 吃掉点击，避免穿透到下面的页面
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-            .systemBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-    ) {
-        Text(text = tr("手势指引"), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
-        Spacer(Modifier.height(14.dp))
-        GestureStyleTabs(style, onSelect)
-        Spacer(Modifier.height(14.dp))
-        Column(
-            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            GestureCards(style)
-        }
-        Row(
+    val glass = rememberGlassActive(blurEnabled)
+    val backdrop = rememberLayerBackdrop()
+    val liquidBackdrop = rememberKyantBackdrop()
+    val scrollBehavior = MiuixScrollBehavior()
+    val topScrolled = rememberTopBarScrolled(scrollBehavior)
+    // 底部悬浮区的实测高度：内容末尾留出同样的空白，最后一张卡片能滚到按钮上方
+    var floatingHeight by remember { mutableIntStateOf(0) }
+    val sideInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)
+
+    CompositionLocalProvider(LocalLiquidBackdrop provides if (glass) liquidBackdrop else null) {
+        Scaffold(
             modifier = Modifier
-                .fillMaxWidth()
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { dontShow = !dontShow }
-                .padding(vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Checkbox(
-                state = if (dontShow) ToggleableState.On else ToggleableState.Off,
-                onClick = { dontShow = !dontShow },
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(text = tr("切换样式时不再显示"), fontSize = 14.sp, color = colors.onSurface)
+                .fillMaxSize()
+                // 吃掉点击，避免穿透到下面的页面
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                PageGlassTopBar(
+                    title = tr("手势指引"),
+                    backdrop = backdrop,
+                    glass = glass,
+                    scrollBehavior = scrollBehavior,
+                    onBack = { onDismiss(dontShow) },
+                    backButton = {
+                        LiquidGlassBackButton(
+                            backdrop = if (glass) liquidBackdrop else null,
+                            surfaceVisible = topScrolled,
+                            onClick = { onDismiss(dontShow) },
+                        )
+                    },
+                    bottomContent = {
+                        GestureStyleTabs(
+                            style = style,
+                            onSelect = onSelect,
+                            backdrop = if (glass) backdrop else null,
+                            modifier = Modifier
+                                .windowInsetsPadding(sideInsets)
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    },
+                )
+            },
+        ) { innerPadding ->
+            Box(modifier = Modifier.fillMaxSize()) {
+                // 采样层在背景和滚动之前：顶栏渐进模糊与悬浮按钮都从这里取色
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .layerBackdrop(backdrop)
+                        .kyantLayerBackdrop(liquidBackdrop)
+                        .background(colors.surface)
+                        .nestedScroll(scrollBehavior.nestedScrollConnection)
+                        .verticalScroll(rememberScrollState())
+                        .windowInsetsPadding(sideInsets)
+                        .padding(top = innerPadding.calculateTopPadding() + 8.dp)
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    GestureCards(style)
+                    Spacer(Modifier.height(with(LocalDensity.current) { floatingHeight.toDp() }))
+                }
+                // 悬浮操作区背后的渐进模糊带（自下而上由强到弱）；关闭模糊 / 不支持时不画
+                if (glass && floatingHeight > 0) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            // 比悬浮区高出 20dp，作为渐隐余量
+                            .height(with(LocalDensity.current) { floatingHeight.toDp() } + 20.dp)
+                            .progressiveTextureBlur(
+                                backdrop = backdrop,
+                                shape = RectangleShape,
+                                gradient = ProgressiveBlur.Bottom.copy(curve = 0.5f),
+                                blurRadius = GlassTopAppBarDefaults.ProgressiveBlurRadius.value,
+                                colors = BlurDefaults.blurColors(
+                                    blendColors = listOf(BlendColorEntry(color = colors.surface.copy(alpha = 0.3f))),
+                                ),
+                            ),
+                    )
+                }
+                // 悬浮操作区：不铺底色，直接浮在内容上
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .onSizeChanged { floatingHeight = it.height }
+                        .windowInsetsPadding(sideInsets)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                                dontShow = !dontShow
+                            }
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            state = if (dontShow) ToggleableState.On else ToggleableState.Off,
+                            onClick = { dontShow = !dontShow },
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(text = tr("切换样式时不再显示"), fontSize = 14.sp, color = colors.onSurface)
+                    }
+                    AppDialogButton(
+                        onClick = { onDismiss(dontShow) },
+                        modifier = Modifier.fillMaxWidth(),
+                        role = GlassDialogButtonRole.Primary,
+                    ) { Text(text = tr("知道了"), style = MiuixTheme.textStyles.button) }
+                }
+            }
         }
-        AppDialogButton(
-            onClick = { onDismiss(dontShow) },
-            modifier = Modifier.fillMaxWidth(),
-            inPage = true,
-            role = GlassDialogButtonRole.Primary,
-        ) { Text(text = tr("知道了"), style = MiuixTheme.textStyles.button) }
     }
 }
 
@@ -160,36 +258,19 @@ internal fun GestureGuideStep(settings: AppSettings) {
 }
 
 @Composable
-private fun GestureStyleTabs(style: Int, onSelect: (Int) -> Unit) {
-    val colors = MiuixTheme.colorScheme
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        GuidedStyles.forEach { item ->
-            val selected = item == style
-            val name = when (item) {
-                BAR_POS_TOP -> tr("顶部")
-                BAR_POS_BOTTOM -> tr("底部")
-                else -> tr("悬浮三段式")
-            }
-            Box(
-                modifier = Modifier
-                    .weight(if (item == BAR_POS_SPLIT_BOTTOM) 1.6f else 1f)
-                    .height(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (selected) colors.primary else colors.surfaceContainer)
-                    .clickable { onSelect(item) }
-                    .padding(horizontal = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = name,
-                    fontSize = 13.sp,
-                    maxLines = 2,
-                    textAlign = TextAlign.Center,
-                    color = if (selected) colors.onPrimary else colors.onSurface,
-                )
-            }
-        }
-    }
+private fun GestureStyleTabs(
+    style: Int,
+    modifier: Modifier = Modifier,
+    backdrop: Backdrop? = null,
+    onSelect: (Int) -> Unit,
+) {
+    GlassTabRow(
+        tabs = listOf(tr("顶部"), tr("底部"), tr("悬浮三段式")),
+        selectedIndex = GuidedStyles.indexOf(style).coerceAtLeast(0),
+        onSelect = { onSelect(GuidedStyles[it]) },
+        backdrop = backdrop,
+        modifier = modifier,
+    )
 }
 
 @Composable

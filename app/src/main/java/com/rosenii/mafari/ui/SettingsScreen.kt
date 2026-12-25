@@ -5,6 +5,8 @@
 
 package com.rosenii.mafari.ui
 
+import top.yukonga.miuix.kmp.icon.symbol.XiaomiOneFingerLink
+import top.yukonga.miuix.kmp.icon.symbol.Moments
 import androidx.compose.ui.res.vectorResource
 import com.rosenii.mafari.R
 import com.rosenii.mafari.util.advancedMaterialSupported
@@ -473,7 +475,7 @@ fun SettingsScreen(
                             SettingsAnchor("手势指引") {
                                 SettingsRow(
                                     title = tr("手势指引"),
-                                    startAction = settingsIcon(MiuixIcons.Symbol.BottomSplitScreen1.toImageVector(), IconBlue),
+                                    startAction = settingsIcon(MiuixIcons.Symbol.Moments.toImageVector(), IconYellow),
                                     summary = tr("导航栏手势怎么用"),
                                     onClick = { settings.gestureGuideRequested = true },
                                 )
@@ -499,7 +501,7 @@ fun SettingsScreen(
                                 SettingsAnchor("沉浸式浏览体验") {
                                     AppSwitchPreference(
                                         title = tr("沉浸式浏览体验"),
-                                        startAction = settingsIcon(MiuixIcons.Symbol.FullScreen.toImageVector(), IconGray),
+                                        startAction = settingsIcon(MiuixIcons.Symbol.FullScreen.toImageVector(), IconGreen),
                                         checked = settings.webImmersive,
                                         onCheckedChange = { settings.updateWebImmersive(it) },
                                     )
@@ -510,7 +512,7 @@ fun SettingsScreen(
                                 SettingsAnchor("原生沉浸") {
                                     AppSwitchPreference(
                                         title = tr("原生沉浸"),
-                                        startAction = settingsIcon(MiuixIcons.Symbol.FullScreen.toImageVector(), IconGray),
+                                        startAction = settingsIcon(MiuixIcons.Symbol.FullScreen.toImageVector(), IconGreen),
                                         summary = tr("状态栏、导航栏全沉浸浏览"),
                                         checked = GeckoDebug.nativeImmersive,
                                         onCheckedChange = { GeckoDebug.updateNativeImmersive(it) },
@@ -611,7 +613,7 @@ fun SettingsScreen(
                             SettingsAnchor("搜索建议") {
                                 SettingsRow(
                                     title = tr("搜索建议"),
-                                    startAction = settingsIcon(MiuixIcons.Symbol.Search.toImageVector(), IconViolet),
+                                    startAction = settingsIcon(MiuixIcons.Symbol.XiaomiOneFingerLink.toImageVector(), IconGreen),
                                     summary = SearchUiSettings.summary(),
                                     onClick = { showSearchSuggestion = true },
                                 )

@@ -30,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
@@ -51,6 +50,7 @@ import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.shadow.Shadow
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -128,7 +128,12 @@ fun LiquidGlassSurface(
     val showSurface = surfaceAlpha > 0.001f
 
     Box(
-        modifier = modifier.alpha((if (enabled) 1f else 0.4f) * pressAlpha),
+        // 不用 Modifier.alpha()：alpha < 1 时它会按矩形边界裁剪，圆角四周的投影被切成四个灰角。
+        // 与顶栏按钮底板同一方案：ModulateAlpha 不走离屏缓冲、不裁剪
+        modifier = modifier.graphicsLayer {
+            alpha = (if (enabled) 1f else 0.4f) * pressAlpha
+            compositingStrategy = CompositingStrategy.ModulateAlpha
+        },
         contentAlignment = Alignment.Center,
     ) {
         // 玻璃底板与图标分层：底板可以单独淡入淡出，图标始终可见；两层用同一个 liquidLayer，形变一致。
@@ -151,6 +156,9 @@ fun LiquidGlassSurface(
                                     )
                                 }
                             },
+                            // 弹窗 / sheet / 菜单里的按钮（deformable = false）不画投影：
+                            // 外层弹层的淡入淡出与滚动容器会把投影裁出方角
+                            shadow = { if (deformable) Shadow.Default else null },
                             layerBlock = {
                                 liquidLayer()
                                 alpha = surfaceAlpha

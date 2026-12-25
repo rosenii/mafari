@@ -32,7 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import com.rosenii.mafari.i18n.tr
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.XiaomiOneFingerLink
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.symbol.toImageVector
 
@@ -113,7 +113,7 @@ internal fun AddressSuggestButton() {
     ) {
         val iconSize = with(LocalDensity.current) { 15.sp.toDp() }
         Icon(
-            imageVector = MiuixIcons.Symbol.Search.toImageVector(),
+            imageVector = MiuixIcons.Symbol.XiaomiOneFingerLink.toImageVector(),
             contentDescription = tr("搜索建议"),
             tint = tint,
             modifier = Modifier.size(iconSize),

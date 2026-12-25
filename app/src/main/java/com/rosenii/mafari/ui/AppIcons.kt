@@ -5,6 +5,10 @@
 
 package com.rosenii.mafari.ui
 
+import top.yukonga.miuix.kmp.icon.symbol.Bookmark
+import top.yukonga.miuix.kmp.icon.symbol.BookCourseSchedule
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.MiuixIcons
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -103,15 +107,8 @@ object AppIcons {
         )
     }
 
-    /** 书架：翻开的书（左右两页 + 中缝）。 */
-    val Bookshelf: ImageVector by lazy {
-        stroked(
-            "Bookshelf",
-            "M12,6.5C10.5,5.2 8,4.5 4,4.5V18.5C8,18.5 10.5,19.2 12,20.5C13.5,19.2 16,18.5 20,18.5V4.5C16,4.5 13.5,5.2 12,6.5Z",
-            "M12,6.5V20.5",
-            width = 2.0f,
-        )
-    }
+    /** 书架：miuix BookCourseSchedule。 */
+    val Bookshelf: ImageVector by lazy { MiuixIcons.Symbol.BookCourseSchedule.toImageVector() }
 
     /** 阅读模式：四行文字（末行较短），阅读器图标。 */
     val Reader: ImageVector by lazy {
@@ -163,13 +160,8 @@ object AppIcons {
         )
     }
 
-    /** 书签：上端平、下端 V 形缺口的书签轮廓。 */
-    val Bookmark: ImageVector by lazy {
-        stroked(
-            "Bookmark",
-            "M6.5,4.5A1.5,1.5 0 0 1 8,3H16A1.5,1.5 0 0 1 17.5,4.5V20.2L12,16.4L6.5,20.2Z",
-        )
-    }
+    /** 书签：miuix Bookmark。 */
+    val Bookmark: ImageVector by lazy { MiuixIcons.Symbol.Bookmark.toImageVector() }
 
     /** 图钉（置顶）：上宽下窄的钉头 + 一根针，描边风格；使用时可旋转 45° 做成斜插的图钉。 */
     val Pin: ImageVector by lazy {

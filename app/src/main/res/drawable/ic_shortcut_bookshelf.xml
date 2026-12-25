@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 桌面「书架」快捷方式图标：蓝底 + 白色翻开的书 -->
+<!-- 桌面「书架」快捷方式图标：蓝底 + 白色 miuix BookCourseSchedule（字重 400，Apache-2.0） -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -8,24 +8,7 @@
     <path
         android:fillColor="#3D6DFF"
         android:pathData="M0,0h108v108h-108z" />
-    <group
-        android:scaleX="3"
-        android:scaleY="3"
-        android:translateX="18"
-        android:translateY="18">
-        <path
-            android:fillColor="@android:color/transparent"
-            android:pathData="M12,6.5C10.5,5.2 8,4.5 4,4.5V18.5C8,18.5 10.5,19.2 12,20.5C13.5,19.2 16,18.5 20,18.5V4.5C16,4.5 13.5,5.2 12,6.5Z"
-            android:strokeColor="#FFFFFF"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"
-            android:strokeWidth="2" />
-        <path
-            android:fillColor="@android:color/transparent"
-            android:pathData="M12,6.5V20.5"
-            android:strokeColor="#FFFFFF"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"
-            android:strokeWidth="2" />
-    </group>
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M35.43,30.21Q33.42,30.21 31.72,31.21Q30.01,32.22 29.01,33.92Q28.00,35.63 28.00,37.64L28.00,64.34Q28.00,66.35 29.01,68.06Q30.01,69.76 31.72,70.74Q33.42,71.72 35.43,71.72Q39.54,71.67 42.33,72.00Q45.12,72.32 47.52,73.40Q49.93,74.48 51.99,76.64Q53.10,77.79 54.00,77.79Q54.90,77.79 56.01,76.64Q58.07,74.48 60.48,73.40Q62.88,72.32 65.67,72.00Q68.46,71.67 72.57,71.72Q74.58,71.72 76.28,70.74Q77.99,69.76 79.00,68.06Q80.00,66.35 80.00,64.34L80.00,37.64Q80.00,35.63 79.00,33.92Q77.99,32.22 76.28,31.21Q74.58,30.21 72.57,30.21L64.24,30.21Q61.08,30.21 58.39,31.66Q55.71,33.12 54.00,35.63Q52.29,33.12 49.61,31.66Q46.92,30.21 43.76,30.21ZM43.76,34.53Q45.97,34.53 47.83,35.61Q49.68,36.68 50.76,38.54Q51.84,40.40 51.84,42.61L51.84,70.86Q49.48,69.31 46.84,68.56Q44.21,67.80 41.58,67.57Q38.94,67.35 35.38,67.40Q34.12,67.40 33.22,66.50Q32.32,65.59 32.32,64.34L32.32,37.64Q32.32,36.33 33.22,35.43Q34.12,34.53 35.43,34.53ZM72.57,34.53Q73.88,34.53 74.78,35.43Q75.68,36.33 75.68,37.64L75.68,64.34Q75.68,65.59 74.81,66.50Q73.93,67.40 72.62,67.40Q69.06,67.35 66.42,67.57Q63.79,67.80 61.16,68.56Q58.52,69.31 56.16,70.86L56.16,42.61Q56.16,40.40 57.24,38.54Q58.32,36.68 60.17,35.61Q62.03,34.53 64.24,34.53Z" />
 </vector>

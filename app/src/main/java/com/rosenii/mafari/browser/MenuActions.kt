@@ -5,6 +5,7 @@
 
 package com.rosenii.mafari.browser
 
+import top.yukonga.miuix.kmp.icon.symbol.Close2
 import com.rosenii.mafari.i18n.tr
 
 import com.rosenii.mafari.data.Favorite
@@ -82,7 +83,7 @@ enum class MenuAction(
     Account("account", tr("账户"), AppIcons.Account),
 
     /** 直接退出浏览器（结束进程，保留已落盘的会话状态） */
-    Exit("exit", tr("退出"), MiuixIcons.Symbol.Close1.toImageVector()),
+    Exit("exit", tr("退出"), MiuixIcons.Symbol.Close2.toImageVector()),
 }
 
 /** 菜单「同步」是否进行中：更多菜单和首页快捷菜单共用，两处的图标 / 文字一起变化 */

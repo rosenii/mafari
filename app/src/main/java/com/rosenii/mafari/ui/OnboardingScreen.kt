@@ -468,7 +468,6 @@ private fun GuideCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .animateContentSize()
             .then(
                 if (backdrop != null) {
                     Modifier.glassPanel(
@@ -482,7 +481,9 @@ private fun GuideCard(
                 } else {
                     Modifier.squircleClip(24.dp).background(MiuixTheme.colorScheme.surfaceContainer)
                 },
-            ),
+            )
+            // 必须放在玻璃材质之后：animateContentSize 自带 clipToBounds，放在前面会把圆角外的投影裁成四个灰角
+            .animateContentSize(),
         content = content,
     )
 }
