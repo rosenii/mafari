@@ -5,6 +5,8 @@
 
 package com.rosenii.mafari.data
 
+import com.rosenii.mafari.sync.fxa.FxaSync
+import com.rosenii.mafari.engine.EngineSupport
 import com.rosenii.mafari.i18n.tr
 
 import com.rosenii.mafari.browser.PasswordAutofill
@@ -323,7 +325,10 @@ internal object PasswordDb {
                 }
                 val cur = openSecret(context, existing.guid, existing.secret)
                 if (cur != null && cur.first == e.password) {
-                    // 密码相同：无需处理
+                    // 密码相同：内容不用改，但云端已经有这一条，要标记为已同步（导入过 / 重新登录账号后原本是「待上传」）
+                    if (remote && !isAppOrigin(e.origin)) {
+                        db.execSQL("UPDATE passwords SET sync_status=? WHERE guid=?", arrayOf<Any?>(SYNC_DONE, existing.guid))
+                    }
                     unchanged++
                     continue
                 }
@@ -345,7 +350,12 @@ internal object PasswordDb {
             db.endTransaction()
         }
         version++
+        if (!remote && added + updated > 0) notifySync()
         return Stats(added, updated, unchanged, 0)
+    }
+
+    private fun notifySync() {
+        if (EngineSupport.SYNC_BUNDLED) FxaSync.onLocalPasswordsChanged()
     }
 
     /** 新写入 / 改过的记录的同步状态：原生 App 凭据永远只在本机。 */
@@ -395,6 +405,7 @@ internal object PasswordDb {
             db.endTransaction()
         }
         version++
+        notifySync()
     }
 
     fun clear(db: SQLiteDatabase, now: Long = System.currentTimeMillis()) {
@@ -408,6 +419,7 @@ internal object PasswordDb {
             db.endTransaction()
         }
         version++
+        notifySync()
     }
 
     // ------------------------------------------------------------------ Firefox 同步数据接口（无同步逻辑）

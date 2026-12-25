@@ -27,6 +27,14 @@ internal object FxaPasswordBridge {
     private const val PREFS = "mafari_fxa_passwords"
     private const val K_MIRROR = "mirrorGuids"
 
+    private const val MASS_DELETE_MIN = 20
+
+    /** 开 / 关「绝对双向同步」时清掉删除基线和旧墓碑：下一轮只对齐内容，不会按旧记录删任何一端。 */
+    fun resetBaseline(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(K_MIRROR).apply()
+        AppDatabase.get(context)?.let { db -> PasswordDb.clearTombstones(db, PasswordDb.tombstones(db)) }
+    }
+
     class Report(val pulled: Int, val pushed: Int, val deletedRemote: Int)
 
     suspend fun reconcile(context: Context): Report {
@@ -37,12 +45,18 @@ internal object FxaPasswordBridge {
         // ---- 拉 ----
         val mirror = FxaApi.loginList()
         val mirrorIds = mirror.mapTo(HashSet()) { it.guid }
-        val incoming = mirror.mapNotNull { PasswordSyncFormat.fromLogin(it) }
+        // 删除只在「绝对双向同步」开启时互相传递；关闭时本机删过的（有墓碑）不再拉回来，云端也不动
+        val absolute = FxaSync.absoluteSync
+        val locallyDeleted = if (absolute) emptySet() else PasswordDb.tombstones(db).toHashSet()
+        val incoming = mirror.filter { it.guid !in locallyDeleted }.mapNotNull { PasswordSyncFormat.fromLogin(it) }
         val stats = if (incoming.isNotEmpty()) PasswordDb.mergeRemote(context, db, incoming) else null
 
         // ---- 服务器删除 ----
         val synced = PasswordDb.syncedGuids(db) // 只含「没有未上传改动」的行
-        val goneRemotely = synced.filter { it in lastMirror && it !in mirrorIds }
+        // 镜像库整个是空的，多半是本轮密码引擎没拉下来（镜像库被重建 / 解密失败等），不能当成「云端全删了」
+        val gone = if (!absolute || mirrorIds.isEmpty()) emptyList() else synced.filter { it in lastMirror && it !in mirrorIds }
+        // 与书签 / 历史一致：一次要删掉大半（且不少于 20 条）时多半是异常，跳过
+        val goneRemotely = if (gone.size >= MASS_DELETE_MIN && gone.size * 2 > lastMirror.size) emptyList() else gone
         if (goneRemotely.isNotEmpty()) PasswordDb.applyRemoteDeletes(db, goneRemotely)
 
         // ---- 推 ----
@@ -57,7 +71,7 @@ internal object FxaPasswordBridge {
                 pushed++
             }
         }
-        val tombs = PasswordDb.tombstones(db)
+        val tombs = if (absolute) PasswordDb.tombstones(db) else emptyList()
         if (tombs.isNotEmpty()) {
             tombs.forEach { FxaApi.loginDelete(it) }
             PasswordDb.clearTombstones(db, tombs)
@@ -65,7 +79,7 @@ internal object FxaPasswordBridge {
         }
 
         // 记下这次镜像库的 id（含刚推进去的），下次据此判断「服务器上被删了」
-        prefs.edit().putStringSet(K_MIRROR, (mirrorIds + pushedIds).toHashSet()).apply()
+        prefs.edit().putStringSet(K_MIRROR, (if (mirrorIds.isEmpty()) lastMirror + pushedIds else mirrorIds + pushedIds).toHashSet()).apply()
         if (pushed > 0) FxaSync.syncFollowUp()
         return Report((stats?.added ?: 0) + (stats?.updated ?: 0), pushed, goneRemotely.size)
     }

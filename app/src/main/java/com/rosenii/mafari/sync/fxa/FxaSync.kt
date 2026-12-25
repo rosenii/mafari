@@ -98,6 +98,24 @@ internal object FxaSync {
         prefs().edit().putBoolean(K_ABSOLUTE, on).apply()
         FxaBookmarkBridge.resetBaseline(appContext)
         FxaHistoryBridge.resetBaseline(appContext)
+        scope.launch {
+            mergeLock.withLock { runCatching { FxaPasswordBridge.resetBaseline(appContext) } }
+            if (on && ui is FxaUi.SignedIn) syncNow()
+        }
+    }
+
+    private var passwordPushJob: Job? = null
+
+    /** 本机密码新增 / 修改 / 删除：「绝对双向同步」开启时防抖后做一次完整同步（即时同步不含密码）。 */
+    @Synchronized
+    fun onLocalPasswordsChanged() {
+        if (!absoluteSync || ui !is FxaUi.SignedIn) return
+        passwordPushJob?.cancel()
+        passwordPushJob = scope.launch {
+            kotlinx.coroutines.delay(TABS_PUSH_DEBOUNCE_MS)
+            while (syncing) kotlinx.coroutines.delay(1_000)
+            syncNow()
+        }
     }
 
     // ---------------------------------------------------------------- 即时同步：标签页 + 书签 + 历史记录（不含密码）
@@ -170,6 +188,8 @@ internal object FxaSync {
             withTimeoutOrNull(8_000) { initJob?.join() }
             lastTabsSync = System.currentTimeMillis()
             runCatching { localTabs?.invoke()?.let { FxaApi.storeLocalTabs(it) } }
+            // 上面挂起期间可能开始了完整同步：这时再置 tabsOnly，会让它结束后跳过密码对账
+            if (syncing) { tabsDirty = true; return@launch }
             tabsOnly = true
             runCatching { FxaApi.syncQuick() }.onFailure { tabsOnly = false }
         }

@@ -1043,11 +1043,7 @@ JavaScript 会在页面加载完成后执行	JavaScript runs after the page fini
 来自 {0}	From {0}
 发送当前页到…	Send current page to…
 正在发送…	Sending…
-同步书签、历史记录、标签页和密码，使用 Firefox 官方 Sync 协议，账号数据端到端加密。\n	Syncs bookmarks, history, tabs and passwords using the official Firefox Sync protocol, with end-to-end encrypted account data.\n
-书签和历史记录只增不删：Firefox 中的书签会出现在「{0}」分组，本地书签会推送到「移动设备书签」。\n	Bookmarks and history are add-only: Firefox bookmarks appear in the "{0}" group, and local bookmarks are pushed to "Mobile Bookmarks".\n
-书签和历史的删除、重命名暂不互相同步，推送的历史访问时间会记为同步时刻。\n	Deleting and renaming bookmarks and history isn't synced either way for now; pushed history visit times are recorded as the sync time.\n
 密码双向同步（含删除和修改，冲突时以密码修改时间较新者为准）：本机密码仍只存放在「设置 → 隐私与安全 → 密码」的加密库里，	Passwords sync both ways (including deletions and edits; on conflict the one with the newer password-change time wins): passwords on this device are still kept only in the encrypted store under "Settings → Privacy & security → Passwords", 
-这里只列出站点和用户名，不显示密码；备注仅保存在本机，不会同步。退出登录会清空同步用的中转库，本机密码不受影响。	only sites and usernames are listed here and passwords aren't shown; notes stay on this device and aren't synced. Signing out clears the relay store used for syncing; passwords on this device are not affected.
 Firefox 帐户头像	Firefox account avatar
 实验性与调试	Experimental & debugging
 渲染信息	Rendering info
@@ -2793,7 +2789,6 @@ ECH 域名列表	ECH domain list
 关闭标签页	Close tab
 将让「{0}」关闭标签页「{1}」，对方联网同步后生效。	"{0}" will be asked to close the tab "{1}". It takes effect once that device is online and syncs.
 将从本机和 Firefox 云端删除「{0}」，其他设备同步后也会删除，此操作无法撤销。	"{0}" will be deleted from this device and Firefox cloud, and from your other devices after they sync. This can't be undone.
-在「已同步的内容」里手动删除的条目，会同时从本机和云端删除。	Items you delete under "Synced content" are removed from both this device and the cloud.
 未知设备	Unknown device
 近 7 天	Last 7 days
 已发送到 {0} 台设备	Sent to {0} devices
@@ -2823,3 +2818,6 @@ ECH 域名列表	ECH domain list
 导航栏手势怎么用	How to use the bar gestures
 看看导航栏上的手势，之后可在 设置 → 手势指引 里重看	Learn the bar gestures. You can revisit them in Settings → Gesture guide
 下滑地址胶囊	Swipe down on the address pill
+开启后本机与云端的书签、历史记录、密码保持一致：新增自动上传，删除双向传递。误删会影响另一端，请备份后开启。	Keeps bookmarks, history and passwords identical here and in the cloud: new items upload automatically and deletions apply to both sides. Back up before turning this on.
+使用 Firefox 官方 Sync 协议同步书签、历史记录、标签页和密码，账号数据端到端加密。\n\n【绝对双向同步 · 已开启】书签、历史记录、密码与云端保持一致。\n· 本机新增自动上传。\n· 任一端删除，另一端下次同步时跟着删除。\n· 开启后第一轮只对齐内容，不删除。\n· 一次删除过多时，本机会暂不跟随，以防误删。\n· 书签的重命名、移动不同步。\n· Firefox 的书签显示在「{0}」分组，本地书签推送到「移动设备书签」。\n· 密码仍只存放在本机加密库，这里只列站点和用户名；备注不会同步。\n· 在「已同步的内容」里手动删除的条目，本机和云端一起删除。\n· 退出登录不影响本机密码。	Syncs bookmarks, history, tabs and passwords with the official Firefox Sync protocol. Account data is end-to-end encrypted.\n\n[Absolute two-way sync · On] Bookmarks, history and passwords are kept identical with the cloud.\n· New items on this device upload automatically.\n· Deletions on either side are applied to the other at the next sync.\n· The first round after turning it on only aligns content and deletes nothing.\n· Unusually large deletions are not applied to this device.\n· Bookmark renames and moves are not synced.\n· Firefox bookmarks appear in the "{0}" folder; local bookmarks are pushed to Mobile Bookmarks.\n· Passwords stay in the encrypted vault on this device; only sites and usernames are listed here. Notes are not synced.\n· Items you delete under Synced content are removed both here and in the cloud.\n· Signing out does not affect passwords on this device.
+使用 Firefox 官方 Sync 协议同步书签、历史记录、标签页和密码，账号数据端到端加密。\n\n【非绝对双向同步】书签、历史记录、密码只增不删。\n· 新增内容互相同步，密码修改以时间较新者为准。\n· 任一端删除，不会删除另一端。\n· 书签的重命名、移动不同步。\n· Firefox 的书签显示在「{0}」分组，本地书签推送到「移动设备书签」。\n· 密码仍只存放在本机加密库，这里只列站点和用户名；备注不会同步。\n· 在「已同步的内容」里手动删除的条目，本机和云端一起删除。\n· 退出登录不影响本机密码。	Syncs bookmarks, history, tabs and passwords with the official Firefox Sync protocol. Account data is end-to-end encrypted.\n\n[Absolute two-way sync · Off] Bookmarks, history and passwords are only added, never deleted.\n· New items sync both ways; the newer password change wins.\n· Deleting on one side does not delete on the other.\n· Bookmark renames and moves are not synced.\n· Firefox bookmarks appear in the "{0}" folder; local bookmarks are pushed to Mobile Bookmarks.\n· Passwords stay in the encrypted vault on this device; only sites and usernames are listed here. Notes are not synced.\n· Items you delete under Synced content are removed both here and in the cloud.\n· Signing out does not affect passwords on this device.
