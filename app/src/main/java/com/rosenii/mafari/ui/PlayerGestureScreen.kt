@@ -36,7 +36,7 @@ import com.rosenii.mafari.player.GestureSettings
 import com.rosenii.mafari.player.PlayerPrefs
 import com.rosenii.mafari.player.Sensitivity
 import com.rosenii.mafari.player.speedLabel
-import top.yukonga.miuix.kmp.basic.Card
+import com.rosenii.mafari.ui.AppCard as Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle

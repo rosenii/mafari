@@ -19,7 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.rosenii.mafari.i18n.tr
-import top.yukonga.miuix.kmp.basic.Card
+import com.rosenii.mafari.ui.AppCard as Card
 import top.yukonga.miuix.kmp.blur.Backdrop
 
 /**

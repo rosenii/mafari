@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.sp
 import com.rosenii.mafari.data.AppSettings
 import com.rosenii.mafari.i18n.tr
 import com.rosenii.mafari.player.PlayerTuning
-import top.yukonga.miuix.kmp.basic.Card
+import com.rosenii.mafari.ui.AppCard as Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle

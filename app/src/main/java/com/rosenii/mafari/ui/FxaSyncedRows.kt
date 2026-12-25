@@ -32,7 +32,7 @@ import com.rosenii.mafari.sync.fxa.FxaBookmarkBridge
 import com.rosenii.mafari.sync.fxa.FxaSync
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.Card
+import com.rosenii.mafari.ui.AppCard as Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme

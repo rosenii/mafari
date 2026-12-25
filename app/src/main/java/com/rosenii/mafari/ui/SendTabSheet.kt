@@ -35,7 +35,7 @@ import com.rosenii.mafari.i18n.tr
 import com.rosenii.mafari.sync.fxa.FxaDiag
 import com.rosenii.mafari.sync.fxa.FxaSync
 import com.rosenii.mafari.sync.fxa.PDevice
-import top.yukonga.miuix.kmp.basic.Card
+import com.rosenii.mafari.ui.AppCard as Card
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme

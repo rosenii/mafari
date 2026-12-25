@@ -66,7 +66,7 @@ import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberKyantBackdrop
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.Card
+import com.rosenii.mafari.ui.AppCard as Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -411,7 +411,7 @@ fun FxaScreen(
                 item {
                     val context = androidx.compose.ui.platform.LocalContext.current
                     var copied by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-                    top.yukonga.miuix.kmp.basic.Card(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    Card(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
                         ArrowPreference(
                             title = tr("复制诊断日志"),
                             summary = if (copied) tr("已复制") else tr("掉登录时复制后反馈；已隐藏邮箱和令牌"),

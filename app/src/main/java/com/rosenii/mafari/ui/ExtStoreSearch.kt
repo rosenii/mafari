@@ -45,7 +45,7 @@ import androidx.compose.ui.unit.sp
 import com.rosenii.mafari.data.rememberSearchIcon
 import com.rosenii.mafari.i18n.tr
 import com.rosenii.mafari.net.AmoAddon
-import top.yukonga.miuix.kmp.basic.Card
+import com.rosenii.mafari.ui.AppCard as Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField

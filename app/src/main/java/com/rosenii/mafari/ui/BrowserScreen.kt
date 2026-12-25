@@ -795,7 +795,16 @@ fun BrowserScreen(
         } else null
     }
     Box(modifier = Modifier.fillMaxSize()) {
-    CompositionLocalProvider(LocalGlobalWallpaper provides globalWallpaper) {
+    // 二级页面卡片玻璃的采样层：一张只画页面背景的静态层，垫在导航栈下面
+    val cardGlass = rememberGlassActive(settings.blurEnabled)
+    val cardBackdrop = rememberLayerBackdrop()
+    CompositionLocalProvider(
+        LocalGlobalWallpaper provides globalWallpaper,
+        LocalCardBackdrop provides if (cardGlass) cardBackdrop else null,
+    ) {
+    if (cardGlass) {
+        Box(Modifier.fillMaxSize().layerBackdrop(cardBackdrop).pageBackground())
+    }
     NavDisplay(
         backStack = backStack,
         modifier = Modifier.fillMaxSize(),

@@ -376,6 +376,8 @@ private fun rememberOverlayContent(
                 LocalBlurMode provides mode,
                 LocalGlassParams provides glassParams,
                 LocalLiquidParams provides liquidParams,
+                // sheet / 弹窗里的卡片不能透出页面壁纸，用原生 Card
+                LocalCardBackdrop provides null,
             ) {
                 if (immersive) SheetImmersiveBody(sheetContentPadding, padInsets) { latest() } else latest()
             }
