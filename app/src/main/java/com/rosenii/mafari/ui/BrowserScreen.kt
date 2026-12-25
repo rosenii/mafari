@@ -148,7 +148,7 @@ fun BrowserScreen(
                 state.newTab(t.url, incognito = false)
                 val message = if (state.tabs.size > before) {
                     state.tabs.getOrNull(state.activeIndex)?.let {
-                        com.rosenii.mafari.browser.ReceivedTabSources.put(context, it.dbKey, t.from)
+                        com.rosenii.mafari.browser.ReceivedTabSources.put(context, it.dbKey, t.from, t.kind)
                     }
                     FxaSync.dismissReceived(t)
                     tr("已打开来自「{0}」的标签页", t.from)

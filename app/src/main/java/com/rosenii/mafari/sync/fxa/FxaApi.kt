@@ -49,7 +49,9 @@ import mozilla.components.service.fxa.sync.*
 
 /** 与 Mozilla 库无关的简单数据类：其余 Fxa* 文件只认这些。 */
 internal class PNode(val guid: String, val isFolder: Boolean, val title: String, val url: String?, val children: List<PNode>)
-internal class PDevice(val id: String, val name: String)
+/** 设备类型（界面上只区分电脑 / 手机）。 */
+internal enum class DeviceKind { Computer, Phone, Unknown }
+internal class PDevice(val id: String, val name: String, val kind: DeviceKind = DeviceKind.Unknown)
 internal class PVisit(val url: String, val title: String, val time: Long)
 /** [lastUsed]：该标签最近一次使用的时间（毫秒）。 */
 internal class RemoteTab(val title: String, val url: String, val lastUsed: Long)
@@ -60,6 +62,7 @@ internal class RemoteDevice(
     val tabs: List<RemoteTab>,
     /** 该设备是否接受「远程关闭标签页」指令 */
     val canClose: Boolean = false,
+    val kind: DeviceKind = DeviceKind.Unknown,
 )
 
 /**
@@ -99,7 +102,7 @@ internal object FxaApi {
         fun onSyncStarted()
         fun onSyncIdle()
         fun onSyncError(message: String?)
-        fun onTabReceived(from: String, title: String, url: String)
+        fun onTabReceived(from: String, title: String, url: String, kind: DeviceKind)
     }
 
     private lateinit var ctx: Context
@@ -321,7 +324,7 @@ internal object FxaApi {
                     .map { it.command }.filterIsInstance<DeviceCommandIncoming.TabReceived>()
                     .forEach { cmd ->
                         // entries 是这个标签页的浏览历史，最后一条才是发过来的页面
-                        cmd.entries.lastOrNull()?.let { l.onTabReceived(cmd.from?.displayName ?: tr("其他设备"), it.title, it.url) }
+                        cmd.entries.lastOrNull()?.let { l.onTabReceived(cmd.from?.displayName ?: tr("其他设备"), it.title, it.url, kindOf(cmd.from?.deviceType)) }
                     }
             }
         }, owner, false)
@@ -513,13 +516,14 @@ internal object FxaApi {
         if (constellation != null && constellation.state() == null) runCatching { constellation.refreshDevices() }
         val names = constellation?.state()?.let { visibleDevices(it) }?.associate { it.id to it.displayName }
         val alive = names?.keys
+        val kinds = constellation?.state()?.otherDevices.orEmpty().associate { it.id to kindOf(it.deviceType) }
         val closable = constellation?.state()?.otherDevices.orEmpty()
             .filter { DeviceCapability.CLOSE_TABS in it.capabilities }.mapTo(HashSet()) { it.id }
         return tabs.getAll().entries.filter { alive == null || it.key.id in alive }.map { (client, ts) ->
             RemoteDevice(client.id, names?.get(client.id).orEmpty(), ts.mapNotNull { t ->
                 val e = t.history.getOrNull(t.active) ?: t.history.lastOrNull() ?: return@mapNotNull null
                 RemoteTab(e.title.ifBlank { e.url }, e.url, t.lastUsed)
-            }, canClose = client.id in closable)
+            }, canClose = client.id in closable, kind = kinds[client.id] ?: DeviceKind.Unknown)
         }
     }
 
@@ -548,13 +552,19 @@ internal object FxaApi {
             .distinctBy { it.displayName }
     }
 
+    private fun kindOf(type: DeviceType?): DeviceKind = when (type) {
+        DeviceType.DESKTOP -> DeviceKind.Computer
+        DeviceType.MOBILE, DeviceType.TABLET -> DeviceKind.Phone
+        else -> DeviceKind.Unknown
+    }
+
     suspend fun devices(): List<PDevice> {
         val c = manager.authenticatedAccount()?.deviceConstellation() ?: return emptyList()
         c.refreshDevices()
         c.pollForCommands()
         return c.state()?.let { visibleDevices(it) }.orEmpty()
             .filter { DeviceCapability.SEND_TAB in it.capabilities }
-            .map { PDevice(it.id, it.displayName) }
+            .map { PDevice(it.id, it.displayName, kindOf(it.deviceType)) }
     }
 
     suspend fun sendTab(deviceId: String, title: String, url: String): Boolean {

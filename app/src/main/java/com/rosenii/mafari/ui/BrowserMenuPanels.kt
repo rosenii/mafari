@@ -843,9 +843,13 @@ internal fun TabCard(
             }
             Spacer(Modifier.weight(1f))
             // 其他设备发来的标签页：网址上方标出来源设备
-            com.rosenii.mafari.browser.ReceivedTabSources.of(item.dbKey)?.let { device ->
+            com.rosenii.mafari.browser.ReceivedTabSources.of(item.dbKey)
+                // 回到主页（发来的页面被盖住）时不显示
+                ?.takeIf { item.url.isNotBlank() || item.showsSavedPage }
+                ?.let { source ->
                 DeviceCapsule(
-                    name = tr("来自 {0}", device),
+                    name = tr("来自 {0}", source.name),
+                    kind = source.kind,
                     blurBackdrop = blurBackdrop,
                     modifier = Modifier.padding(start = 10.dp, end = 10.dp).widthIn(max = 150.dp),
                 )

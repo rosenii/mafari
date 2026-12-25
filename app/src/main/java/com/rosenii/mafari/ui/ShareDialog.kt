@@ -128,11 +128,8 @@ fun ShareDialog(
             } else {
                 Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
                     devices.forEach { d ->
-                        Text(
-                            text = d.name,
-                            fontSize = 16.sp,
-                            color = MiuixTheme.colorScheme.onSurface,
-                            maxLines = 1,
+                        Row(
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
@@ -147,7 +144,10 @@ fun ShareDialog(
                                     }
                                 }
                                 .padding(vertical = 12.dp),
-                        )
+                        ) {
+                            DeviceKindIcon(d.kind, 16.sp)
+                            Text(text = d.name, fontSize = 16.sp, color = MiuixTheme.colorScheme.onSurface, maxLines = 1)
+                        }
                     }
                 }
             }

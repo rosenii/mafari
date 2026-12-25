@@ -708,6 +708,8 @@ class BrowserTab(
         }
         canGoBack = engineCanGoBack() || fromHome || openedFromLink
         canGoForward = engineCanGoForward()
+        // 有了前进 / 后退历史，说明已经离开发来的那个页面（服务器重定向不产生历史）：撤掉「来自 xx」标记
+        if (engineCanGoBack() || canGoForward) ReceivedTabSources.remove(appContext, dbKey)
     }
 
     // ======================================================================

@@ -382,6 +382,7 @@ fun FxaScreen(
                                     ArrowPreference(
                                         title = t.title.ifBlank { t.url },
                                         summary = tr("来自 {0}", t.from),
+                                        startAction = { DeviceKindIcon(t.kind, 17.sp) },
                                         onClick = { FxaSync.dismissReceived(t); onOpenUrl(t.url) },
                                     )
                                 }
@@ -395,6 +396,7 @@ fun FxaScreen(
                                 FxaSync.devices.forEach { d ->
                                     ArrowPreference(
                                         title = d.name,
+                                        startAction = { DeviceKindIcon(d.kind, 17.sp) },
                                         summary = currentTitle.ifBlank { currentUrl },
                                         onClick = {
                                             FxaSync.sendTab(d, currentTitle, currentUrl)
@@ -475,6 +477,7 @@ fun FxaScreen(
                 key = if (cat == FxaSync.Category.Bookmarks) {
                     { it.key ?: "x-${System.identityHashCode(it)}" }
                 } else null,
+                tabIcons = if (tabsSheet) devices.associate { it.id to it.kind } else emptyMap(),
                 collapsibleSearch = tabsSheet || cat == FxaSync.Category.History,
                 tabs = if (tabsSheet) {
                     devices.mapIndexed { i, d -> d.id to d.name.ifBlank { tr("设备 {0}", i + 1) } }

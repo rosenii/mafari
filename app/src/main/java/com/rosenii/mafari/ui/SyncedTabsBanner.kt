@@ -65,6 +65,7 @@ internal class SyncedTabItem(
     val deviceName: String,
     /** 标签最近一次使用时间（毫秒）；同步数据里没有「打开时间」 */
     val lastUsed: Long,
+    val deviceKind: com.rosenii.mafari.sync.fxa.DeviceKind,
 )
 
 /**
@@ -87,7 +88,7 @@ internal fun syncedTabsFromOtherDevices(
         for (t in device.tabs) {
             if (!t.url.startsWith("http", ignoreCase = true)) continue
             if (t.url in dismissed) continue
-            out += SyncedTabItem(t.title.ifBlank { t.url }, t.url, name, t.lastUsed)
+            out += SyncedTabItem(t.title.ifBlank { t.url }, t.url, name, t.lastUsed, device.kind)
         }
     }
     // 先排序再去重：同一网址在多台设备上时，保留最近用过的那台
@@ -210,7 +211,7 @@ internal fun SyncedTabsBanner(
                             )
                         }
                         Spacer(Modifier.width(10.dp))
-                        DeviceCapsule(item.deviceName, blurBackdrop, Modifier.width(88.dp))
+                        DeviceCapsule(item.deviceName, blurBackdrop, Modifier.width(88.dp), item.deviceKind)
                     }
                 }
                 if (rest > 0) {
@@ -232,7 +233,12 @@ internal fun SyncedTabsBanner(
 /** 设备名玻璃胶囊：宽度由 [modifier] 限定，名字放不下时横向滚动。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun DeviceCapsule(name: String, blurBackdrop: LayerBackdrop?, modifier: Modifier = Modifier) {
+internal fun DeviceCapsule(
+    name: String,
+    blurBackdrop: LayerBackdrop?,
+    modifier: Modifier = Modifier,
+    kind: com.rosenii.mafari.sync.fxa.DeviceKind,
+) {
     val dark = isAppDarkTheme()
     val shape = RoundedCornerShape(percent = 50)
     Box(
@@ -259,13 +265,15 @@ internal fun DeviceCapsule(name: String, blurBackdrop: LayerBackdrop?, modifier:
             .padding(horizontal = 9.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = name,
-            fontSize = 11.sp,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
-        )
+        Row(Modifier.basicMarquee(iterations = Int.MAX_VALUE), verticalAlignment = Alignment.CenterVertically) {
+            DeviceKindIcon(kind, 11.sp, MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            Text(
+                text = name,
+                fontSize = 11.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }

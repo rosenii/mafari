@@ -5,6 +5,11 @@
 
 package com.rosenii.mafari.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
 import top.yukonga.miuix.kmp.layout.LocalBottomSheetInsets
 import com.rosenii.mafari.i18n.tr
 
@@ -118,6 +123,8 @@ fun <T> SearchableListSheet(
     key: ((T) -> Any)? = null,
     collapsibleSearch: Boolean = false,
     tabs: List<Pair<String, String>> = emptyList(),
+    /** 分栏标题前的设备类型图标（按分栏 key）；为空时用原来的玻璃分栏 */
+    tabIcons: Map<String, com.rosenii.mafari.sync.fxa.DeviceKind> = emptyMap(),
     row: @Composable (T) -> Unit,
 ) {
     var page by remember { mutableStateOf<ListPage<T>?>(null) }
@@ -189,7 +196,12 @@ fun <T> SearchableListSheet(
             }
             if (tabs.isNotEmpty()) {
                 val selected = tabs.indexOfFirst { it.first == state.tabKey }.coerceAtLeast(0)
-                GlassScrollableTabRow(
+                if (tabIcons.isNotEmpty()) {
+                    DeviceTabRow(tabs, tabIcons, selected) {
+                        state.tabKey = tabs[it].first
+                        state.limit = ListSheetState.PAGE
+                    }
+                } else GlassScrollableTabRow(
                     tabs = tabs.map { it.second },
                     selectedIndex = selected,
                     onSelect = {
@@ -277,6 +289,42 @@ fun ListSheetRow(title: String, summary: String? = null, onClick: () -> Unit) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+        }
+    }
+}
+
+/** 带设备类型图标的横向分栏（miuix 的玻璃分栏只接受文字）。 */
+@Composable
+private fun DeviceTabRow(
+    tabs: List<Pair<String, String>>,
+    icons: Map<String, com.rosenii.mafari.sync.fxa.DeviceKind>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        tabs.forEachIndexed { i, (key, label) ->
+            val color = if (i == selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface
+            Row(
+                modifier = Modifier
+                    .height(40.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (i == selected) MiuixTheme.colorScheme.primary
+                        else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                    )
+                    .clickable { onSelect(i) }
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DeviceKindIcon(icons[key] ?: com.rosenii.mafari.sync.fxa.DeviceKind.Unknown, 14.sp, color)
+                Text(text = label, fontSize = 14.sp, color = color, maxLines = 1)
             }
         }
     }

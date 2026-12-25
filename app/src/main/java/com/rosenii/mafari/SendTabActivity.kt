@@ -175,6 +175,7 @@ private fun DeviceList(devices: List<PDevice>?, onSend: (List<PDevice>) -> Unit)
                         modifier = Modifier.fillMaxWidth().clickable { toggle(d.id) }.padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        com.rosenii.mafari.ui.DeviceKindIcon(d.kind, 16.sp)
                         Text(text = d.name, fontSize = 16.sp, maxLines = 1, modifier = Modifier.weight(1f))
                         Spacer(Modifier.width(10.dp))
                         Checkbox(

@@ -207,7 +207,7 @@ internal object FxaSync {
         val keep = closed.filterTo(HashSet()) { it.substringBefore('\u0000') !in devicesSeen || it in present }
         if (keep.size != closed.size) prefs().edit().putStringSet(K_CLOSED_TABS, keep).apply()
         return raw.map { d ->
-            RemoteDevice(d.id, d.name, d.tabs.filter { closedKey(d.id, it.url) !in keep }, d.canClose)
+            RemoteDevice(d.id, d.name, d.tabs.filter { closedKey(d.id, it.url) !in keep }, d.canClose, d.kind)
         }
     }
 
@@ -281,7 +281,7 @@ internal object FxaSync {
         return now - lastSuccess >= hours * 3_600_000L && now - lastAutoAttempt >= AUTO_RETRY_GAP_MS
     }
 
-    class Incoming(val from: String, val title: String, val url: String)
+    class Incoming(val from: String, val title: String, val url: String, val kind: DeviceKind)
     var receivedTabs by mutableStateOf<List<Incoming>>(emptyList())
         private set
     var devices by mutableStateOf<List<PDevice>>(emptyList())
@@ -704,8 +704,8 @@ internal object FxaSync {
             waiter?.complete(tr("同步失败：{0}", message ?: tr("未知错误")))
             waiter = null
         }
-        override fun onTabReceived(from: String, title: String, url: String) {
-            receivedTabs = receivedTabs + Incoming(from, title, url)
+        override fun onTabReceived(from: String, title: String, url: String, kind: DeviceKind) {
+            receivedTabs = receivedTabs + Incoming(from, title, url, kind)
         }
     }
 }
