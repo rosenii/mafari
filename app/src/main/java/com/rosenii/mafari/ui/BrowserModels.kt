@@ -12,7 +12,7 @@ import android.webkit.WebChromeClient
 import androidx.compose.foundation.Image
 
 /* BrowserScreen 用到的小型数据类型与纯函数（从 BrowserScreen 拆出） */
-internal enum class Sheet { None, Tabs, Menu, Link, Image, Element }
+internal enum class Sheet { None, Tabs, Menu, Link, Image, Element, SendTab }
 
 internal class WebPermPrompt(val origin: String, val what: String, val permKey: String?, val decide: (Boolean) -> Unit)
 

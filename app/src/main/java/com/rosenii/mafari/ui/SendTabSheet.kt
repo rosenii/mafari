@@ -38,40 +38,37 @@ import com.rosenii.mafari.sync.fxa.PDevice
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** 系统分享面板点了「发送到设备」后，交给主界面弹出的待发送页面。只存在进程内。 */
+/** 系统分享面板点了「发送到设备」后，交给主界面弹层的待发送页面。只存在进程内。 */
 internal object PendingSendTab {
     class Request(val title: String, val url: String)
 
-    var request by mutableStateOf<Request?>(null)
+    /** 还没弹出的请求 */
+    var incoming by mutableStateOf<Request?>(null)
         private set
-    var show by mutableStateOf(false)
+    /** 弹层里正在显示的请求 */
+    var current by mutableStateOf<Request?>(null)
         private set
 
     fun open(title: String, url: String) {
-        request = Request(title, url)
-        show = true
+        incoming = Request(title, url)
     }
 
-    fun dismiss() {
-        show = false
-    }
-
-    fun clear() {
-        if (!show) request = null
+    fun take() {
+        current = incoming ?: return
+        incoming = null
     }
 }
 
 /**
- * 「发送到设备」弹窗：走 [AppBottomSheet] 抽象层，和主界面其他 sheet 一样采样页面背景。
- * 勾选设备后点底部「发送」，把页面作为 Send Tab 发过去。
+ * 「发送到设备」的弹层内容（外壳在 BrowserSheetHost）：勾选设备后点「发送」，把页面作为 Send Tab 发过去。
+ * [open] 为 false 表示弹层正在收起。
  */
 @Composable
-internal fun SendTabSheet(backdrop: Backdrop?) {
+internal fun SendTabContent(open: Boolean, onClose: () -> Unit) {
     val app = LocalContext.current.applicationContext
-    val request = PendingSendTab.request
+    val request = PendingSendTab.current
     /** null = 还在读取 */
     var devices by remember(request) { mutableStateOf<List<PDevice>?>(null) }
 
@@ -89,28 +86,20 @@ internal fun SendTabSheet(backdrop: Backdrop?) {
             devices = list
         } else {
             Toast.makeText(app, problem, Toast.LENGTH_LONG).show()
-            PendingSendTab.dismiss()
+            onClose()
         }
     }
 
-    AppBottomSheet(
-        show = PendingSendTab.show,
-        title = tr("发送到设备"),
-        backdrop = backdrop,
-        onDismissRequest = { PendingSendTab.dismiss() },
-        onDismissFinished = { PendingSendTab.clear() },
-    ) {
-        DeviceList(
-            devices = devices,
-            onSend = { list ->
-                // 收起动画期间的重复点击不再发送
-                if (PendingSendTab.show && request != null && list.isNotEmpty()) {
-                    PendingSendTab.dismiss()
-                    send(app, list, request.title, request.url)
-                }
-            },
-        )
-    }
+    DeviceList(
+        devices = devices,
+        onSend = { list ->
+            // 收起动画期间的重复点击不再发送
+            if (open && request != null && list.isNotEmpty()) {
+                onClose()
+                send(app, list, request.title, request.url)
+            }
+        },
+    )
 }
 
 private fun send(app: Context, list: List<PDevice>, title: String, url: String) {

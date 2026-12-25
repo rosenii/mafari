@@ -74,6 +74,14 @@ internal fun BrowserUiState.BrowserSheetHost(
         LaunchedEffect(activeSheet) {
             if (activeSheet != Sheet.None) sheetHostActive = true
         }
+        // 系统分享面板点了「发送到设备」：和长按链接等弹窗走同一个弹层
+        val incomingSendTab = PendingSendTab.incoming
+        LaunchedEffect(incomingSendTab) {
+            if (incomingSendTab != null) {
+                PendingSendTab.take()
+                sheet = Sheet.SendTab
+            }
+        }
         // 每次打开标签列表弹窗都立即刷新「其他设备的标签页」
         LaunchedEffect(activeSheet == Sheet.Tabs) {
             if (activeSheet == Sheet.Tabs) syncedTabsRefreshNow()
@@ -90,6 +98,7 @@ BrowserChunk {
                         imageLinkText.let { if (it.length > 24) it.take(24) + "…" else it }.ifEmpty { hostOf(imageLinkUrl) }
                     }
                     Sheet.Element -> tr("页面元素")
+                    Sheet.SendTab -> tr("发送到设备")
                     Sheet.Menu -> null // 更多菜单不显示标题
                     Sheet.Tabs -> null // 标签页自定义头部（渐进模糊 + 添加/删除）
                     else -> null
@@ -443,6 +452,11 @@ BrowserChunk {
                         }
                     }
                 }
+
+                Sheet.SendTab -> SendTabContent(
+                    open = sheet == Sheet.SendTab,
+                    onClose = { if (sheet == Sheet.SendTab) sheet = Sheet.None },
+                )
 
                 Sheet.None -> Unit
                 }
