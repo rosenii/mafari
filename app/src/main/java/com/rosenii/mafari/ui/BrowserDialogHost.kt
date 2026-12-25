@@ -165,43 +165,35 @@ BrowserChunk {
                     var fileName by remember(downloadRequest) { mutableStateOf(downloadRequest.fileName) }
                     Column(modifier = Modifier.fillMaxWidth()) {
                         val clipboard = LocalClipboardManager.current
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            TextField(
-                                value = fileName,
-                                onValueChange = { fileName = it.replace("\n", "") },
-                                modifier = Modifier.weight(1f),
-                                label = tr("文件名"),
-                                maxLines = 3,
-                            )
-                            // blob / data 这类页面内文件没有可分享的地址，不显示
-                            val link = downloadRequest.url
-                            if (link.isNotBlank() &&
-                                !link.startsWith("data:", ignoreCase = true) &&
-                                !link.startsWith("blob:", ignoreCase = true)
+                        // blob / data 这类页面内文件没有可分享的地址，不显示复制链接图标
+                        val link = downloadRequest.url
+                        val canCopyLink = link.isNotBlank() &&
+                            !link.startsWith("data:", ignoreCase = true) &&
+                            !link.startsWith("blob:", ignoreCase = true)
+                        val copyLinkIcon: @Composable () -> Unit = {
+                            IconButton(
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(link))
+                                    android.widget.Toast.makeText(context, tr("已复制链接"), android.widget.Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier.padding(end = 8.dp),
                             ) {
-                                IconButton(
-                                    onClick = {
-                                        clipboard.setText(AnnotatedString(link))
-                                        android.widget.Toast.makeText(context, tr("已复制链接"), android.widget.Toast.LENGTH_SHORT).show()
-                                    },
-                                    backgroundColor = MiuixTheme.colorScheme.secondaryContainer,
-                                    cornerRadius = 16.dp,
-                                    minWidth = 56.dp,
-                                    minHeight = 56.dp,
-                                ) {
-                                    Icon(
-                                        imageVector = MiuixIcons.Symbol.Link.toImageVector(),
-                                        contentDescription = tr("复制链接"),
-                                        tint = MiuixTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
+                                Icon(
+                                    imageVector = MiuixIcons.Symbol.Link.toImageVector(),
+                                    contentDescription = tr("复制链接"),
+                                    tint = MiuixTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp),
+                                )
                             }
                         }
+                        TextField(
+                            value = fileName,
+                            onValueChange = { fileName = it.replace("\n", "") },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = tr("文件名"),
+                            maxLines = 3,
+                            trailingIcon = if (canCopyLink) copyLinkIcon else null,
+                        )
                         Spacer(Modifier.height(16.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),

@@ -117,11 +117,13 @@ jobs:
           MAFARI_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           MAFARI_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
         run: |
+          # gecko 包体积大（libxul），单独先构建，避免打包时与其它变体的 R8 抢堆内存导致 OOM
+          bash ./gradlew :app:assembleGeckoArm64Release --max-workers=2 --stacktrace
           # canary 只出 3 个包（gecko、lite-arm64、sync_lite-arm64）；正式发布全部 5 个
           if [ "$IS_CANARY" = "true" ]; then
-            bash ./gradlew :app:assembleGeckoArm64Release :app:assembleLiteArm64Release :app:assembleLiteSyncArm64Release --max-workers=2 --stacktrace
+            bash ./gradlew :app:assembleLiteArm64Release :app:assembleLiteSyncArm64Release --max-workers=2 --stacktrace
           else
-            bash ./gradlew :app:assembleGeckoArm64Release :app:assembleLiteArm64Release :app:assembleLiteArm32Release :app:assembleLiteX64Release :app:assembleLiteSyncArm64Release --max-workers=2 --stacktrace
+            bash ./gradlew :app:assembleLiteArm64Release :app:assembleLiteArm32Release :app:assembleLiteX64Release :app:assembleLiteSyncArm64Release --max-workers=2 --stacktrace
           fi
 
       # 打印 Firefox 账号 / Sync 库当前解析到的版本的真实 API 签名（构建成败都运行，供对照）
