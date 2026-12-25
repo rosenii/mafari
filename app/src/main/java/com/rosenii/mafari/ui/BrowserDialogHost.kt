@@ -5,6 +5,14 @@
 
 package com.rosenii.mafari.ui
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Link
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import com.rosenii.mafari.i18n.tr
 import com.rosenii.mafari.appContainer
 
@@ -156,13 +164,44 @@ BrowserChunk {
                 if (downloadRequest != null) {
                     var fileName by remember(downloadRequest) { mutableStateOf(downloadRequest.fileName) }
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        TextField(
-                            value = fileName,
-                            onValueChange = { fileName = it.replace("\n", "") },
+                        val clipboard = LocalClipboardManager.current
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
-                            label = tr("文件名"),
-                            maxLines = 3,
-                        )
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextField(
+                                value = fileName,
+                                onValueChange = { fileName = it.replace("\n", "") },
+                                modifier = Modifier.weight(1f),
+                                label = tr("文件名"),
+                                maxLines = 3,
+                            )
+                            // blob / data 这类页面内文件没有可分享的地址，不显示
+                            val link = downloadRequest.url
+                            if (link.isNotBlank() &&
+                                !link.startsWith("data:", ignoreCase = true) &&
+                                !link.startsWith("blob:", ignoreCase = true)
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        clipboard.setText(AnnotatedString(link))
+                                        android.widget.Toast.makeText(context, tr("已复制链接"), android.widget.Toast.LENGTH_SHORT).show()
+                                    },
+                                    backgroundColor = MiuixTheme.colorScheme.secondaryContainer,
+                                    cornerRadius = 16.dp,
+                                    minWidth = 56.dp,
+                                    minHeight = 56.dp,
+                                ) {
+                                    Icon(
+                                        imageVector = MiuixIcons.Symbol.Link.toImageVector(),
+                                        contentDescription = tr("复制链接"),
+                                        tint = MiuixTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                            }
+                        }
                         Spacer(Modifier.height(16.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),

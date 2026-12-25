@@ -5,6 +5,7 @@
 
 package com.rosenii.mafari.download
 
+import top.yukonga.miuix.kmp.icon.symbol.Link
 import com.rosenii.mafari.ui.pageBackground
 import com.rosenii.mafari.i18n.tr
 
@@ -501,7 +502,7 @@ fun DownloadsScreen(
                                             )
                                             // 复制下载链接：主题色超小图标，比标题文字（15sp）小一号
                                             Icon(
-                                                painter = painterResource(R.drawable.ic_copy_link),
+                                                imageVector = MiuixIcons.Symbol.Link.toImageVector(),
                                                 contentDescription = tr("复制链接"),
                                                 tint = MiuixTheme.colorScheme.primary,
                                                 modifier = Modifier
@@ -511,8 +512,8 @@ fun DownloadsScreen(
                                                         clipboard.setText(AnnotatedString(task.url))
                                                         Toast.makeText(context, tr("已复制链接"), Toast.LENGTH_SHORT).show()
                                                     }
-                                                    .padding(4.dp)
-                                                    .size(12.dp),
+                                                    .padding(3.dp)
+                                                    .size(14.dp),
                                             )
                                         }
                                         Spacer(Modifier.height(3.dp))

@@ -127,21 +127,22 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * 完成与跳过都调用 [AppSettings.markOnboardingDone]（由调用方处理）。
  */
 
-internal const val ONBOARDING_STEP_COUNT = 10
+internal const val ONBOARDING_STEP_COUNT = 11
 
 private const val STEP_WELCOME = 0
 private const val STEP_MATERIAL = 1
 private const val STEP_WALLPAPER = 2
 private const val STEP_HOME = 3
-private const val STEP_MENU = 4
-private const val STEP_BACKUP = 5
-private const val STEP_PASSWORD = 6
-private const val STEP_PRIVACY = 7
-private const val STEP_DEFAULT = 8
-private const val STEP_POLICY = 9
+private const val STEP_GESTURE = 4
+private const val STEP_MENU = 5
+private const val STEP_BACKUP = 6
+private const val STEP_PASSWORD = 7
+private const val STEP_PRIVACY = 8
+private const val STEP_DEFAULT = 9
+private const val STEP_POLICY = 10
 
 private val STEP_TITLES = listOf(
-    tr("欢迎使用"), tr("高级材质"), tr("设置壁纸"), tr("布置首页"), tr("整理菜单栏"), tr("备份与同步"), tr("设置口令"), tr("隐私保护"), tr("默认浏览器"), tr("隐私政策"),
+    tr("欢迎使用"), tr("高级材质"), tr("设置壁纸"), tr("布置首页"), tr("手势指引"), tr("整理菜单栏"), tr("备份与同步"), tr("设置口令"), tr("隐私保护"), tr("默认浏览器"), tr("隐私政策"),
 )
 
 private val STEP_SUBTITLES = listOf(
@@ -149,6 +150,7 @@ private val STEP_SUBTITLES = listOf(
     tr("先挑一种界面材质，后面的所有设置页都会按它显示，之后可在 设置 → 外观 里更换"),
     tr("给主页挑一张喜欢的图片，也可以先跳过，之后在 设置 → 外观 里更换"),
     tr("选好起始页、导航栏样式和地址栏显示，再决定首页放哪些内容"),
+    tr("看看导航栏上的手势，之后可在 设置 → 手势指引 里重看"),
     tr("长按图标拖动即可排序，拖到分割线下方就隐藏；部分按钮长按还有更多功能"),
     tr("数据在你自己手里：多种方式备份，随时换机恢复"),
     tr("这是 Mafari 加密备份与同步使用的唯一口令"),
@@ -279,6 +281,7 @@ internal fun OnboardingScreen(
                                 STEP_MATERIAL -> MaterialStep(settings, bd)
                                 STEP_WALLPAPER -> WallpaperStep(settings, bd)
                                 STEP_HOME -> HomeStep(settings, bd)
+                                STEP_GESTURE -> GestureGuideStep(settings)
                                 STEP_MENU -> MenuStep(settings, menuOrder, bd)
                                 STEP_BACKUP -> BackupStep(bd, onOpenBackup, onOpenFxa)
                                 STEP_PASSWORD -> PasswordStep(bd)

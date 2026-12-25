@@ -2803,3 +2803,22 @@ ECH 域名列表	ECH domain list
 已打开来自「{0}」的标签页	Opened a tab from "{0}"
 收到来自「{0}」的标签页，但无法新建标签	Received a tab from "{0}" but couldn't open a new tab
 已改用 TextureView（新标签页生效）。网页卡顿可到「设置 → 高级 → Gecko 调试」改回 SurfaceView	Switched to TextureView (new tabs). If pages lag, change back to SurfaceView in Settings → Advanced → Gecko debug
+手势指引	Gesture guide
+左右滑动地址胶囊	Swipe the address pill left or right
+切换标签页	Switch tabs
+上滑地址胶囊	Swipe up on the address pill
+打开标签页列表	Open the tab list
+长按地址胶囊	Long-press the address pill
+打开自定义起始页	Open your custom start page
+左右滑动导航栏	Swipe the bar left or right
+收起为最小化	Minimize the bar
+上滑导航栏	Swipe up on the bar
+下滑导航栏	Swipe down on the bar
+隐藏导航栏，用返回手势呼出	Hide the bar; use the back gesture to restore it
+快速下滑	Flick down
+快速上滑	Flick up
+切换至「底部」	Move the bar to the bottom
+切换至「顶部」	Move the bar to the top
+切换样式时不再显示	Don’t show again when switching styles
+导航栏手势怎么用	How to use the bar gestures
+看看导航栏上的手势，之后可在 设置 → 手势指引 里重看	Learn the bar gestures. You can revisit them in Settings → Gesture guide

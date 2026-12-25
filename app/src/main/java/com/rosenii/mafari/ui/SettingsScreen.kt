@@ -470,6 +470,14 @@ fun SettingsScreen(
                                     onSelectedIndexChange = { settings.updateBarPosition(it) },
                                 )
                             }
+                            SettingsAnchor("手势指引") {
+                                SettingsRow(
+                                    title = tr("手势指引"),
+                                    startAction = settingsIcon(MiuixIcons.Symbol.BottomSplitScreen1.toImageVector(), IconBlue),
+                                    summary = tr("导航栏手势怎么用"),
+                                    onClick = { settings.gestureGuideRequested = true },
+                                )
+                            }
                             SettingsAnchor("定制主页") {
                                 SettingsRow(
                                     title = tr("定制主页"),

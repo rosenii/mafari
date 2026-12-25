@@ -872,6 +872,25 @@ class AppSettings(context: Context) {
         markDefaultBrowserPrompted()
     }
 
+    /** 手势指引最后一次看过时的版本号；和「不再显示」一起放在不参与备份恢复的独立文件里 */
+    var gestureGuideVersion by mutableIntStateOf(onboardingPrefs.getInt("gesture_guide_version", 0))
+        private set
+
+    var gestureGuideHidden by mutableStateOf(onboardingPrefs.getBoolean("gesture_guide_hidden", false))
+        private set
+
+    /** 设置页请求打开手势指引（一次性，不落盘） */
+    var gestureGuideRequested by mutableStateOf(false)
+
+    fun markGestureGuideSeen(version: Int, hideOnSwitch: Boolean) {
+        gestureGuideVersion = version
+        gestureGuideHidden = hideOnSwitch
+        onboardingPrefs.edit()
+            .putInt("gesture_guide_version", version)
+            .putBoolean("gesture_guide_hidden", hideOnSwitch)
+            .apply()
+    }
+
     fun updateWallpaperBlur(enabled: Boolean) {
         wallpaperBlur = enabled
         prefs.edit().putBoolean(KEY_WALL_BLUR, enabled).apply()

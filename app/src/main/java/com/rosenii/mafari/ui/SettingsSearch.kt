@@ -184,6 +184,7 @@ internal fun buildSettingsIndex(
     row("地址栏显示")
     row("标签栏样式")
     row("导航栏样式")
+    row("手势指引")
     row("定制主页")
     sub("定制主页", actions.home, "LOGO 标识", "快捷菜单", "个人收藏", "书签分组", "隐私报告", "最近浏览", "下载项")
     row("同站链接新标签页打开")

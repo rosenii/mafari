@@ -1204,5 +1204,7 @@ fun BrowserScreen(
             },
         )
     }
+    // 导航栏手势指引：盖在所有页面之上（在设置里切换样式时也能立刻看到）
+    NavGestureGuideHost(settings = settings, blocked = settings.onboardingPending || onboardingReplay)
     }
 }
