@@ -22,9 +22,9 @@ Mafari 是一款基于 **miuix** 设计风格的 Android 浏览器：界面简�
 
 <div align="center">
 
-| 主页 | 更多面板 | 设置 |
-| --- | --- | --- |
-| <img src="docs/screenshot-home.jpg" width="240"> | <img src="docs/screenshot-menu.jpg" width="240"> | <img src="docs/screenshot-settings.jpg" width="240"> |
+| 主页 | 更多面板 | 设置 | Firefox同步 |
+| --- | --- | --- | --- |
+| <img src="docs/screenshot-home.jpg" width="240"> | <img src="docs/screenshot-menu.jpg" width="240"> | <img src="docs/screenshot-settings.jpg" width="240">  | <img src="docs/screenshot-Firefox_sync.jpg" width="240"> |
 
 </div>
 

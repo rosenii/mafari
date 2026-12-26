@@ -22,9 +22,9 @@ Free, ad-free, and maintained by an individual developer in their spare time.
 
 <div align="center">
 
-| Home | More panel | Settings |
-| --- | --- | --- |
-| <img src="docs/screenshot-home.jpg" width="240"> | <img src="docs/screenshot-menu.jpg" width="240"> | <img src="docs/screenshot-settings.jpg" width="240"> |
+| Home | More panel | Settings | Firefox-sync |
+| --- | --- | --- | --- |
+| <img src="docs/screenshot-home.jpg" width="240"> | <img src="docs/screenshot-menu.jpg" width="240"> | <img src="docs/screenshot-settings.jpg" width="240">  | <img src="docs/screenshot-Firefox_sync.jpg" width="240"> |
 
 </div>
 
